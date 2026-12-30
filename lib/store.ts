@@ -32,6 +32,8 @@ const CREDITS=['Free','Controlled','Blocked'],KEPT=['Asset','Liability','Equity'
 /** Tables that share a permission. */
 const HOLDERS:Record<string,string>={rules:'taxes',categories:'products',brands:'products',terms:'credit'};
 const SHORT=/^[A-Z0-9]{1,5}$/,GROUPS=profile.groups;
+/** How money is received or paid. Cash goes through the cash register of the person who takes it. */
+export const METHODS=['Cash','Bank transfer','Card','Cheque'];
 /** What a person's own choices on a screen may take. */
 const LONG=4000;
 export const LISTED=500;
@@ -92,6 +94,13 @@ function logoOf(value:unknown):string{
  if(!right||bytes.length>300*1024)no('The logo must be a PNG, JPEG or WebP picture of at most 300 KB');
  return value as string;
 }
+/** How the app sends email. The password is never kept here: it is read from TOTE_MAIL_PASSWORD. */
+function mailOf(given:Json):Json{
+ const on=flag(given.on),host=words(given.host,'Mail server',200,on),from=mail(given.from),copy=words(given.copy,'Send to',500).split(/[\s,;]+/).filter(Boolean).map(mail),customers=flag(given.customers),security=given.security||'STARTTLS';
+ if(host&&!/^[A-Za-z0-9.-]+$/.test(host))no('Mail server is not valid');if(!['STARTTLS','TLS','None'].includes(security))no('Choose how the mail server is secured');
+ if(on&&!from)no('Enter the email address the emails come from');if(on&&!copy.length&&!customers)no('Choose who gets the emails');if(copy.length>10)no('Enter at most 10 addresses');
+ return {on,host,port:count(given.port||'587','Mail port',1,65535),security,user:words(given.user,'Mail user',200),from,copy:copy.join(', '),customers};
+}
 function companyOf(given:Json):Json{
  const country=words(given.country,'Country',2,true),currency=words(given.currency,'Currency',3,true),start=words(given.fiscalYearStart,'Fiscal year start',5,true);
  if(!COUNTRIES.has(country))no('Choose a country from the list');
@@ -106,7 +115,7 @@ function companyOf(given:Json):Json{
  return {name:words(given.name,'Company name',80,true),legalName:words(given.legalName,'Legal name',120,true),logo:logoOf(given.logo),
   address:words(given.address,'Address',300),phone:words(given.phone,'Phone',40),email:mail(given.email),registrationNumber:words(given.registrationNumber,'Registration number',40),
   taxNumber:words(given.taxNumber,'Tax number',40),country,currency,fiscalYearStart:start,site,siteName:words(given.siteName,'Site name',80,true),prefixes,expiryDays:count(given.expiryDays||'90','Days of warning before expiry',1,3650),
-  ...Object.fromEntries(Object.entries(ACCOUNTS).map(([key,name])=>[key,account(given[key],name)]))};
+  ...Object.fromEntries(Object.entries(ACCOUNTS).map(([key,name])=>[key,account(given[key],name)])),mail:mailOf(object(given.mail||{},'Email'))};
 }
 function permissionsOf(role:string,given:unknown):string[]{
  if(role===ADMIN)return [];
@@ -139,6 +148,7 @@ export class Store{
     CREATE TABLE IF NOT EXISTS counting (product TEXT NOT NULL, site TEXT NOT NULL, number TEXT NOT NULL, PRIMARY KEY (product, site));
     CREATE TABLE IF NOT EXISTS periods (until TEXT PRIMARY KEY, start TEXT NOT NULL, user TEXT NOT NULL, date TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS documents (id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, customer TEXT NOT NULL, site TEXT NOT NULL, date TEXT NOT NULL, payload TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS mails (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, site TEXT NOT NULL, number TEXT NOT NULL, recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, state TEXT NOT NULL, tries INTEGER NOT NULL, changed INTEGER NOT NULL, error TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY, number TEXT NOT NULL, line INTEGER NOT NULL, date TEXT NOT NULL, account TEXT NOT NULL, customer TEXT NOT NULL, debit TEXT NOT NULL, credit TEXT NOT NULL, currency TEXT NOT NULL, description TEXT NOT NULL, source TEXT NOT NULL, site TEXT NOT NULL, UNIQUE (number, line));`);
    db.exec('BEGIN IMMEDIATE');
    try{const reply=new Request(db,Math.floor(Date.now()/1000)).run(object(request,'Request'),token);db.exec('COMMIT');return reply}
@@ -149,7 +159,7 @@ export class Store{
 
 export class Request{
  company:Json|null;user:User|null=null;
- constructor(private db:DatabaseSync,private now:number){this.company=this.stored('SELECT payload FROM company')}
+ constructor(private db:DatabaseSync,private now:number){const company=this.stored('SELECT payload FROM company');this.company=company&&{cashAccount:'',...company}}
  row(sql:string,...values:any[]):Json|undefined{return this.db.prepare(sql).get(...values) as Json|undefined}
  rows(sql:string,...values:any[]):Json[]{return this.db.prepare(sql).all(...values) as Json[]}
  /** Rows whose whole numbers are amounts, too long for an ordinary number. */
@@ -176,7 +186,7 @@ export class Request{
    case 'users.list':this.admin();return {users:this.rows('SELECT * FROM users ORDER BY id').map(person)};
    case 'users.save':this.admin();return this.saveUser(object(r.user,'User'),token);
    case 'documents.list':return this.list(r);
-   case 'documents.get':{const kind=this.kind(r.kind);this.need(`${kind.key}.view`);const document=this.load(r.number,r.kind);return {document:this.named(document),...this.around(document)}}
+   case 'documents.get':{const kind=this.kind(r.kind);this.need(`${kind.key}.view`);const document=this.load(r.number,r.kind);return {document:this.named(document),...(r.kind==='register'?{moves:this.through(document)}:this.around(document))}}
    case 'choices':return this.choices(String(r.kind),r);
    case 'create':{const kind=this.kind(r.kind);this.need(`${kind.key}.${r.number?'modify':'create'}`);const document=this.create(String(r.kind),r);return r.kind==='order'?{document,warning:this.over(document.party)}:{document}}
    case 'release':this.need('counts.modify');return {document:this.release(r.number)};
@@ -184,12 +194,16 @@ export class Request{
    case 'periods.close':this.need('periods.validate');return this.closePeriod(r);
    case 'periods.open':this.need('periods.validate');return this.openPeriod(r);
    case 'validate':if(r.kind==='count'){this.need('counts.validate');return {document:this.countDone(r.number)}}this.need('deliveries.validate');return {document:this.validate(r.number)};
-   case 'close':{const kind=this.kind(r.kind);if(kind.role!=='order')no('Only an order can be closed');this.need(`${kind.key}.modify`);return {document:this.close(String(r.kind),r.number)}}
+   case 'close':{const kind=this.kind(r.kind);if(r.kind==='register'){this.need('registers.view');return {document:this.tillDone(r)}}if(kind.role!=='order')no('Only an order can be closed');this.need(`${kind.key}.modify`);return {document:this.close(String(r.kind),r.number)}}
    case 'post':this.need(`${this.kind(r.kind).key}.post`);return {document:this.postDocument(String(r.kind),r.number)};
    case 'delete':this.need(`${this.kind(r.kind).key}.delete`);return this.remove(String(r.kind),r.number);
    case 'discount.ask':this.need('discounts.create');return {document:this.ask(r)};
    case 'discount.decide':this.need('discounts.validate');return {document:this.decide(r)};
    case 'prefs.save':return this.prefer(r);
+   case 'rates.today':this.need('currencies.modify');return this.rateToday(r);
+   case 'mails.list':return this.mails(r);
+   case 'mails.retry':this.admin();this.set("UPDATE mails SET state = 'Waiting', tries = 0, error = '' WHERE id = ? AND state <> 'Sent'",count(String(r.id),'Email',1,999999999));return {};
+   case 'mails.test':this.admin();return this.mailTest();
    case 'movements.list':return this.movements(r);
    case 'entries.list':return this.entries(r);
    case 'balances':return this.balances(r);
@@ -233,8 +247,9 @@ export class Request{
  private boot():Json{
   if(!this.company)return {state:'setup'};
   const {name,logo}=this.company;if(!this.user)return {state:'signin',company:{name,logo}};
-  const {currency,site,siteName,legalName,address,phone,email,registrationNumber,taxNumber,customerAccount,supplierAccount,bankAccount,expiryDays,fiscalYearStart}=this.company,mine=this.mine();return {state:'ready',company:{name,logo,currency,site,siteName,legalName,address,phone,email,registrationNumber,taxNumber,customerAccount,supplierAccount,bankAccount,expiryDays,fiscalYearStart},user:this.user,
+  const {currency,site,siteName,legalName,address,phone,email,registrationNumber,taxNumber,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart}=this.company,mine=this.mine();return {state:'ready',company:{name,logo,currency,site,siteName,legalName,address,phone,email,registrationNumber,taxNumber,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart},user:this.user,
    sites:this.all('sites').filter(site=>mine.includes(site.code)).map(({code,name,region,active,address,phone})=>({code,name,region,active,address:address||'',phone:phone||''})),
+   rates:this.all('currencies').filter(one=>one.active).map(({code,name,rates})=>{const line=rates.filter((one:Json)=>one.from<=today()).at(-1);return {code,name,rate:line?.rate||'',from:line?.from||''}}),
    prefs:Object.fromEntries(this.rows('SELECT key,value FROM prefs WHERE user = ? ORDER BY key',this.user.id).map(row=>[row.key,JSON.parse(row.value)]))};
  }
  private setup(r:Json):Reply{
@@ -288,13 +303,13 @@ export class Request{
 
  /** How someone set up a screen, kept with their login. */
  private prefer(r:Json):Json{
-  const value=JSON.stringify(r.value??null);if(!['ceo','sites'].includes(r.key)||[...value].length>LONG)no('This cannot be kept');this.keepPref(r.key,value);return {};
+  const value=JSON.stringify(r.value??null);if(!['ceo','sites','home'].includes(r.key)||[...value].length>LONG)no('This cannot be kept');this.keepPref(r.key,value);return {};
  }
  keepPref(key:string,value:string){this.set('INSERT INTO prefs VALUES (?, ?, ?) ON CONFLICT(user, key) DO UPDATE SET value = excluded.value',this.user!.id,key,value)}
 
  // Company and common data
  private saveCompany(given:Json):Json{
-  const company=companyOf(given);
+  const company=companyOf({...given,mail:given.mail===undefined?this.company!.mail:given.mail});
   if(company.currency!==this.company!.currency&&this.row('SELECT 1 FROM documents UNION SELECT 1 FROM entries LIMIT 1'))no('The currency cannot change once there are documents');
   if(company.site!==this.company!.site&&!this.record('sites',company.site))no(`Branch ${company.site} does not exist`);
   this.set('UPDATE company SET payload = ?',JSON.stringify(company));this.company=company;this.chart();return {company};
@@ -399,7 +414,7 @@ export class Request{
  private kind(kind:unknown){return typeof kind==='string'&&Object.hasOwn(kinds,kind)?kinds[kind]:no('Unknown document type')}
  private load(number:unknown,kind:string):Json{
   const found=this.stored('SELECT payload FROM documents WHERE number = ? AND kind = ?',String(number??''),kind)||no(`This ${kinds[kind].title.toLowerCase()} does not exist`,404);
-  const mine=this.mine();if(!mine.includes(found.site)&&!mine.includes(found.to))no('You have no access to this branch',403);return found;
+  const mine=this.mine();if(!mine.includes(found.site)&&!mine.includes(found.to))no('You have no access to this branch',403);if(kind==='register'&&found.createdBy!==this.user!.username&&!this.can('registers.modify'))no('This is the cash register of someone else',403);return found;
  }
  private every(kind:string):Json[]{return this.rows('SELECT payload FROM documents WHERE kind = ? ORDER BY id DESC',kind).map(row=>JSON.parse(row.payload))}
  /** Those of the branches asked for. */
@@ -433,7 +448,7 @@ export class Request{
  }
  private list(r:Json):Json{
   this.need(`${this.kind(r.kind).key}.view`);
-  const from=dateOf(r.from,'Start date'),to=dateOf(r.to,'End date')||'9999-12-31',sites=this.scope(r),arriving=r.kind==='transfer',where=`FROM documents WHERE kind = ? AND date BETWEEN ? AND ? AND (site IN (${marks(sites)})${arriving?` OR json_extract(payload,'$.to') IN (${marks(sites)})`:''})`,values=[r.kind,from,to,...sites,...(arriving?sites:[])]; // A transfer is also seen where the goods arrive
+  const from=dateOf(r.from,'Start date'),to=dateOf(r.to,'End date')||'9999-12-31',sites=this.scope(r),arriving=r.kind==='transfer',own=r.kind==='register'&&!this.can('registers.modify'),where=`FROM documents WHERE kind = ? AND date BETWEEN ? AND ? AND (site IN (${marks(sites)})${arriving?` OR json_extract(payload,'$.to') IN (${marks(sites)})`:''})${own?" AND json_extract(payload,'$.createdBy') = ?":''}`,values=[r.kind,from,to,...sites,...(arriving?sites:[]),...(own?[this.user!.username]:[])]; // A transfer is also seen where the goods arrive
   return {total:this.row(`SELECT count(*) AS n ${where}`,...values)!.n,documents:this.rows(`SELECT payload ${where} ORDER BY id DESC LIMIT ?`,...values,LISTED).map(row=>this.named(JSON.parse(row.payload)))};
  }
  private number(kind:string,site:string):string{
@@ -454,6 +469,7 @@ export class Request{
  private create(kind:string,r:Json):Json{
   const {side:name,role}=kinds[kind],side=sides[name];
   if(r.number&&!['first','order','count'].includes(role))no('This document cannot be changed');if(role==='count')return r.number?this.countSave(r):this.countStart(r);
+  if(role==='till')return this.tillStart(r);if(role==='spend')return this.spend(r);
   switch(role){
    case 'first':return this.first(kind,side,r);case 'order':return this.order(kind,side,r);case 'move':return this.move(kind,side,r);case 'back':return this.back(kind,side,r);
    case 'bill':return this.bill(kind,side,r);case 'credit':return this.credit(kind,side,r);case 'pay':return this.pay(kind,side,r);
@@ -580,11 +596,49 @@ export class Request{
   if(!left)no(`Nothing is left on ${order.number}`);order.closed=true;order.closedBy=this.user!.username;this.change(order);this.log('Closed',order);return this.named(order);
  }
  private balance(order:Json):bigint{return saved(order.total)-saved(order.reduced)-saved(order.paid)}
+ // Cash registers: each cashier has one open at a branch. What was counted when it closed is what the next one starts with
+ private tillOf(site:string):Json|null{return this.stored("SELECT payload FROM documents WHERE kind = 'register' AND site = ? AND json_extract(payload,'$.createdBy') = ? AND json_extract(payload,'$.state') = 'Open'",site,this.user!.username)}
+ private tillLast(site:string):Json|null{return this.stored("SELECT payload FROM documents WHERE kind = 'register' AND site = ? AND json_extract(payload,'$.createdBy') = ? AND json_extract(payload,'$.state') = 'Closed' ORDER BY id DESC LIMIT 1",site,this.user!.username)}
+ private tillStart(r:Json):Json{
+  const site=this.place(r),open=this.tillOf(site),last=this.tillLast(site),opening=last?saved(last.counted):money(r.opening||'0','Opening balance');if(open)no(`Your cash register ${open.number} is still open at ${site}`);if(opening<ZERO)no('The opening balance must be 0 or more');
+  return this.make('register',site,'',{...r,date:today()},{description:words(r.description,'Description',200),state:'Open',opening:text(opening),revenue:text(ZERO),expense:text(ZERO),closing:text(opening),counted:'',difference:'',note:'',closedBy:'',closedOn:''});
+ }
+ private tillDone(r:Json):Json{
+  const till=this.load(r.number,'register'),counted=money(r.counted,'Counted amount');this.need(till.createdBy===this.user!.username?'registers.create':'registers.modify');
+  if(till.state!=='Open')no(`Cash register ${till.number} is already closed`);if(counted<ZERO)no('The counted amount must be 0 or more');
+  const difference=counted-saved(till.closing);Object.assign(till,{state:'Closed',counted:text(counted),difference:text(difference),note:words(r.note,'Reason for the difference',200,difference!==ZERO),closedBy:this.user!.username,closedOn:today()});
+  this.change(till);this.log('Closed',till);return this.named(till);
+ }
+ /** How it is paid and, for cash, the open register it goes through. */
+ private method(r:Json,site:string):{method:string;register:string}{
+  const method=r.method===undefined?'Bank transfer':r.method;if(!METHODS.includes(method))no('Choose how it is paid');if(method!=='Cash')return {method,register:''};
+  const till=this.tillOf(site);if(!till)return no(`Open your cash register at ${site} first`);if(day(r.date)<till.date)no(`The date is before cash register ${till.number} was opened`);return {method,register:till.number};
+ }
+ /** Puts cash in the register, or takes it out when below 0. */
+ private cash(number:string,amount:bigint,back=false){
+  const till=this.stored('SELECT payload FROM documents WHERE number = ?',number)!;if(till.state!=='Open')no(`Cash register ${number} is closed`);
+  if(back)add(till,amount<ZERO?'revenue':'expense',amount<ZERO?amount:-amount);else add(till,amount<ZERO?'expense':'revenue',amount<ZERO?-amount:amount);
+  add(till,'closing',amount);if(saved(till.closing)<ZERO)no(`There is not enough cash in register ${number}`);this.change(till);
+ }
+ /** Everything that went through a register, with what was in it after each. */
+ private through(till:Json):Json[]{
+  let balance=saved(till.opening);
+  return this.rows("SELECT payload FROM documents WHERE kind IN ('payment','ppayment','expense') AND site = ? AND json_extract(payload,'$.register') = ? ORDER BY id",till.site,till.number).map(row=>{
+   const d=this.named(JSON.parse(row.payload)),worth=flowOf(d);balance+=worth;
+   return {number:d.number,kind:d.kind,date:d.date,party:d.party,partyName:d.partyName,description:d.description||d.order,amount:d.amount,currency:d.currency,rate:d.rate,worth:text(worth),balance:text(balance),posted:d.posted};
+  });
+ }
+ /** Money paid without a supplier: a cost, or cash that is taken to the bank. */
+ private spend(r:Json):Json{
+  const site=this.place(r),account=this.typedAccount(this.active('accounts',r.account)),amount=money(r.amount,'Amount'),currency=r.currency||this.company!.currency,rate=this.rateFor(currency,day(r.date)),way=this.method(r,site);
+  if(amount<=ZERO)no('Amount must be above 0');if(account.type!=='Expense'&&!(way.method==='Cash'&&account.code===this.company!.bankAccount))no('Choose an account of the type Expense');
+  const made=this.make('expense',site,'',r,{account:account.code,accountName:account.name,description:words(r.description,'Description',200,true),currency,rate,amount:text(amount),...way,posted:false,entry:''});if(way.register)this.cash(way.register,flowOf(made));return made;
+ }
  private pay(kind:string,side:Json,r:Json):Json{
   const order=this.load(r.order,side.order),refund=flag(r.refund),amount=money(r.amount,'Amount'),balance=this.balance(order),most=refund?-balance:balance;
   if(amount<=ZERO)no('Amount must be above 0');if(amount>most)no(refund?`Only ${text(most>ZERO?most:ZERO)} was paid too much`:`Amount is above the order balance of ${text(most>ZERO?most:ZERO)}`);
-  add(order,'paid',refund?-amount:amount);this.change(order);
-  return this.make(kind,order.site,order.party,r,{currency:order.currency,rate:order.rate,order:order.number,refund,amount:text(amount),posted:false,entry:''});
+  const way=this.method(r,order.site);add(order,'paid',refund?-amount:amount);this.change(order);
+  const made=this.make(kind,order.site,order.party,r,{currency:order.currency,rate:order.rate,order:order.number,refund,amount:text(amount),...way,posted:false,entry:''});if(way.register)this.cash(way.register,flowOf(made));return made;
  }
  /** The lines of a delivery that are still to be invoiced, at the prices of its order. */
  private billed(move:Json,order:Json):Json[]{
@@ -637,14 +691,18 @@ export class Request{
  }
  /** Makes the accounting entry. After this the document stays as it is. */
  private postDocument(kind:string,number:unknown):Json{
-  const document=this.load(number,kind),{role}=kinds[kind],side=sides[kinds[kind].side];if(document.posted)no(`${document.number} is already posted`);this.settled(document);
+  const document=this.load(number,kind),{role}=kinds[kind],side=sides[kinds[kind].side],from=document.method==='Cash'?'cashAccount':'bankAccount';if(document.posted)no(`${document.number} is already posted`);this.settled(document);
   const net=role==='pay'?ZERO:own(saved(document.net),document.rate),tax=role==='pay'?ZERO:own(saved(document.tax),document.rate),paid=role==='pay'?own(saved(document.amount),document.rate):ZERO;
-  const account=(key:string)=>this.company![key]||no(`Enter the ${ACCOUNTS[key].toLowerCase()} in the company profile first`);
-  const minus=(side.party==='Supplier')!==(role==='credit'||document.refund===true),lines:[string,string,bigint][]=role==='pay'?[[account('bankAccount'),'',paid],[account(side.control),document.party,-paid]]
+  const account=(key:string)=>this.company![key]||no(`Enter the ${ACCOUNTS[key].toLowerCase()} in the company profile first`),at=document.currency===this.company!.currency?'':` (${document.currency} at ${document.rate})`;
+  if(role==='spend'){
+   const paid=own(saved(document.amount),document.rate);Object.assign(document,{posted:true,postedBy:this.user!.username,entry:this.number('entry',document.site)});
+   this.post(document.entry,document.date,document.description+at,document.number,document.site,[[document.account,'',paid],[account(from),'',-paid]]);this.change(document);this.log('Posted',document);return this.named(document);
+  }
+  const minus=(side.party==='Supplier')!==(role==='credit'||document.refund===true),lines:[string,string,bigint][]=role==='pay'?[[account(from),'',paid],[account(side.control),document.party,-paid]]
    :[[account(side.control),document.party,net+tax],[account(side.trade),'',-net],...(tax?[[account(side.tax),'',-tax] as [string,string,bigint]]:[])];
   document.posted=true;document.postedBy=this.user!.username;document.entry=role==='pay'?this.number('entry',document.site):document.number;
-  this.post(document.entry,document.date,`${document.refund?'Refund':kinds[kind].title} for ${document.order}${document.currency===this.company!.currency?'':` (${document.currency} at ${document.rate})`}`,document.number,document.site,lines.map(([account,party,amount])=>[account,party,minus?-amount:amount]));
-  this.change(document);this.log('Posted',document);return this.named(document);
+  this.post(document.entry,document.date,`${document.refund?'Refund':kinds[kind].title} for ${document.order}${at}`,document.number,document.site,lines.map(([account,party,amount])=>[account,party,minus?-amount:amount]));
+  this.change(document);this.log('Posted',document);if(kind==='invoice')this.tell(document);return this.named(document);
  }
  /** Above 0 is a debit, below it a credit. */
  private post(number:string,date:string,description:string,source:string,site:string,lines:[string,string,bigint][]){
@@ -655,7 +713,8 @@ export class Request{
  private remove(kind:string,number:unknown):Json{
   const d=this.load(number,kind),{role,title}=kinds[kind],side=sides[kinds[kind].side],name=`${title} ${d.number}`;
   if(d.posted)no(`${name} is posted and cannot be deleted`);if(role!=='first'&&role!=='order')this.stillOpen(d.date);
-  if(role==='first'){if(d.order)no(`${name} is ordered by ${d.order}`)}
+  if(d.register)this.cash(d.register,-flowOf(d),true);
+  if(role==='first'){if(d.order)no(`${name} is ordered by ${d.order}`)}else if(role==='spend'){/* Nothing rests on it */}
   else if(role==='order'){
    if(this.follows(side,d.number))no(`${name} has other documents`);
    if(d.first){const first=this.load(d.first,side.first);first.order='';this.change(first)}
@@ -799,8 +858,8 @@ export class Request{
   for(;begin(at)<=today();at++)found.push([begin(at),begin(at+1,1)]);return found;
  }
  private waiting(from:string,to:string):number{
-  return this.row(`SELECT count(*) AS n FROM documents WHERE date BETWEEN ? AND ? AND (kind IN ('invoice','credit','payment','pinvoice','pcredit','ppayment') AND json_extract(payload,'$.posted') = 0
-   OR kind = 'delivery' AND json_extract(payload,'$.validated') = 0 OR kind = 'count' AND json_extract(payload,'$.state') = 'Open')`,from,to)!.n;
+  return this.row(`SELECT count(*) AS n FROM documents WHERE date BETWEEN ? AND ? AND (kind IN ('invoice','credit','payment','pinvoice','pcredit','ppayment','expense') AND json_extract(payload,'$.posted') = 0
+   OR kind = 'delivery' AND json_extract(payload,'$.validated') = 0 OR kind IN ('count','register') AND json_extract(payload,'$.state') = 'Open')`,from,to)!.n;
  }
  private periods():Json{
   const done=new Map(this.rows('SELECT until,user,date FROM periods').map(row=>[row.until,row])),until=this.closed();
@@ -813,6 +872,29 @@ export class Request{
   this.set('INSERT INTO periods VALUES (?, ?, ?, ?)',to,next[0],this.user!.username,today());return this.period('Closed',to);
  }
  private openPeriod(r:Json):Json{const to=dateOf(r.to,'End date',true);if(to!==this.closed())no('Only the last closed period can be opened again');this.set('DELETE FROM periods WHERE until = ?',to);return this.period('Opened',to)}
+
+ // Email: what to send is kept with the posting itself, and sent afterwards (lib/mail.ts, port/mail.py)
+ private queue(site:string,number:string,recipient:string,subject:string,body:string){this.set("INSERT INTO mails (time,site,number,recipient,subject,body,state,tries,changed,error) VALUES (?,?,?,?,?,?,'Waiting',0,?,'')",this.now,site,number,recipient,subject,body,this.now)}
+ /** One email for the people of the company, and one for the customer when that is chosen and there is an address. */
+ private tell(invoice:Json){
+  const set=this.company!.mail;if(!set?.on)return;const customer=this.record('customers',invoice.party)!,site=this.record('sites',invoice.site)!,date=(value:string)=>value.split('-').reverse().join('/'),name=this.company!.legalName;
+  const lines=invoice.lines.map((line:Json)=>`${line.product}  ${line.description}: ${figure(line.quantity,0)} ${line.unit} x ${line.sample?'free sample':figure(line.netPrice)} = ${figure(line.amount)}`),facts=[`Invoice: ${invoice.number}`,`Date: ${date(invoice.date)}`,`Due date: ${date(invoice.due||invoice.date)}`,`Order: ${invoice.order}`];
+  const sum=[`Total excluding tax: ${figure(invoice.net)}`,`Tax: ${figure(invoice.tax)}`,`Total including tax: ${figure(invoice.total)} ${invoice.currency}`];
+  for(const one of set.copy.split(', ').filter(Boolean))this.queue(invoice.site,invoice.number,one,`Invoice ${invoice.number} posted: ${customer.name}, ${figure(invoice.total)} ${invoice.currency}`,[`${this.user!.name} posted an invoice at ${site.name}.`,'',`Customer: ${customer.name} (${customer.code})`,...facts,'',...lines,'',...sum].join('\n'));
+  if(set.customers&&customer.email)this.queue(invoice.site,invoice.number,customer.email,`Invoice ${invoice.number} from ${name}`,[`Dear ${customer.name},`,'','Here are the details of your invoice.','',...facts,'',...lines,'',...sum,'',name].join('\n'));
+ }
+ private mailTest():Json{
+  const set=this.company!.mail,to=set?.copy.split(', ')[0]||set?.from;if(!set?.on||!to)no('Switch the emails on and save the company profile first');
+  this.queue(this.company!.site,'',to,`Test email from ${this.company!.name}`,'The emails of Tote work.');return {to};
+ }
+ private mails(r:Json):Json{
+  this.need('mails.view');const sites=this.scope(r),where=`FROM mails WHERE site IN (${marks(sites)})`,set=this.company!.mail;
+  return {on:!!set?.on,total:this.row(`SELECT count(*) AS n ${where}`,...sites)!.n,mails:this.rows(`SELECT id,time,site,number,recipient,subject,state,tries,error ${where} ORDER BY id DESC LIMIT ?`,...sites,LISTED).map(row=>({...row}))};
+ }
+ /** The rate of a currency from today on. Documents that are there keep theirs. */
+ private rateToday(r:Json):Json{
+  const currency=this.active('currencies',r.currency),now=today();return this.saveRecord('currencies',{...currency,rates:[...currency.rates.filter((line:Json)=>line.from!==now),{from:now,rate:r.rate}]},false);
+ }
 
  // Accounting
  private journal(r:Json):Json{
@@ -846,6 +928,9 @@ export class Request{
   const brief=(d:Json,more:Json):Json=>{const {number,party,partyName,date,site}=this.named(d);return {number,party,partyName,date,site,...more}},products=this.all('products').filter(p=>p.active),mine=this.mine(),held:Record<string,Json>={};
   for(const row of this.big('SELECT product,site,sum(quantity) AS n FROM stock GROUP BY product,site'))if(mine.includes(row.site))(held[row.product]??={})[row.site]=text(row.n);
   const item=(p:Json,...more:string[]):Json=>Object.fromEntries(['code','name','unit','boxUnit','boxSize',...more].map(name=>[name,p[name]]));
+  if(role==='till')return {places:mine.map(site=>({site,open:this.tillOf(site)?.number||'',opening:this.tillLast(site)?.counted||''}))};
+  const tills=()=>Object.fromEntries(mine.flatMap(site=>{const open=this.tillOf(site);return open?[[site,{number:open.number,cash:open.closing}]]:[]}));
+  if(role==='spend')return {tills:tills(),accounts:this.all('accounts').filter(row=>row.active).map(row=>this.typedAccount(row)).filter(row=>row.type==='Expense'||row.code===this.company!.bankAccount).map(({code,name,type})=>({code,name,type})),currencies:this.all('currencies').filter(c=>c.active).map(c=>({code:c.code,rates:c.rates}))};
   if(role==='stock')return {products:products.filter(p=>p.stock).map(p=>({...item(p,'expiry'),held:held[p.code]||{}})),...(kind==='transfer'?{sites:this.all('sites').filter(site=>site.active).map(({code,name})=>({code,name}))}:{})};
   if(role==='count')return {products:products.filter(p=>p.stock).map(p=>item(p)),categories:this.all('categories').map(({code,name,group})=>({code,name,group})),brands:this.all('brands').map(({code,name})=>({code,name}))};
   if(kind==='request')return {products:products.map(p=>item(p))};
@@ -857,7 +942,7 @@ export class Request{
   }
   const open=(d:Json,done:string)=>d.lines.map((line:Json,at:number)=>({line:at+1,product:line.product,description:line.description,unit:line.unit,left:text(saved(line.quantity)-saved(line[done])),...(kind==='receipt'?{expiry:this.record('products',line.product)!.expiry}:{})})).filter((line:Json)=>saved(line.left)>ZERO);
   let from:Json[]=[];
-  if(role==='pay')from=this.near(side.order,r).filter(d=>this.balance(d)!==ZERO).map(d=>{const balance=this.balance(d);return brief(d,{total:d.total,refund:balance<ZERO,left:text(balance<ZERO?-balance:balance),currency:d.currency})});
+  if(role==='pay')from=this.near(side.order,r).filter(d=>this.balance(d)!==ZERO).map(d=>{const balance=this.balance(d);return brief(d,{total:d.total,refund:balance<ZERO,left:text(balance<ZERO?-balance:balance),currency:d.currency})});if(role==='pay')return {from,tills:tills()};
   if(role==='bill')from=[...this.near(side.move,r).filter(d=>d.validated&&!d.bill).map(d=>brief(d,{role:'move',order:d.order,currency:this.load(d.order,side.order).currency,...sums(this.billed(d,this.load(d.order,side.order)))})).filter(d=>saved(d.total)>ZERO),...this.near(side.order,r).filter(d=>d.category===DIRECT&&!d.bill).map(d=>brief(d,{role:'order',order:d.number,currency:d.currency,net:d.net,tax:d.tax,total:d.total}))];
   if(role==='credit')from=[...this.near(side.back,r).filter(d=>!d.deducted&&!d.credit).map(d=>brief(d,{role:'back',lines:[]})),...this.near(side.bill,r).map(d=>brief(d,{role:'bill',lines:open(d,'credited')})).filter(d=>d.lines.length)];
   if(role==='move')from=this.near(side.order,r).filter(d=>d.category===NORMAL&&!d.closed).map(d=>brief(d,{lines:open(d,'delivered')})).filter(d=>d.lines.length);
@@ -865,6 +950,10 @@ export class Request{
   return {from};
  }
 }
+/** What a payment or expense does to the money of the company, in its own currency: above 0 it comes in. */
+export const flowOf=(d:Json)=>own(saved(d.amount),d.rate)*BigInt((d.kind==='payment')===!d.refund?1:-1);
+/** 1234.5000 as 1,234.50 */
+const figure=(value:string,least=2)=>{const [whole,part]=value.split('.'),cut=part.replace(/0+$/,'').padEnd(least,'0');return whole.replace(/\B(?=(\d{3})+$)/g,',')+(cut?'.'+cut:'')};
 const NORMAL='Normal',DIRECT='Direct invoicing';
 const add=(record:Json,key:string,amount:bigint)=>{record[key]=text(saved(record[key])+amount)};
 /** A line for this quantity. Its tax is worked out and rounded on the line, which is this app's own choice. */

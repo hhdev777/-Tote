@@ -13,12 +13,14 @@ import traceback
 from urllib.parse import unquote
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
+from port import mail
 from port.store import REMEMBER_SECONDS, Store
 
 PAGES = Path(__file__).resolve().parents[1] / "ui-build"
 LIMIT = 1024 * 1024
 # Browsers share cookies between ports, so a second company on this computer needs a name of its own (scripts/trial.mjs)
 COOKIE = os.environ.get("TOTE_COOKIE", "") if re.fullmatch("[a-z_]{1,40}", os.environ.get("TOTE_COOKIE", "")) else "tote_session"
+MAILS = ("post", "mails.retry", "mails.test")  # What may leave an email to send
 REASONS = {200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 409: "Conflict",
            413: "Content Too Large", 429: "Too Many Requests", 500: "Internal Server Error"}
 SAFE = [("X-Frame-Options", "DENY"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer")]
@@ -56,6 +58,8 @@ def application(environ, start_response):
         except Exception:
             traceback.print_exc()
             return answer(500, {"error": "Something went wrong. Nothing was saved."})
+        if status == 200 and given.get("action") in MAILS:
+            mail.start()  # The answer does not wait for the mail server
         # Without Remember me the cookie goes when the browser closes, and the session ends after 12 hours in any case.
         age = "; Max-Age=0" if not token else f"; Max-Age={REMEMBER_SECONDS}" if given.get("remember") is True else ""
         keep = [] if token is None else [("Set-Cookie", f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict{age}")]

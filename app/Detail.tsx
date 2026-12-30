@@ -1,9 +1,10 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import {amount,api,day,quantity,saveCsv,useSession} from './api';
 import {change,monthName,percent,said} from './charts';
 import {DOCUMENTS} from './Documents';
 import {Message} from './parts';
+import {inMoney,useMoney} from './Money';
 type Row=Record<string,any>;
 export type Filters=Partial<Record<'region'|'group'|'category'|'brand'|'subBrand'|'item'|'customer'|'site',string[]>>;
 /** One step of a drill-down: what is looked at, between which dates, and split by what. */
@@ -15,9 +16,9 @@ export const lastDay=(month:string)=>new Date(+month.slice(0,4),+month.slice(5),
 const width=(from:string,to:string)=>(Date.parse(to)-Date.parse(from))/864e5,number=(text:string)=>Number(text||0),less=(now:string,before:string)=>said(change(number(now),number(before)));
 /** Sales by any dimension, next to the same days a year before. A press goes one step deeper; the trail and Back return. */
 export default function Detail({steps,onSteps,margins}:{steps:Step[];onSteps:(steps:Step[])=>void;/** Margins first. */margins?:boolean}){
- const {can,go,refresh,picked}=useSession(),step=steps.at(-1)!,by=step.by==='month'&&width(step.from,step.to)<63?'day':step.by,[got,setGot]=useState<{asked:string;data:Row}|null>(null),[error,setError]=useState(''),[sort,setSort]=useState<[string,number]>(['',1]),[most,setMost]=useState(100),asked=JSON.stringify([by,step.filters,step.from,step.to,picked]);
+ const {can,go,refresh,picked}=useSession(),money_=useMoney(),step=steps.at(-1)!,by=step.by==='month'&&width(step.from,step.to)<63?'day':step.by,[got,setGot]=useState<{asked:string;data:Row}|null>(null),[error,setError]=useState(''),[sort,setSort]=useState<[string,number]>(['',1]),[most,setMost]=useState(100),asked=JSON.stringify([by,step.filters,step.from,step.to,picked]);
  useEffect(()=>{let live=true;setMost(100);setSort(['',1]);api('sales.detail',{by,filters:step.filters,from:step.from,to:step.to}).then(data=>{if(live){setGot({asked,data});setError('')}},problem=>{if(!live)return;if(problem.status===401)refresh();setError(problem.message)});return()=>{live=false}},[asked]);
- const data=got?.data,busy=got?.asked!==asked,total=data?.total,lines=data?.lines as Row[]|undefined,cost=total?.margin!==undefined,change_=(more:Partial<Step>)=>onSteps([...steps.slice(0,-1),{...step,...more}]),named=(row:Row)=>by==='month'?monthName(row.key,true):by==='day'?day(row.key):row.name||'None';
+ const data=useMemo(()=>inMoney(got?.data,money_.rate),[got,money_.rate]),busy=got?.asked!==asked,total=data?.total,lines=data?.lines as Row[]|undefined,cost=total?.margin!==undefined,change_=(more:Partial<Step>)=>onSteps([...steps.slice(0,-1),{...step,...more}]),named=(row:Row)=>by==='month'?monthName(row.key,true):by==='day'?day(row.key):row.name||'None';
  const deeper=(row:Row)=>by==='day'?onSteps([...steps,{...step,name:day(row.key),from:row.key,to:row.key,by:'lines'}]):by==='month'?onSteps([...steps,{...step,name:monthName(row.key,true),from:[row.key+'-01',step.from].sort()[1],to:[lastDay(row.key),step.to].sort()[0],by:'month'}]):onSteps([...steps,{...step,name:named(row),filters:{...step.filters,[by]:[row.key]},by:step.filters[NEXT[by] as 'brand']?.length===1?'month':NEXT[by]}]);
  const share=(row:Row)=>number(total?.net)?number(row.net)/number(total!.net)*100:0,rate=(row:Row)=>number(row.net)-number(row.bare)>0?(number(row.margin)-number(row.bare))/(number(row.net)-number(row.bare))*100:null,safe=(row:Row)=>amount((number(row.margin)-number(row.bare)).toFixed(4));
  type Col=[string,(row:Row)=>string,(row:Row)=>number|string];

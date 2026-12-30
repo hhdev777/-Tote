@@ -25,7 +25,7 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 
 1. Create company opens on the first visit, already filled in from `lib/profile.json`: Distribution Nigeria Ltd, naira, the branches
    Lagos, Abuja and Port Harcourt, and the categories Food and Cosmetics. Add the administrator's name, login and password.
-2. The seven accounts (Company profile), tax rates and tax determination, from your accountant. Nothing can be posted without the accounts.
+2. The accounts (Company profile), tax rates and tax determination, from your accountant. Nothing can be posted without the accounts.
 3. Categories (each in Grocery or Non-Grocery), brands and sub brands, products, customers and suppliers.
 4. Opening stock: a miscellaneous receipt for each branch, with the batch and expiry date where the product has one.
 5. Users and access: a person gets a role and the branches they work in. Roles: Administrator, Branch admin, Sales, Accounts, Warehouse,
@@ -54,7 +54,18 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Period closing: month by month and in order. Nothing can be dated, posted or deleted in a closed period.
 - Conversion rates (Common data): a list of start dates and rates for each currency. A quote or order takes the latest rate that has
   started and keeps it, with everything that follows from it. A new rate never changes earlier documents or reports.
-- The bell: new invoices (checked every 20 seconds), samples, discounts, goods that expire, stock below its minimum.
+- Home: sales of today and of the month, what customers owe and what is owed to suppliers, bank and cash, sales by day, what waits, the best
+  products and customers, and the rates of today. Everyone sees only the figures they have access to.
+- Rates of today: typed in by hand on the home page. The currency switch (Home, Customer hub, CEO table, Margins) shows the figures at that
+  rate; it never changes a document.
+- Customer hub: one page for a customer with contact, account and credit, open items, sales and the last documents.
+- Expenses: what is paid without a supplier invoice, to an expense account, by cash, bank transfer, card or cheque. Cash can also go to the bank.
+- Cash registers: each cashier opens one at their branch and closes it with the cash that was counted; a difference needs a reason. Payments
+  in cash need an open register and post to the cash account. The cashier report shows what each person took, by way of payment.
+- Email: when an invoice is posted, one goes to the people named on the company profile and, if ticked, to the customer. It is off until it is
+  set up there. The password of the mail user is never kept in Tote: start it with `TOTE_MAIL_PASSWORD` set. Emails sent (Reports) shows
+  each one; it is tried three times.
+- The bell: new and posted invoices (checked every 20 seconds), samples, discounts, goods that expire, stock below its minimum.
 
 ## On paper
 
@@ -74,6 +85,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Orders that are not delivered do not use up credit; they give a warning. Credit counts over all branches.
 - A payment goes to the invoices of its order, the first due first. What is left shows as an advance.
 - A stock count needs a figure on every line before it can be validated. Everything in a period must be posted or validated before it closes.
+- A cash register starts with what was counted when the last one of that person and branch was closed. Its difference is shown, not posted.
+- An email that did not leave is tried again when the next invoice is posted, or from Emails sent. It has the invoice as text, no PDF.
 - Sessions last 12 hours, or 30 days with Remember me. 5 wrong passwords lock a login for 5 minutes.
 
 ## Not there yet
@@ -81,6 +94,6 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Exchange gains and losses when a payment is made at another rate. Bank reconciliation, budgets and commissions.
 - Posting the cost of sales and the value of the stock, and the closing journal of a year: your accountant enters them with a journal.
 - Goods on the way between branches, serial numbers and places inside a warehouse. Reserving goods for an order (what is ordered is only shown).
-- Alerts by email or phone; attachments; other devices (it answers only on this computer).
+- Alerts on a phone; emails for anything but invoices; attachments; other devices (it answers only on this computer).
 - Backups that run by themselves. A lone administrator who forgets the password has no way back in.
 - Whether taxes and invoices meet Nigerian law: ask an accountant before real use.

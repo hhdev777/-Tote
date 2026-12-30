@@ -127,6 +127,22 @@
    "role": "count",
    "example": "CNT",
    "later": true
+  },
+  "expense": {
+   "key": "expenses",
+   "title": "Expense",
+   "side": "",
+   "role": "spend",
+   "example": "EXP",
+   "later": true
+  },
+  "register": {
+   "key": "registers",
+   "title": "Cash register",
+   "side": "",
+   "role": "till",
+   "example": "CSH",
+   "later": true
   }
  },
  "sides": {
@@ -167,6 +183,7 @@
   "salesAccount": "Sales account",
   "purchaseAccount": "Purchases account",
   "bankAccount": "Bank account",
+  "cashAccount": "Cash account",
   "taxCollected": "Tax collected account",
   "taxDeductible": "Tax deductible account"
  },
@@ -176,6 +193,7 @@
   "salesAccount": "Income",
   "purchaseAccount": "Expense",
   "bankAccount": "Asset",
+  "cashAccount": "Asset",
   "taxCollected": "Liability",
   "taxDeductible": "Asset"
  }

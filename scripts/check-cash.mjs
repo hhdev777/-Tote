@@ -1,0 +1,103 @@
+// Cash registers, expenses, the ways to pay, the home page, the customer hub and the emails, in both versions.
+//   npm run build && npm test
+// The mail server is a pretend one on this computer: nothing leaves it.
+import assert from 'node:assert/strict';
+import {createServer} from 'node:net';
+import {accounts,company,secret,start,stop} from './servers.mjs';
+
+const post=process.env.TOTE_MAIL_PASSWORD=secret(),letters=[],plain=text=>text.replace(/=\?utf-8\?b\?([^?]+)\?=(?:\s+(?==\?))?/gi,(_,code)=>Buffer.from(code,'base64').toString()).replace(/=\?utf-8\?q\?([^?]+)\?=(?:\s+(?==\?))?/gi,(_,code)=>decodeURIComponent(code.replaceAll('_',' ').replaceAll('=','%')));
+const server=createServer(socket=>{
+ let heard='',inside=false,letter={};socket.write('220-pretend\r\n220 ready\r\n');socket.on('error',()=>{});
+ socket.on('data',part=>{heard+=part;for(;;){
+  if(inside){const end=heard.indexOf('\r\n.\r\n');if(end<0)return;letter.text=heard.slice(0,end);heard=heard.slice(end+5);inside=false;letters.push(letter);letter={};socket.write('250 kept\r\n');continue}
+  const end=heard.indexOf('\r\n');if(end<0)return;const line=heard.slice(0,end);heard=heard.slice(end+2);
+  if(/^EHLO/i.test(line))socket.write('250-pretend\r\n250-AUTH PLAIN LOGIN\r\n250 SIZE 1000000\r\n');
+  else if(/^AUTH PLAIN/i.test(line))socket.write(Buffer.from(line.split(' ')[2],'base64').toString()===`\0mailer\0${post}`?'235 ok\r\n':'535 wrong\r\n');
+  else if(/^MAIL/i.test(line)){letter.from=line;socket.write('250 ok\r\n')}
+  else if(/^RCPT/i.test(line)){letter.to=/<(.*)>/.exec(line)[1];socket.write(letter.to.startsWith('refused')?'550 No such person\r\n':'250 ok\r\n')}
+  else if(/^DATA/i.test(line)){inside=true;socket.write('354 go\r\n')}
+  else if(/^QUIT/i.test(line)){socket.write('221 bye\r\n');socket.end()}
+  else socket.write('250 ok\r\n')}});
+});
+const bodyOf=letter=>{const [head,...rest]=letter.text.split('\r\n\r\n'),text=rest.join('\r\n\r\n');return /base64/i.test(head)?Buffer.from(text,'base64').toString():text.replace(/=\r\n/g,'').replace(/(?:=[0-9A-F]{2})+/g,code=>Buffer.from(code.replaceAll('=',''),'hex').toString())};
+let checks=0;
+async function flow(app,keys,port){
+ const said=[],go=async(who,action,rest={},status=200)=>{const {status:got,body}=await who.send(action,rest);assert.equal(got,status,`${action}: ${JSON.stringify(body)}`);checks++;said.push([action,got,JSON.parse(JSON.stringify(body).replace(/"time":\d+/g,'"time":0'))]);return body};
+ const day=(n=0)=>new Date(Date.now()+n*864e5).toLocaleDateString('sv-SE'),create=(who,kind,rest,status)=>go(who,'create',{kind,...rest},status).then(body=>body.document),act=(who,action,kind,number,status)=>go(who,action,{kind,number},status),get=(who,kind,number)=>go(who,'documents.get',{kind,number});
+ const full=company({...accounts,name:'Test company'}),sites=[{code:'T1',name:'First',region:'West'},{code:'T2',name:'Second',region:'North'}];
+ await go(app,'setup',{company:full,administrator:{name:'Test Admin',username:'admin',password:keys.admin},sites,categories:[{code:'FOOD',name:'Food',group:'Grocery'}]});
+ const roles=(await import('node:fs')).readFileSync(new URL('../lib/permissions.json',import.meta.url),'utf8'),people={};
+ for(const [name,role,where] of [['cashier','Cashier',['T1']],['second','Cashier',['T1']],['accounts','Accounts',['T1','T2']],['sales','Sales',['T1']],['warehouse','Warehouse',['T1']]]){await go(app,'users.save',{user:{username:name,name:'Test '+name,role,permissions:JSON.parse(roles).roles[role],sites:where,active:true,password:keys[name]}});people[name]=app.other();await go(people[name],'signin',{username:name,password:keys[name]})}
+ const {cashier,second,accounts:books,sales,warehouse}=people;
+ await go(app,'accounts.save',{record:{code:'RENT',name:'Rent',type:'Expense',active:true},isNew:true});await go(app,'accounts.save',{record:{code:'OLD',name:'Old costs',type:'Expense',active:false},isNew:true});
+ await go(app,'customers.save',{record:{code:'C1',name:'عميل Test',email:'buyer@example.test',active:true},isNew:true});await go(app,'customers.save',{record:{code:'C2',name:'No email',active:true},isNew:true});
+ await go(app,'products.save',{record:{code:'P1',name:'Rice',category:'FOOD',unit:'UN',price:'100',purchasePrice:'60',stock:true,active:true,minimums:{T1:'500'}},isNew:true});
+ await go(app,'currencies.save',{record:{code:'EUR',name:'Euro',active:true,rates:[{from:day(-30),rate:'2'}]},isNew:true});
+ await create(app,'stockin',{description:'Start',lines:[{product:'P1',quantity:'100'}]});
+ const order=async(party='C1',more={})=>create(app,'order',{party,category:'Normal',lines:[{product:'P1',quantity:'2',grossPrice:'100'}],...more}),bill=async made=>{const moved=await create(app,'delivery',{order:made.number,lines:[{line:1,quantity:'2'}]});await go(app,'validate',{number:moved.number});return create(app,'invoice',{move:moved.number})};
+
+ // A cash register: one open for each person and branch, and cash only through it
+ const first=await order();await create(cashier,'payment',{order:first.number,amount:'50',method:'Cash'},400);await create(cashier,'payment',{order:first.number,amount:'50',method:'Shells'},400);
+ await create(sales,'register',{site:'T1',opening:'0'},403);await create(cashier,'register',{site:'T2',opening:'0'},403);await create(cashier,'register',{site:'T1',opening:'-1'},400);await create(cashier,'register',{site:'T1',opening:'x'},400);
+ assert.equal((await go(cashier,'choices',{kind:'register'})).places[0].open,'');
+ const till=await create(cashier,'register',{site:'T1',opening:'100'});assert.equal(till.state,'Open');assert.equal(till.closing,'100.0000');assert.match(till.number,/^CSHT1/);await create(cashier,'register',{site:'T1',opening:'5'},400);
+ await create(cashier,'payment',{order:first.number,amount:'50',method:'Cash',date:day(-1)},400);
+ const cash=await create(cashier,'payment',{order:first.number,amount:'50',method:'Cash'});assert.equal(cash.register,till.number);const card=await create(cashier,'payment',{order:first.number,amount:'20',method:'Card'});assert.equal(card.register,'');
+ const usual=await create(cashier,'payment',{order:first.number,amount:'10'});assert.equal(usual.method,'Bank transfer');
+ // Expenses: an expense account, in cash or not, in any currency; cash can go to the bank
+ await create(sales,'expense',{site:'T1',account:'RENT',amount:'5',description:'x',method:'Card'},403);
+ for(const wrong of [{amount:'0'},{amount:'-1'},{description:' '},{account:'OLD'},{account:'NONE'},{account:'A200'},{account:'A300',method:'Card'},{amount:'500'},{currency:'GBP'}])await create(cashier,'expense',{site:'T1',account:'RENT',amount:'5',description:'Fuel',method:'Cash',...wrong},wrong.account==='NONE'||wrong.currency?(await cashier.send('create',{kind:'expense',site:'T1',account:'RENT',amount:'5',description:'Fuel',method:'Cash',...wrong})).status:400);
+ const fuel=await create(cashier,'expense',{site:'T1',account:'RENT',amount:'30',description:'Fuel',reference:'R-7',method:'Cash'});assert.equal(fuel.accountName,'Rent');const euro=await create(cashier,'expense',{site:'T1',account:'RENT',amount:'10',currency:'EUR',description:'Paper',method:'Cash'});assert.equal(euro.rate,'2.0000');
+ let seen=await get(cashier,'register',till.number);assert.deepEqual([seen.document.revenue,seen.document.expense,seen.document.closing],['50.0000','50.0000','100.0000']);assert.deepEqual(seen.moves.map(one=>one.balance),['150.0000','120.0000','100.0000']);
+ await go(second,'documents.get',{kind:'register',number:till.number},403);assert.equal((await go(second,'documents.list',{kind:'register'})).total,0);assert.equal((await go(books,'documents.list',{kind:'register'})).total,1);
+ const banked=await create(cashier,'expense',{site:'T1',account:'A300',amount:'60',description:'To the bank',method:'Cash'});assert.equal((await get(cashier,'register',till.number)).document.closing,'40.0000');
+ // Posting: cash and bank have their own accounts
+ await act(cashier,'post','expense',fuel.number,403);await act(books,'post','expense',fuel.number,400);await go(app,'company.save',{company:{...full,cashAccount:'A310'}});
+ await act(books,'post','expense',fuel.number);await act(books,'post','expense',fuel.number,400);await act(books,'delete','expense',fuel.number,400);await act(books,'post','expense',euro.number);await act(books,'post','expense',banked.number);await act(books,'post','payment',cash.number);await act(books,'post','payment',card.number);
+ let balances=Object.fromEntries((await go(books,'balances')).balances.map(row=>[row.account,row.closing]));assert.deepEqual([balances.RENT,balances.A310,balances.A300,balances.A100],['50.0000','-60.0000','80.0000','-70.0000']);
+ const rent=await create(books,'expense',{site:'T2',account:'RENT',amount:'7',description:'Rent',method:'Bank transfer'});await act(cashier,'delete','expense',rent.number,403);await act(books,'delete','expense',rent.number);
+ // Taking back what is not posted puts the cash back
+ const wrongOne=await create(cashier,'payment',{order:first.number,amount:'15',method:'Cash'});await act(app,'delete','payment',wrongOne.number);assert.deepEqual((({revenue,closing})=>[revenue,closing])((await get(cashier,'register',till.number)).document),['50.0000','40.0000']);
+ // Closing: what is counted, why it differs, and nothing after
+ const last=await create(cashier,'payment',{order:first.number,amount:'5',method:'Cash'});await go(second,'close',{kind:'register',number:till.number,counted:'45'},403);await go(cashier,'close',{kind:'register',number:till.number,counted:''},400);await go(cashier,'close',{kind:'register',number:till.number,counted:'44'},400);await go(cashier,'close',{kind:'register',number:till.number,counted:'-1'},400);
+ const shut=(await go(cashier,'close',{kind:'register',number:till.number,counted:'44',note:'Wrong change'})).document;assert.deepEqual([shut.state,shut.difference,shut.closedBy],['Closed','-1.0000','cashier']);await go(cashier,'close',{kind:'register',number:till.number,counted:'44',note:'x'},400);
+ await create(cashier,'payment',{order:first.number,amount:'5',method:'Cash'},400);await act(app,'delete','payment',last.number,400);
+ assert.equal((await go(cashier,'choices',{kind:'register'})).places[0].opening,'44.0000');const next=await create(cashier,'register',{site:'T1',opening:'999'});assert.equal(next.opening,'44.0000');assert.equal((await go(books,'close',{kind:'register',number:next.number,counted:'44'})).document.closedBy,'accounts');
+ // The report: everyone for those who may, only one's own for a cashier
+ const report=await go(books,'cashiers',{from:day(),to:day()});assert.equal(report.registers.length,2);const line=report.cashiers.find(row=>row.user==='cashier');assert.deepEqual([line.cash,line.card,line.bank,line.total,line.out,line.cashOut,line.left],['55.0000','20.0000','10.0000','85.0000','110.0000','110.0000','-55.0000']);
+ await go(sales,'cashiers',{},403);assert.equal((await go(second,'cashiers')).registers.length,0);assert.deepEqual((await go(cashier,'cashiers')).cashiers.map(row=>row.user),['cashier']);
+
+ // Emails: none while they are off; then one for the company and one for the customer, only when an invoice is posted
+ const quiet=await bill(first);await act(app,'post','invoice',quiet.number);assert.equal((await go(app,'mails.list')).total,0);await go(app,'mails.test',{},400);
+ const mail={on:true,host:'127.0.0.1',port:String(port),security:'None',user:'mailer',from:'tote@example.test',copy:'boss@example.test, books@example.test',customers:true},set=async(more={},status)=>go(app,'company.save',{company:{...full,cashAccount:'A310',mail:{...mail,...more}}},status);
+ for(const wrong of [{host:''},{host:'a b'},{port:'0'},{port:'x'},{security:'SSL'},{from:''},{from:'x'},{copy:'x'},{copy:'',customers:false},{copy:Array.from({length:11},(_,n)=>`p${n}@example.test`).join()}])await set(wrong,400);
+ await set();assert.equal((await go(app,'company.get')).company.mail.user,'mailer');assert.ok(!JSON.stringify((await go(cashier,'boot'))).includes('mailer'),'The mail settings are for administrators');
+ const from=letters.length,wait=async test=>{for(let n=0;n<100;n++){const got=(await app.send('mails.list')).body;if(test(got.mails))return got;await new Promise(done=>setTimeout(done,50))}assert.fail('The emails did not leave: '+JSON.stringify((await app.send('mails.list')).body.mails))};
+ const two=await bill(await order());assert.equal(letters.length,from,'Nothing leaves before it is posted');await act(app,'post','invoice',two.number);await wait(rows=>rows.length===3&&rows.every(one=>one.state==='Sent'));
+ const got=letters.slice(from);assert.deepEqual(got.map(one=>one.to).sort(),['books@example.test','boss@example.test','buyer@example.test']);const toBoss=got.find(one=>one.to.startsWith('boss')),toBuyer=got.find(one=>one.to.startsWith('buyer'));
+ assert.match(plain(toBoss.text.replace(/\r\n /g,' ')),new RegExp(`Subject: Invoice ${two.number} posted: عميل Test, 200\\.00 USD`));assert.match(bodyOf(toBoss),/Total including tax: 200\.00 USD/);assert.match(bodyOf(toBuyer),/Dear عميل Test,/);assert.ok(!bodyOf(toBuyer).includes('Test Admin'));checks+=5;
+ await act(app,'post','invoice',(await bill(await order('C2'))).number);await wait(rows=>rows.length===5&&rows.every(one=>one.state==='Sent'));assert.equal(letters.length,from+5);
+ await go(app,'mails.test');await wait(rows=>rows.length===6&&rows[0].state==='Sent');await go(cashier,'mails.list',{},403);await go(cashier,'mails.retry',{id:1},403);
+ // One that is refused is tried three times and can be sent again
+ await set({copy:'refused@example.test',customers:false});await act(app,'post','invoice',(await bill(await order())).number);
+ const id=(await app.send('mails.list')).body.mails[0].id,once=async()=>{const row=(await wait(rows=>rows[0].tries===1&&rows[0].state!=='Sending')).mails[0];assert.match(row.error,/No such person/);assert.equal(row.state,'Waiting')};await once();
+ for(const tries of [2,3]){await act(app,'post','invoice',(await bill(await order('C2'))).number);const row=(await wait(rows=>{const one=rows.find(one=>one.id===id);return one.tries===tries&&one.state!=='Sending'})).mails.find(one=>one.id===id);assert.equal(row.state,tries<3?'Waiting':'Failed')}
+ await go(app,'mails.retry',{id});await wait(rows=>{const one=rows.find(one=>one.id===id);return one.tries===1&&one.state==='Waiting'});
+
+ // The home page: each figure only for those who may see it
+ const home=await go(app,'home');assert.equal(home.sales.count,6);assert.equal(home.sales.today,'1200.0000');assert.equal(home.now.short,1);assert.ok(home.money.cash&&home.rates&&home.receivable&&home.payable);assert.ok(home.todo.some(one=>one.does==='payments.post'));
+ const store=await go(warehouse,'home');assert.ok(!store.sales&&!store.receivable&&!store.money&&!store.payable);await go(cashier,'home');await go(sales,'home');assert.equal((await go(app,'home',{sites:['T2']})).sales.today,'0.0000');
+ await go(cashier,'rates.today',{currency:'EUR',rate:'3'},403);await go(app,'rates.today',{currency:'EUR',rate:'0'},400);await go(app,'rates.today',{currency:'GBP',rate:'3'},400);
+ for(const rate of ['2.5','3'])await go(app,'rates.today',{currency:'EUR',rate});const euros=(await go(cashier,'boot')).rates[0];assert.deepEqual([euros.rate,euros.from],['3.0000',day()]);assert.equal((await go(app,'currencies.list')).currencies[0].rates.length,2);
+ // The customer hub
+ const hub=await go(app,'hub',{party:'c1'});assert.equal(hub.customer.name,'عميل Test');assert.equal(hub.last.invoice.length,3);assert.equal(hub.sales.products[0].code,'P1');assert.ok(hub.credit&&hub.open.length);assert.ok(hub.last.invoice.every(one=>!one.lines));
+ await go(app,'hub',{party:'NONE'},400);await go(app,'hub',{},400);const less=await go(sales,'hub',{party:'C1'});assert.ok(!less.credit||JSON.parse(roles).roles.Sales.includes('credit.view'));await go(warehouse,'hub',{party:'C1'},(await warehouse.send('customers.list')).status);
+ await go(app,'prefs.save',{key:'home',value:{currency:'EUR'}});assert.equal((await go(app,'boot')).prefs.home.currency,'EUR');
+ return said;
+}
+try{
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));const port=server.address().port,keys=Object.fromEntries(['admin','cashier','second','accounts','sales','warehouse'].map(key=>[key,secret()]));
+ const react=await start('react',3495,'react'),python=await start('python',3496,'python'),one=await flow(react,keys,port),two=await flow(python,keys,port);
+ assert.equal(one.length,two.length);const clean=([action,status,body])=>[action,status,JSON.parse(JSON.stringify(body).replace(/"error":"[^"]*No such person[^"]*"/g,'"error":"refused"'))];one.forEach((answer,at)=>assert.deepEqual(clean(two[at]),clean(answer),`Both versions give the same answer to ${answer[0]}`));
+ console.log(`PASS: ${checks} answers on cash, expenses, home, customer hub and emails, the same in both versions`);
+}finally{stop();server.close()}

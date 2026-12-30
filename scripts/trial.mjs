@@ -51,16 +51,18 @@ async function more(admin){
 async function fill(){
  const admin=new Person(),secrets={},secret=name=>secrets[name]=randomBytes(6).toString('hex'),save=(table,record)=>admin.do(table+'.save',{record:{active:true,...record},isNew:true}),sites=profile.sites.map(one=>one.code);
  const prefixes=Object.fromEntries([...Object.entries(flow.kinds).map(([key,kind])=>[key,kind.example]),['entry','ENT']]);
- await admin.do('setup',{company:{...profile.company,name:'Tote Trial Company',legalName:'Tote Trial Company (sample data)',logo:'',address:'1 Sample Street, Lagos',phone:'',email:'',registrationNumber:'',taxNumber:'',prefixes,customerAccount:'1200',supplierAccount:'2100',salesAccount:'4000',purchaseAccount:'5000',bankAccount:'1000',taxCollected:'2200',taxDeductible:'1300'},
+ await admin.do('setup',{company:{...profile.company,name:'Tote Trial Company',legalName:'Tote Trial Company (sample data)',logo:'',address:'1 Sample Street, Lagos',phone:'',email:'',registrationNumber:'',taxNumber:'',prefixes,customerAccount:'1200',supplierAccount:'2100',salesAccount:'4000',purchaseAccount:'5000',bankAccount:'1000',cashAccount:'1010',taxCollected:'2200',taxDeductible:'1300'},
   administrator:{name:'Trial Administrator',username:'admin',password:secret('admin')},sites:profile.sites});
  for(const [name,role,where] of [['lagos.admin','Branch admin',['LAG']],['lagos.sales','Sales',['LAG']],['abuja.sales','Sales',['ABJ']],['phc.sales','Sales',['PHC']],['accounts','Accounts',sites],['lagos.warehouse','Warehouse',['LAG']],['cashier','Cashier',['LAG']],['purchasing','Purchasing',sites]])
   await admin.do('users.save',{user:{username:name,name:`Trial ${role}`,role,permissions:access.roles[role],sites:where,active:true,password:secret(name)}});
  for(const [code,name,group] of CATEGORIES)await save('categories',{code,name,group});
  for(const [code,name,...subBrands] of BRANDS)await save('brands',{code,name,subBrands});
  await save('taxes',{code:'SAMPLE',name:'Sample tax, not advice',rates:[{from:'2020-01-01',rate:'7.5'}]});await save('rules',{rule:'LOCAL',level:'NORMAL',tax:'SAMPLE'});
+ for(const [code,name] of [['6100','Rent'],['6200','Fuel and transport'],['6300','Salaries'],['6400','Repairs']])await save('accounts',{code,name,type:'Expense'});
+ for(const [code,name,rate] of [['EUR','Euro','1650'],['GBP','Pound Sterling','1900']])await save('currencies',{code,name,rates:[{from:ago(60),rate}]});
  await save('currencies',{code:'USD',name:'US Dollar',rates:[{from:ago(420),rate:'1400'},{from:ago(60),rate:'1500'}]});
  for(const one of GOODS)await save('products',{code:one.code,name:one.name,category:one.category,brand:BRANDS[one.brand][0],subBrand:BRANDS[one.brand][2+one.sub],unit:'PCS',boxUnit:one.box>1?'CTN':'',boxSize:String(one.box),boxPrice:'',price:String(one.price),purchasePrice:String(one.cost),taxLevel:one.care?'NORMAL':'',stock:true,expiry:one.keeps>0,negative:false,minimums:Object.fromEntries(sites.map((site,at)=>[site,String(Math.round(one.least/(at+1)))]))});
- const customers=[];for(const [at,site] of profile.sites.entries())for(const [n,shop] of ['Sample Supermarket','Sample Mini Mart','Sample Beauty Store','Sample Wholesale'].entries()){const code=`C-${site.code}${n+1}`;customers.push([code,at]);await save('customers',{code,name:`${shop} ${site.name}`,phone:'',email:'',address:site.name,taxNumber:'',taxRule:'LOCAL'})}
+ const customers=[];for(const [at,site] of profile.sites.entries())for(const [n,shop] of ['Sample Supermarket','Sample Mini Mart','Sample Beauty Store','Sample Wholesale'].entries()){const code=`C-${site.code}${n+1}`;customers.push([code,at]);await save('customers',{code,name:`${shop} ${site.name}`,phone:'',email:`${code.toLowerCase()}@shops.example`,address:site.name,taxNumber:'',taxRule:'LOCAL'})}
  for(const [code,name] of [['S-FOOD','Sample Foods Supplier'],['S-CARE','Sample Cosmetics Supplier']])await save('suppliers',{code,name,phone:'',email:'',address:'',taxNumber:'',taxRule:''});
  const make=async(kind,rest)=>(await admin.do('create',{kind,...rest})).document,post=(kind,number)=>admin.do('post',{kind,number}),every=lines=>lines.map((line,at)=>({line:at+1,quantity:line.quantity}));
 
@@ -84,6 +86,9 @@ async function fill(){
    if(days>25&&chance()<.85){const paid=await make('payment',{order:order.number,amount:chance()<.8?bill.total:String(Math.round(Number(bill.total)/2)),date:ago(Math.max(days-between(3,24),0))});await post('payment',paid.number)}
   }
  }
+ await save('accounts',{code:'3000',name:'Capital',type:'Equity'});await admin.do('journal',{site:'LAG',date:ago(MONTHS*30),description:'Capital paid in',lines:[{account:'1000',debit:'45000000'},{account:'3000',credit:'45000000'}]});await admin.do('journal',{site:'LAG',date:ago(1),description:'Cash for the front desk',lines:[{account:'1010',debit:'50000'},{account:'1000',credit:'50000'}]});
+ // Rent, wages and the rest, paid from the bank every month
+ for(let month=5;month>=0;month--)for(const [at,site] of sites.entries())for(const [account,description,amount] of [['6100','Rent of the branch',90000],['6200','Fuel for the delivery vans',35000],['6300','Wages',210000]]){const paid=await make('expense',{site,date:ago(month*30+3),account,description,amount:String(Math.round(amount/(at*.4+1))),method:'Bank transfer'});await post('expense',paid.number)}
  // What waits for someone today: quotes, orders to deliver, invoices, samples, discounts, and old batches
  const line=(product,quantity,price,more={})=>({product,pack:'unit',quantity:String(quantity),grossPrice:String(price),discount:'',...more});
  for(const [at,site] of sites.entries()){
@@ -95,6 +100,10 @@ async function fill(){
  const sales=new Person();await sales.do('signin',{username:'lagos.sales',password:secrets['lagos.sales']});const open=(await admin.do('documents.list',{kind:'invoice'})).documents.filter(one=>!one.posted);
  await sales.do('discount.ask',{number:open.find(one=>one.site==='LAG').number,percent:'5',reason:'Regular customer'});await admin.do('discount.ask',{number:open.find(one=>one.site==='ABJ').number,percent:'3',reason:'Late delivery'});
  const dollars=await make('order',{party:'C-LAG4',site:'LAG',category:'Normal',currency:'USD',lines:[line('RICE-5',20,6.8)]});await make('payment',{order:dollars.number,amount:'50'});
+ // The cashier of Lagos works today: a cash register, what came in, what was paid out of it, and an expense in euros
+ const cashier=new Person();await cashier.do('signin',{username:'cashier',password:secrets.cashier});await cashier.do('create',{kind:'register',site:'LAG',opening:'50000',description:'Front desk'});
+ for(const [n,method] of ['Cash','Card','Cash','Bank transfer'].entries()){const shop=`C-LAG${n%3+1}`,item=[['COLA-50',24,600],['CREAM-D',4,5200],['JUICE-1',12,1800],['SOAP-3',10,1500]][n],ordered=await make('order',{party:shop,site:'LAG',category:'Normal',lines:[line(...item)]}),paid=(await cashier.do('create',{kind:'payment',order:ordered.number,amount:ordered.total,method})).document;if(n===1)await post('payment',paid.number)}
+ await cashier.do('create',{kind:'expense',site:'LAG',account:'6200',amount:'7500',description:'Fuel for the generator',method:'Cash'});await make('expense',{site:'LAG',account:'6400',amount:'120',currency:'EUR',description:'Part for the cold room',method:'Card'});
  await more(admin);
  writeFileSync(join(folder,'sign-in.txt'),`Trial company, sample data only: http://127.0.0.1:${PORT}\n\n${Object.entries(secrets).map(([name,secret])=>`${name.padEnd(18)}${secret}`).join('\n')}\n`,{mode:0o600});
 }

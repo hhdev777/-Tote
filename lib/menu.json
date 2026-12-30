@@ -43,6 +43,20 @@
        "label": "Company activity",
        "code": "ACTIVITY",
        "needs": "activity.view"
+      },
+      {
+       "kind": "link",
+       "id": "f131",
+       "label": "Cashier report",
+       "code": "CASHIERS",
+       "needs": "registers.view"
+      },
+      {
+       "kind": "link",
+       "id": "f136",
+       "label": "Emails sent",
+       "code": "EMAILS",
+       "needs": "mails.view"
       }
      ]
     ]
@@ -494,6 +508,28 @@
        "label": "Supplier payments",
        "code": "SUPPLIER_PAYMENTS",
        "needs": "ppayments.view"
+      },
+      {
+       "kind": "link",
+       "id": "f132",
+       "label": "Expenses",
+       "code": "EXPENSES",
+       "needs": "expenses.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g133",
+    "label": "Cash",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f134",
+       "label": "Cash registers",
+       "code": "CASH_REGISTERS",
+       "needs": "registers.view"
       }
      ]
     ]
@@ -632,6 +668,13 @@
     "label": "BPs",
     "columns": [
      [
+      {
+       "kind": "link",
+       "id": "f135",
+       "label": "Customer hub",
+       "code": "CUSTOMER_HUB",
+       "needs": "customers.view"
+      },
       {
        "kind": "link",
        "id": "f64",

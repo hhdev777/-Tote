@@ -147,6 +147,25 @@
    ]
   },
   {
+   "key": "expenses",
+   "label": "Expenses",
+   "actions": [
+    "view",
+    "create",
+    "post",
+    "delete"
+   ]
+  },
+  {
+   "key": "registers",
+   "label": "Cash registers",
+   "actions": [
+    "view",
+    "create",
+    "modify"
+   ]
+  },
+  {
    "key": "stock",
    "label": "Stock",
    "actions": [
@@ -287,6 +306,13 @@
    "actions": [
     "view"
    ]
+  },
+  {
+   "key": "mails",
+   "label": "Emails sent",
+   "actions": [
+    "view"
+   ]
   }
  ],
  "roles": {
@@ -348,6 +374,13 @@
    "ppayments.create",
    "ppayments.post",
    "ppayments.delete",
+   "expenses.view",
+   "expenses.create",
+   "expenses.post",
+   "expenses.delete",
+   "registers.view",
+   "registers.create",
+   "registers.modify",
    "stock.view",
    "stock.create",
    "transfers.view",
@@ -380,7 +413,8 @@
    "statements.view",
    "margins.view",
    "ceo.view",
-   "activity.view"
+   "activity.view",
+   "mails.view"
   ],
   "Sales": [
    "quotes.view",
@@ -428,6 +462,13 @@
    "ppayments.view",
    "ppayments.create",
    "ppayments.post",
+   "expenses.view",
+   "expenses.create",
+   "expenses.post",
+   "expenses.delete",
+   "registers.view",
+   "registers.create",
+   "registers.modify",
    "stock.view",
    "transfers.view",
    "counts.view",
@@ -450,7 +491,8 @@
    "credit.create",
    "credit.modify",
    "statements.view",
-   "margins.view"
+   "margins.view",
+   "mails.view"
   ],
   "Warehouse": [
    "deliveries.view",
@@ -473,6 +515,10 @@
    "invoices.view",
    "payments.view",
    "payments.create",
+   "expenses.view",
+   "expenses.create",
+   "registers.view",
+   "registers.create",
    "customers.view",
    "statements.view"
   ],

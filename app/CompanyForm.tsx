@@ -11,7 +11,7 @@ const PREFIXES:[string,string,string][]=[...Object.entries(flow.kinds).map(([key
 export const NEW:Company={name:'',legalName:'',logo:'',address:'',phone:'',email:'',registrationNumber:'',taxNumber:'',country:'',currency:'',fiscalYearStart:'',prefixes:Object.fromEntries(PREFIXES.map(([key,,example])=>[key,example])),...Object.fromEntries(ACCOUNTS.map(([key])=>[key,''])),...profile.company};
 type Branch={code:string;name:string;region:string};
 
-const TABS=['Contact','Branches and money','Number prefixes','Accounts'];
+const TABS=['Contact','Branches and money','Number prefixes','Accounts','Email'],MAIL={on:false,host:'',port:587,security:'STARTTLS',user:'',from:'',copy:'',customers:false};
 /** Shrinks the picture so it fits the profile. */
 async function picture(file:File):Promise<string>{
  const image=await createImageBitmap(file).catch(()=>{throw new Error('This file is not a picture that can be read')}),scale=Math.min(1,400/Math.max(image.width,image.height)),canvas=document.createElement('canvas');
@@ -21,6 +21,7 @@ async function picture(file:File):Promise<string>{
 
 function CompanyFields({company,onChange,branches,onBranches}:{company:Company;onChange:(company:Company)=>void;/** Only while the company is made. */branches?:Branch[];onBranches?:(branches:Branch[])=>void}){
  const sites=useSession().boot.sites||[],put=(at:number,change:Partial<Branch>)=>onBranches!(branches!.map((one,i)=>i===at?{...one,...change}:one)),cell=(at:number,key:keyof Branch,label:string,limit:number)=><input className="cw-cell cw-words" aria-label={`${label} of branch ${at+1}`} required maxLength={limit} value={branches![at][key]} onChange={event=>put(at,{[key]:key==='code'?event.target.value.toUpperCase():event.target.value})}/>;
+ const post={...MAIL,...company.mail},mail=(more:object)=>onChange({...company,mail:{...post,...more}});
  const [problem,setProblem]=useState(''),set=(key:string)=>(value:unknown)=>onChange({...company,[key]:value}),at=(key:string)=>({value:company[key] as string,onChange:set(key)}),prefix=(key:string)=>(value:string)=>onChange({...company,prefixes:{...company.prefixes,[key]:value.toUpperCase()}});
  return <>
   <Section title="Company" home><Fields>
@@ -39,7 +40,12 @@ function CompanyFields({company,onChange,branches,onBranches}:{company:Company;o
   <Section title="Number prefixes" note="Each document number is the prefix, the branch code and 8 digits. Every prefix must be different.">
    <Fields>{PREFIXES.map(([key,name,example])=><Text key={key} label={name} required limit={5} width={190} placeholder={example} value={company.prefixes[key]??example} onChange={prefix(key)}/>)}</Fields>
    <button type="button" className="sx-pill cw-suggest" onClick={()=>onChange({...company,prefixes:Object.fromEntries(PREFIXES.map(([key,,example])=>[key,company.prefixes[key]||example]))})}>Fill in the examples</button></Section>
-  <Section title="Accounts" note="Account numbers from your own accountant. An invoice or payment can only be posted once they are here. They are added to the chart of accounts."><Fields>{ACCOUNTS.map(([key,name])=><Text key={key} label={name} limit={20} help={key==='bankAccount'?"The ledger account, not the bank's own number":undefined} {...at(key)}/>)}</Fields></Section>
+  <Section title="Accounts" note="Account numbers from your own accountant. An invoice or payment can only be posted once they are here. They are added to the chart of accounts."><Fields>{ACCOUNTS.map(([key,name])=><Text key={key} label={name} limit={20} help={key==='bankAccount'?"The ledger account, not the bank's own number":key==='cashAccount'?'For what goes through the cash registers':undefined} {...at(key)}/>)}</Fields></Section>
+  <Section title="Email" note="An email for each invoice when it is posted. Nothing is sent while this is off. The password of the mail user is not kept here: put it in TOTE_MAIL_PASSWORD on the computer that runs Tote.">
+   <Tick label="Send an email for each posted invoice" checked={!!post.on} onChange={on=>mail({on})}/>
+   {post.on&&<><Fields><Text label="Mail server" required limit={200} width={280} value={post.host} onChange={host=>mail({host})}/><Text label="Mail port" required number limit={5} width={120} value={String(post.port)} onChange={port=>mail({port})}/><Choice must label="Security" width={180} options={['STARTTLS','TLS','None'].map(one=>[one,one])} value={post.security} onChange={security=>mail({security})}/><Text label="Mail user" limit={200} width={280} value={post.user} onChange={user=>mail({user})}/>
+    <Text label="From" required type="email" limit={120} width={280} help="The address the emails come from" value={post.from} onChange={from=>mail({from})}/><Text label="Send to" limit={500} width={400} help="The people of the company who get every invoice, with commas between them" value={post.copy} onChange={copy=>mail({copy})}/></Fields>
+    <Tick label="Also send it to the customer" help="Only when the customer has an email address" checked={!!post.customers} onChange={customers=>mail({customers})}/></>}</Section>
  </>
 }
 
@@ -50,7 +56,7 @@ export function Passwords({password,again,onPassword,onAgain,required}:{password
 /** The first screen of an empty workspace. */
 export function CreateCompany(){
  const [company,setCompany]=useState(NEW),[branches,setBranches]=useState<Branch[]>(profile.sites),[person,setPerson]=useState({name:'',username:'',password:''}),[again,setAgain]=useState(''),{error,busy,save,setError}=useSave(),{refresh}=useSession();
- const send=(event:FormEvent)=>{event.preventDefault();if(person.password!==again)return setError('The two passwords are not the same');save(async()=>{await api('setup',{company:{...company,site:branches[0]?.code,siteName:branches[0]?.name},sites:branches,categories:profile.categories,administrator:person});await refresh()})};
+ const send=(event:FormEvent)=>{event.preventDefault();if(person.password!==again)return setError('The two passwords are not the same');save(async()=>{await api('setup',{company:{...company,...(company.mail?{mail:{...company.mail,port:String(company.mail.port)}}:{}),site:branches[0]?.code,siteName:branches[0]?.name},sites:branches,categories:profile.categories,administrator:person});await refresh()})};
  return <form onSubmit={send} className="cw-first"><img className="cw-tote" src="/assets/tote-logo.png" alt="Tote"/><Page title="Create company" tabs={[...TABS,'Administrator']} notice="Your company profile and its first administrator. You can change the profile later.">
   <CompanyFields company={company} onChange={setCompany} branches={branches} onBranches={setBranches}/>
   <Section title="Administrator" note="This person can do everything, and gives the others their access."><Fields><Text label="Full name" required limit={80} complete="name" value={person.name} onChange={name=>setPerson({...person,name})}/><Text label="User name" required limit={32} complete="username" value={person.username} onChange={username=>setPerson({...person,username:username.toLowerCase()})}/>
@@ -61,8 +67,8 @@ export function CreateCompany(){
 
 export function CompanyProfile(){
  const {data,error:failed,load}=useLoad<{company:Company}>('company.get'),{refresh,go}=useSession(),[changed,setChanged]=useState<Company|null>(null),[done,setDone]=useState(''),{error,busy,save}=useSave(),company=changed||data?.company;
- const send=()=>save(async()=>{setDone('');await api('company.save',{company:changed});await load();setChanged(null);await refresh();setDone('The company profile is saved')});
+ const send=()=>save(async()=>{setDone('');await api('company.save',{company:{...changed,...(changed!.mail?{mail:{...changed!.mail,port:String(changed!.mail.port)}}:{})}});await load();setChanged(null);await refresh();setDone('The company profile is saved')});
  return <Page crumbs={crumbsOf('COMPANY')} tabs={TABS} rail={{Save:!!changed&&!busy&&send,Cancel:!!changed&&(()=>setChanged(null))}} title="Company profile" error={failed||error} notice={done} onClose={()=>go('HOME')}>
-  {company&&<><CompanyFields company={company} onChange={value=>{setChanged(value);setDone('')}}/></>}
+  {company&&<><CompanyFields company={company} onChange={value=>{setChanged(value);setDone('')}}/>{company.mail?.on&&!changed&&<div className="cw-row"><button type="button" className="sx-pill" disabled={busy} onClick={()=>save(async()=>{setDone('');const {to}=await api('mails.test');setDone(`A test email to ${to} was made. See whether it left under Emails sent.`)})}>Send a test email</button></div>}</>}
  </Page>
 }

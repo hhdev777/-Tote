@@ -7,7 +7,7 @@
     "typecheck": "tsc --noEmit",
     "start": "next start --hostname 127.0.0.1 --port 3401",
     "start:python": "python3 -m port.web",
-    "test": "node scripts/check-flow.mjs",
+    "test": "node scripts/check-flow.mjs && node scripts/check-cash.mjs",
     "test:pages": "node scripts/check-pages.mjs",
     "trial": "node scripts/trial.mjs",
     "backup": "node scripts/backup.mjs"

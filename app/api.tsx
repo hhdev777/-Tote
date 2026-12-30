@@ -3,11 +3,11 @@ import {createContext,useCallback,useContext,useEffect,useState} from 'react';
 export type User={id?:number;username:string;name:string;role:string;permissions:string[];sites:string[];active:boolean;password?:string};
 export type Company=Record<string,any>;
 export type Site={code:string;name:string;region:string;active:boolean;address?:string;phone?:string};
-export type Boot={state:'setup'|'signin'|'ready';company?:Company;user?:User;sites?:Site[];prefs?:Record<string,any>};
+export type Boot={state:'setup'|'signin'|'ready';company?:Company;user?:User;sites?:Site[];/** What one of each currency is worth today. */rates?:{code:string;name:string;rate:string;from:string}[];prefs?:Record<string,any>};
 /** The branches picked at the top. Every list, inquiry and report shows only these; none picked means all. */
 let picked:string[]=[];
 export const pickSites=(sites:string[])=>{picked=sites};
-const SCOPED=['documents.list','choices','movements.list','entries.list','balances','stock.list','stock.expiry','stock.speed','statement','invoices.daily','events.list','discounts.list','sales.table','sales.detail','aged'];
+const SCOPED=['documents.list','choices','movements.list','entries.list','balances','stock.list','stock.expiry','stock.speed','statement','invoices.daily','events.list','discounts.list','sales.table','sales.detail','aged','cashiers','home','hub','mails.list'];
 export class ApiError extends Error{constructor(message:string,public status:number){super(message)}}
 export async function api(action:string,rest:object={}):Promise<any>{
  let response:Response;
@@ -15,9 +15,10 @@ export async function api(action:string,rest:object={}):Promise<any>{
  const body=await response.json().catch(()=>({error:'The app gave no answer'}));
  if(!response.ok)throw new ApiError(body.error||'Something went wrong',response.status);
  if(['create','post','validate','release','discount.ask','discount.decide'].includes(action))dispatchEvent(new Event('tote-saved'));
+ if(action==='currencies.save')dispatchEvent(new Event('tote-rates'));
  return body;
 }
-type Session={boot:Boot;can:(permission:string)=>boolean;go:(code:string,rest?:Record<string,string>)=>void;params:URLSearchParams;/** The branches picked at the top, or none for all. */picked:string[];/** Signed out elsewhere, or the profile changed. */refresh:()=>Promise<void>};
+type Session={boot:Boot;can:(permission:string)=>boolean;go:(code:string,rest?:Record<string,string>)=>void;params:URLSearchParams;/** The branches picked at the top, or none for all. */picked:string[];/** The currency the figures are looked at in. */money:string;setMoney:(currency:string)=>void;/** Signed out elsewhere, or the profile changed. */refresh:()=>Promise<void>};
 export const SessionContext=createContext<Session>(null!);
 export const useSession=()=>useContext(SessionContext);
 /** What a request answers, loaded when the screen opens. */

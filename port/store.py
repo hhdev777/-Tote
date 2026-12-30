@@ -38,6 +38,7 @@ PREFIXES = [*((key, kind["title"]) for key, kind in KINDS.items()), ("entry", "J
 TABLES = {"customers": "Customer", "suppliers": "Supplier", "products": "Product", "taxes": "Tax", "rules": "Tax determination", "accounts": "Account",
           "categories": "Category", "brands": "Brand", "currencies": "Currency", "sites": "Branch", "terms": "Payment term", "prices": "Price list"}
 CREDITS, KEPT = ("Free", "Controlled", "Blocked"), ("Asset", "Liability", "Equity", "Income", "Expense")
+METHODS = ("Cash", "Bank transfer", "Card", "Cheque")  # How money is received or paid. Cash goes through the cash register of the person who takes it.
 LONG = 4000  # What a person's own choices on a screen may take
 LISTED = 500
 COUNTED = 2000  # Lines on one stock count or price list
@@ -175,6 +176,25 @@ def logo_of(value):
     return value
 
 
+def mail_of(given):
+    """How the app sends email. The password is never kept here: it is read from TOTE_MAIL_PASSWORD."""
+    on = given.get("on") is True
+    host, sender = words(given.get("host"), "Mail server", 200, on), mail(given.get("from"))
+    copy = [mail(one) for one in re.split(r"[\s,;]+", words(given.get("copy"), "Send to", 500)) if one]
+    customers, security = given.get("customers") is True, given.get("security") or "STARTTLS"
+    if host and not re.fullmatch(r"[A-Za-z0-9.-]+", host):
+        raise Refused("Mail server is not valid")
+    if security not in ("STARTTLS", "TLS", "None"):
+        raise Refused("Choose how the mail server is secured")
+    if on and not sender:
+        raise Refused("Enter the email address the emails come from")
+    if on and not copy and not customers:
+        raise Refused("Choose who gets the emails")
+    if len(copy) > 10:
+        raise Refused("Enter at most 10 addresses")
+    return {"on": on, "host": host, "port": count(given.get("port") or "587", "Mail port", 1, 65535), "security": security, "user": words(given.get("user"), "Mail user", 200), "from": sender, "copy": ", ".join(copy), "customers": customers}
+
+
 def company_of(given):
     country, currency = words(given.get("country"), "Country", 2, True), words(given.get("currency"), "Currency", 3, True)
     start = words(given.get("fiscalYearStart"), "Fiscal year start", 5, True)
@@ -209,7 +229,7 @@ def company_of(given):
         "email": mail(given.get("email")), "registrationNumber": words(given.get("registrationNumber"), "Registration number", 40),
         "taxNumber": words(given.get("taxNumber"), "Tax number", 40), "country": country, "currency": currency, "fiscalYearStart": start, "site": site,
         "siteName": words(given.get("siteName"), "Site name", 80, True), "prefixes": prefixes, "expiryDays": count(given.get("expiryDays") or "90", "Days of warning before expiry", 1, 3650),
-        **{key: account(key, name) for key, name in ACCOUNTS.items()},
+        **{key: account(key, name) for key, name in ACCOUNTS.items()}, "mail": mail_of(obj(given.get("mail") or {}, "Email")),
     }
 
 
@@ -228,6 +248,18 @@ def person(row):
 
 
 NORMAL, DIRECT = "Normal", "Direct invoicing"
+
+
+def flow_of(d):
+    """What a payment or expense does to the money of the company, in its own currency: above 0 it comes in."""
+    return own(saved(d["amount"]), d["rate"]) * (1 if (d["kind"] == "payment") == (not d.get("refund")) else -1)
+
+
+def figure(value, least=2):
+    """1234.5000 as 1,234.50"""
+    whole, part = value.split(".")
+    cut = part.rstrip("0").ljust(least, "0")
+    return f"{int(whole):,}" + (f".{cut}" if cut else "")
 
 
 def add(record, key, amount):
@@ -335,7 +367,8 @@ class Store:
                 "counting (product TEXT NOT NULL, site TEXT NOT NULL, number TEXT NOT NULL, PRIMARY KEY (product, site))",
                 "periods (until TEXT PRIMARY KEY, start TEXT NOT NULL, user TEXT NOT NULL, date TEXT NOT NULL)",
                 "documents (id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, customer TEXT NOT NULL, site TEXT NOT NULL, date TEXT NOT NULL, payload TEXT NOT NULL)",
-                "entries (id INTEGER PRIMARY KEY, number TEXT NOT NULL, line INTEGER NOT NULL, date TEXT NOT NULL, account TEXT NOT NULL, customer TEXT NOT NULL, debit TEXT NOT NULL, credit TEXT NOT NULL, currency TEXT NOT NULL, description TEXT NOT NULL, source TEXT NOT NULL, site TEXT NOT NULL, UNIQUE (number, line))",
+                "mails (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, site TEXT NOT NULL, number TEXT NOT NULL, recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, state TEXT NOT NULL, tries INTEGER NOT NULL, changed INTEGER NOT NULL, error TEXT NOT NULL)",
+                          "entries (id INTEGER PRIMARY KEY, number TEXT NOT NULL, line INTEGER NOT NULL, date TEXT NOT NULL, account TEXT NOT NULL, customer TEXT NOT NULL, debit TEXT NOT NULL, credit TEXT NOT NULL, currency TEXT NOT NULL, description TEXT NOT NULL, source TEXT NOT NULL, site TEXT NOT NULL, UNIQUE (number, line))",
             ):
                 db.execute(f"CREATE TABLE IF NOT EXISTS {table}")
             db.execute("CREATE INDEX IF NOT EXISTS sales_date ON sales (date)")
@@ -357,7 +390,8 @@ class Store:
 class Request:
     def __init__(self, db, now):
         self.db, self.now, self.user = db, now, None
-        self.company = self.stored("SELECT payload FROM company")
+        company = self.stored("SELECT payload FROM company")
+        self.company = company and {"cashAccount": "", **company}  # A company from before the cash registers has no cash account
 
     def row(self, sql, *values):
         return self.db.execute(sql, values).fetchone()
@@ -408,7 +442,7 @@ class Request:
         if action == "documents.get":
             self.need(f"{self.kind(r.get('kind'))['key']}.view")
             document = self.load(r.get("number"), r["kind"])
-            return {"document": self.named(document), **self.around(document)}
+            return {"document": self.named(document), **({"moves": self.through(document)} if r["kind"] == "register" else self.around(document))}
         if action == "choices":
             return self.choices(r.get("kind"), r)
         if action == "create":
@@ -429,6 +463,9 @@ class Request:
             return {"document": self.validate(r.get("number"))}
         if action == "close":
             kind = self.kind(r.get("kind"))
+            if r["kind"] == "register":
+                self.need("registers.view")
+                return {"document": self.till_done(r)}
             if kind["role"] != "order":
                 raise Refused("Only an order can be closed")
             self.need(f"{kind['key']}.modify")
@@ -444,6 +481,18 @@ class Request:
             return {"document": self.ask(r) if action == "discount.ask" else self.decide(r)}
         if action == "prefs.save":
             return self.prefer(r)
+        if action == "rates.today":
+            self.need("currencies.modify")
+            return self.rate_today(r)
+        if action == "mails.list":
+            return self.mails(r)
+        if action == "mails.retry":
+            self.admin()
+            self.db.execute("UPDATE mails SET state = 'Waiting', tries = 0, error = '' WHERE id = ? AND state <> 'Sent'", (count(str(r.get("id")), "Email", 1, 999999999),))
+            return {}
+        if action == "mails.test":
+            self.admin()
+            return self.mail_test()
         if action in REPORTS:
             return REPORTS[action](self, r)
         if action in ("movements.list", "entries.list", "balances"):
@@ -516,9 +565,19 @@ class Request:
         part = lambda *keys: {key: self.company[key] for key in keys}
         if not self.user:
             return {"state": "signin", "company": part("name", "logo")}
-        return {"state": "ready", "company": part("name", "logo", "currency", "site", "siteName", "legalName", "address", "phone", "email", "registrationNumber", "taxNumber", "customerAccount", "supplierAccount", "bankAccount", "expiryDays", "fiscalYearStart"), "user": self.user,
+        return {"state": "ready", "company": part("name", "logo", "currency", "site", "siteName", "legalName", "address", "phone", "email", "registrationNumber", "taxNumber", "customerAccount", "supplierAccount", "bankAccount", "cashAccount", "expiryDays", "fiscalYearStart"), "user": self.user,
                 "sites": [{**{key: site[key] for key in ("code", "name", "region", "active")}, "address": site.get("address") or "", "phone": site.get("phone") or ""} for site in self.all("sites") if site["code"] in self.mine()],
+                "rates": self.rates_now(),
                 "prefs": {row["key"]: json.loads(row["value"]) for row in self.rows("SELECT key,value FROM prefs WHERE user = ? ORDER BY key", self.user["id"])}}
+
+    def rates_now(self):
+        """The rate each currency has today."""
+        found = []
+        for one in self.all("currencies"):
+            if one["active"]:
+                started = [line for line in one["rates"] if line["from"] <= today()]
+                found.append({"code": one["code"], "name": one["name"], "rate": started[-1]["rate"] if started else "", "from": started[-1]["from"] if started else ""})
+        return found
 
     def setup(self, r):
         if self.company:
@@ -605,7 +664,7 @@ class Request:
     def prefer(self, r):
         """How someone set up a screen, kept with their login."""
         key, value = r.get("key"), dump(r.get("value"))
-        if key not in ("ceo", "sites") or len(value) > LONG:
+        if key not in ("ceo", "sites", "home") or len(value) > LONG:
             raise Refused("This cannot be kept")
         self.keep_pref(key, value)
         return {}
@@ -615,7 +674,7 @@ class Request:
 
     # Company and common data
     def save_company(self, given):
-        company = company_of(given)
+        company = company_of({**given, "mail": self.company.get("mail") if given.get("mail") is None else given["mail"]})
         if company["currency"] != self.company["currency"] and self.row("SELECT 1 FROM documents UNION SELECT 1 FROM entries LIMIT 1"):
             raise Refused("The currency cannot change once there are documents")
         if company["site"] != self.company["site"] and not self.record("sites", company["site"]):
@@ -815,6 +874,8 @@ class Request:
             raise Refused(f"This {KINDS[kind]['title'].lower()} does not exist", 404)
         if not {found["site"], found.get("to")} & {*self.mine()}:  # A transfer is also seen where the goods arrive
             raise Refused("You have no access to this branch", 403)
+        if kind == "register" and found["createdBy"] != self.user["username"] and not self.can("registers.modify"):
+            raise Refused("This is the cash register of someone else", 403)
         return found
 
     def every(self, kind):
@@ -886,9 +947,9 @@ class Request:
         self.need(f"{self.kind(r.get('kind'))['key']}.view")
         start, end = date_of(r.get("from"), "Start date"), date_of(r.get("to"), "End date") or "9999-12-31"
         sites = self.scope(r)
-        arriving = r["kind"] == "transfer"
-        where = f"FROM documents WHERE kind = ? AND date BETWEEN ? AND ? AND (site IN ({marks(sites)}){f" OR json_extract(payload,'$.to') IN ({marks(sites)})" if arriving else ''})"
-        values = (r["kind"], start, end, *sites, *(sites if arriving else []))
+        arriving, mine = r["kind"] == "transfer", r["kind"] == "register" and not self.can("registers.modify")
+        where = f"FROM documents WHERE kind = ? AND date BETWEEN ? AND ? AND (site IN ({marks(sites)}){f" OR json_extract(payload,'$.to') IN ({marks(sites)})" if arriving else ''}){" AND json_extract(payload,'$.createdBy') = ?" if mine else ''}"
+        values = (r["kind"], start, end, *sites, *(sites if arriving else []), *([self.user["username"]] if mine else []))
         return {"total": self.row(f"SELECT count(*) AS n {where}", *values)["n"],
                 "documents": [self.named(json.loads(row["payload"])) for row in self.rows(f"SELECT payload {where} ORDER BY id DESC LIMIT ?", *values, LISTED)]}
 
@@ -933,6 +994,8 @@ class Request:
             return self.count_save(r) if r.get("number") else self.count_start(r)
         if role == "stock":
             return self.adjust(kind, r)
+        if role in ("till", "spend"):
+            return self.till_start(r) if role == "till" else self.spend(r)
         make = {"first": self.first, "order": self.order, "move": self.move, "back": self.back, "bill": self.bill, "credit": self.credit, "pay": self.pay}[role]
         return make(kind, SIDES[KINDS[kind]["side"]], r)
 
@@ -1181,6 +1244,89 @@ class Request:
     def balance(self, order):
         return saved(order["total"]) - saved(order["reduced"]) - saved(order["paid"])
 
+    # Cash registers: each cashier has one open at a branch. What was counted when it closed is what the next one starts with
+    def till_of(self, site):
+        return self.stored("SELECT payload FROM documents WHERE kind = 'register' AND site = ? AND json_extract(payload,'$.createdBy') = ? AND json_extract(payload,'$.state') = 'Open'", site, self.user["username"])
+
+    def till_last(self, site):
+        return self.stored("SELECT payload FROM documents WHERE kind = 'register' AND site = ? AND json_extract(payload,'$.createdBy') = ? AND json_extract(payload,'$.state') = 'Closed' ORDER BY id DESC LIMIT 1", site, self.user["username"])
+
+    def till_start(self, r):
+        site = self.place(r)
+        is_open, last = self.till_of(site), self.till_last(site)
+        opening = saved(last["counted"]) if last else money(r.get("opening") or "0", "Opening balance")
+        if is_open:
+            raise Refused(f"Your cash register {is_open['number']} is still open at {site}")
+        if opening < 0:
+            raise Refused("The opening balance must be 0 or more")
+        return self.make("register", site, "", {**r, "date": today()}, {"description": words(r.get("description"), "Description", 200), "state": "Open", "opening": text(opening), "revenue": text(0), "expense": text(0), "closing": text(opening),
+                                                                        "counted": "", "difference": "", "note": "", "closedBy": "", "closedOn": ""})
+
+    def till_done(self, r):
+        till, counted = self.load(r.get("number"), "register"), money(r.get("counted"), "Counted amount")
+        self.need("registers.create" if till["createdBy"] == self.user["username"] else "registers.modify")
+        if till["state"] != "Open":
+            raise Refused(f"Cash register {till['number']} is already closed")
+        if counted < 0:
+            raise Refused("The counted amount must be 0 or more")
+        difference = counted - saved(till["closing"])
+        till |= {"state": "Closed", "counted": text(counted), "difference": text(difference), "note": words(r.get("note"), "Reason for the difference", 200, difference != 0), "closedBy": self.user["username"], "closedOn": today()}
+        self.change(till)
+        self.log("Closed", till)
+        return self.named(till)
+
+    def method(self, r, site):
+        """How it is paid and, for cash, the open register it goes through."""
+        method = r.get("method", "Bank transfer")
+        if method not in METHODS:
+            raise Refused("Choose how it is paid")
+        if method != "Cash":
+            return {"method": method, "register": ""}
+        till = self.till_of(site)
+        if not till:
+            raise Refused(f"Open your cash register at {site} first")
+        if day(r.get("date")) < till["date"]:
+            raise Refused(f"The date is before cash register {till['number']} was opened")
+        return {"method": method, "register": till["number"]}
+
+    def cash(self, number, amount, back=False):
+        """Puts cash in the register, or takes it out when below 0."""
+        till = self.stored("SELECT payload FROM documents WHERE number = ?", number)
+        if till["state"] != "Open":
+            raise Refused(f"Cash register {number} is closed")
+        if back:
+            add(till, "revenue" if amount < 0 else "expense", -abs(amount))
+        else:
+            add(till, "expense" if amount < 0 else "revenue", abs(amount))
+        add(till, "closing", amount)
+        if saved(till["closing"]) < 0:
+            raise Refused(f"There is not enough cash in register {number}")
+        self.change(till)
+
+    def through(self, till):
+        """Everything that went through a register, with what was in it after each."""
+        balance, found = saved(till["opening"]), []
+        for row in self.rows("SELECT payload FROM documents WHERE kind IN ('payment','ppayment','expense') AND site = ? AND json_extract(payload,'$.register') = ? ORDER BY id", till["site"], till["number"]):
+            d = self.named(json.loads(row["payload"]))
+            worth = flow_of(d)
+            balance += worth
+            found.append({**{key: d[key] for key in ("number", "kind", "date", "party", "partyName", "amount", "currency", "rate", "posted")}, "description": d.get("description") or d.get("order"), "worth": text(worth), "balance": text(balance)})
+        return found
+
+    def spend(self, r):
+        """Money paid without a supplier: a cost, or cash that is taken to the bank."""
+        site, account, amount = self.place(r), self.typed_account(self.active("accounts", r.get("account"))), money(r.get("amount"), "Amount")
+        currency = r.get("currency") or self.company["currency"]
+        rate, way = self.rate_for(currency, day(r.get("date"))), self.method(r, site)
+        if amount <= 0:
+            raise Refused("Amount must be above 0")
+        if account["type"] != "Expense" and not (way["method"] == "Cash" and account["code"] == self.company["bankAccount"]):
+            raise Refused("Choose an account of the type Expense")
+        made = self.make("expense", site, "", r, {"account": account["code"], "accountName": account["name"], "description": words(r.get("description"), "Description", 200, True), "currency": currency, "rate": rate, "amount": text(amount), **way, "posted": False, "entry": ""})
+        if way["register"]:
+            self.cash(way["register"], flow_of(made))
+        return made
+
     def pay(self, kind, side, r):
         order, refund, amount = self.load(r.get("order"), side["order"]), r.get("refund") is True, money(r.get("amount"), "Amount")
         most = -self.balance(order) if refund else self.balance(order)
@@ -1188,9 +1334,13 @@ class Request:
             raise Refused("Amount must be above 0")
         if amount > most:
             raise Refused(f"Only {text(max(0, most))} was paid too much" if refund else f"Amount is above the order balance of {text(max(0, most))}")
+        way = self.method(r, order["site"])
         add(order, "paid", -amount if refund else amount)
         self.change(order)
-        return self.make(kind, order["site"], order["party"], r, {"currency": order["currency"], "rate": order["rate"], "order": order["number"], "refund": refund, "amount": text(amount), "posted": False, "entry": ""})
+        made = self.make(kind, order["site"], order["party"], r, {"currency": order["currency"], "rate": order["rate"], "order": order["number"], "refund": refund, "amount": text(amount), **way, "posted": False, "entry": ""})
+        if way["register"]:
+            self.cash(way["register"], flow_of(made))
+        return made
 
     def billed(self, move, order):
         """The lines of a delivery that are still to be invoiced, at the prices of its order."""
@@ -1303,7 +1453,7 @@ class Request:
 
     def post_document(self, kind, number):
         """Makes the accounting entry. After this the document stays as it is."""
-        document, role, side = self.load(number, kind), KINDS[kind]["role"], SIDES[KINDS[kind]["side"]]
+        document, role, side = self.load(number, kind), KINDS[kind]["role"], SIDES.get(KINDS[kind]["side"])
         if document["posted"]:
             raise Refused(f"{document['number']} is already posted")
         self.settled(document)
@@ -1313,20 +1463,30 @@ class Request:
                 raise Refused(f"Enter the {ACCOUNTS[key].lower()} in the company profile first")
             return self.company[key]
 
+        source, at = "cashAccount" if document.get("method") == "Cash" else "bankAccount", "" if document["currency"] == self.company["currency"] else f" ({document['currency']} at {document['rate']})"
+        if role == "spend":
+            paid = own(saved(document["amount"]), document["rate"])
+            document |= {"posted": True, "postedBy": self.user["username"], "entry": self.number("entry", document["site"])}
+            self.post(document["entry"], document["date"], document["description"] + at, document["number"], document["site"], [(document["account"], "", paid), (account(source), "", -paid)])
+            self.change(document)
+            self.log("Posted", document)
+            return self.named(document)
         minus = (side["party"] == "Supplier") != (role == "credit" or document.get("refund") is True)
         if role == "pay":
             amount = own(saved(document["amount"]), document["rate"])
-            lines = [(account("bankAccount"), "", amount), (account(side["control"]), document["party"], -amount)]
+            lines = [(account(source), "", amount), (account(side["control"]), document["party"], -amount)]
         else:
             net, tax = (own(saved(document[key]), document["rate"]) for key in ("net", "tax"))
             lines = [(account(side["control"]), document["party"], net + tax), (account(side["trade"]), "", -net)]
             if tax:
                 lines.append((account(side["tax"]), "", -tax))
         document |= {"posted": True, "postedBy": self.user["username"], "entry": self.number("entry", document["site"]) if role == "pay" else document["number"]}
-        self.post(document["entry"], document["date"], f"{'Refund' if document.get('refund') else KINDS[kind]['title']} for {document['order']}{'' if document['currency'] == self.company['currency'] else f" ({document['currency']} at {document['rate']})"}", document["number"], document["site"],
+        self.post(document["entry"], document["date"], f"{'Refund' if document.get('refund') else KINDS[kind]['title']} for {document['order']}{at}", document["number"], document["site"],
                   [(code, party, -amount if minus else amount) for code, party, amount in lines])
         self.change(document)
         self.log("Posted", document)
+        if kind == "invoice":
+            self.tell(document)
         return self.named(document)
 
     def post(self, number, date, description, source, site, lines):
@@ -1340,13 +1500,17 @@ class Request:
 
     def remove(self, kind, number):
         """Takes back a document nothing else rests on. Its number is not used again."""
-        d, role, side = self.load(number, kind), KINDS[kind]["role"], SIDES[KINDS[kind]["side"]]
+        d, role, side = self.load(number, kind), KINDS[kind]["role"], SIDES.get(KINDS[kind]["side"])
         name, title = f"{KINDS[kind]['title']} {d['number']}", lambda role: KINDS[side[role]]["title"]
         if d.get("posted"):
             raise Refused(f"{name} is posted and cannot be deleted")
         if role not in ("first", "order"):
             self.still_open(d["date"])
-        if role == "first":
+        if d.get("register"):
+            self.cash(d["register"], -flow_of(d), True)
+        if role == "spend":
+            pass  # Nothing rests on it
+        elif role == "first":
             if d["order"]:
                 raise Refused(f"{name} is ordered by {d['order']}")
         elif role == "order":
@@ -1642,8 +1806,8 @@ class Request:
         return found
 
     def waiting(self, start, end):
-        return self.row("""SELECT count(*) AS n FROM documents WHERE date BETWEEN ? AND ? AND (kind IN ('invoice','credit','payment','pinvoice','pcredit','ppayment') AND json_extract(payload,'$.posted') = 0
-            OR kind = 'delivery' AND json_extract(payload,'$.validated') = 0 OR kind = 'count' AND json_extract(payload,'$.state') = 'Open')""", start, end)["n"]
+        return self.row("""SELECT count(*) AS n FROM documents WHERE date BETWEEN ? AND ? AND (kind IN ('invoice','credit','payment','pinvoice','pcredit','ppayment','expense') AND json_extract(payload,'$.posted') = 0
+            OR kind = 'delivery' AND json_extract(payload,'$.validated') = 0 OR kind IN ('count','register') AND json_extract(payload,'$.state') = 'Open')""", start, end)["n"]
 
     def periods(self, r):
         done = {row["until"]: row for row in self.rows("SELECT until,user,date FROM periods")}
@@ -1673,6 +1837,46 @@ class Request:
             raise Refused("Only the last closed period can be opened again")
         self.db.execute("DELETE FROM periods WHERE until = ?", (end,))
         return self.period("Opened", end)
+
+    # Email: what to send is kept with the posting itself, and sent afterwards (lib/mail.ts, port/mail.py)
+    def queue(self, site, number, recipient, subject, body):
+        self.db.execute("INSERT INTO mails (time,site,number,recipient,subject,body,state,tries,changed,error) VALUES (?,?,?,?,?,?,'Waiting',0,?,'')", (self.now, site, number, recipient, subject, body, self.now))
+
+    def tell(self, invoice):
+        """One email for the people of the company, and one for the customer when that is chosen and there is an address."""
+        wanted = self.company.get("mail")
+        if not wanted or not wanted["on"]:
+            return
+        customer, site, name = self.record("customers", invoice["party"]), self.record("sites", invoice["site"]), self.company["legalName"]
+        shown = lambda value: "/".join(reversed(value.split("-")))
+        lines = [f"{line['product']}  {line['description']}: {figure(line['quantity'], 0)} {line['unit']} x {'free sample' if line['sample'] else figure(line['netPrice'])} = {figure(line['amount'])}" for line in invoice["lines"]]
+        facts = [f"Invoice: {invoice['number']}", f"Date: {shown(invoice['date'])}", f"Due date: {shown(invoice.get('due') or invoice['date'])}", f"Order: {invoice['order']}"]
+        total = [f"Total excluding tax: {figure(invoice['net'])}", f"Tax: {figure(invoice['tax'])}", f"Total including tax: {figure(invoice['total'])} {invoice['currency']}"]
+        for one in filter(None, wanted["copy"].split(", ")):
+            self.queue(invoice["site"], invoice["number"], one, f"Invoice {invoice['number']} posted: {customer['name']}, {figure(invoice['total'])} {invoice['currency']}",
+                       "\n".join([f"{self.user['name']} posted an invoice at {site['name']}.", "", f"Customer: {customer['name']} ({customer['code']})", *facts, "", *lines, "", *total]))
+        if wanted["customers"] and customer["email"]:
+            self.queue(invoice["site"], invoice["number"], customer["email"], f"Invoice {invoice['number']} from {name}", "\n".join([f"Dear {customer['name']},", "", "Here are the details of your invoice.", "", *facts, "", *lines, "", *total, "", name]))
+
+    def mail_test(self):
+        wanted = self.company.get("mail") or {}
+        to = (wanted.get("copy") or "").split(", ")[0] or wanted.get("from")
+        if not wanted.get("on") or not to:
+            raise Refused("Switch the emails on and save the company profile first")
+        self.queue(self.company["site"], "", to, f"Test email from {self.company['name']}", "The emails of Tote work.")
+        return {"to": to}
+
+    def mails(self, r):
+        self.need("mails.view")
+        sites = self.scope(r)
+        where = f"FROM mails WHERE site IN ({marks(sites)})"
+        return {"on": bool((self.company.get("mail") or {}).get("on")), "total": self.row(f"SELECT count(*) AS n {where}", *sites)["n"],
+                "mails": [dict(row) for row in self.rows(f"SELECT id,time,site,number,recipient,subject,state,tries,error {where} ORDER BY id DESC LIMIT ?", *sites, LISTED)]}
+
+    def rate_today(self, r):
+        """The rate of a currency from today on. Documents that are there keep theirs."""
+        currency, now = self.active("currencies", r.get("currency")), today()
+        return self.save_record("currencies", {**currency, "rates": [*(line for line in currency["rates"] if line["from"] != now), {"from": now, "rate": r.get("rate")}]}, False)
 
     # Accounting
     def journal(self, r):
@@ -1747,6 +1951,12 @@ class Request:
         def item(p, *more):
             return {name: p[name] for name in ("code", "name", "unit", "boxUnit", "boxSize", *more)}
 
+        if role == "till":
+            return {"places": [{"site": site, "open": (self.till_of(site) or {}).get("number", ""), "opening": (self.till_last(site) or {}).get("counted", "")} for site in mine]}
+        tills = {site: {"number": found["number"], "cash": found["closing"]} for site in mine if (found := self.till_of(site))} if role in ("spend", "pay") else {}
+        if role == "spend":
+            usable = [row for row in map(self.typed_account, self.all("accounts")) if row["active"] and (row["type"] == "Expense" or row["code"] == self.company["bankAccount"])]
+            return {"tills": tills, "accounts": [{key: row[key] for key in ("code", "name", "type")} for row in usable], "currencies": [{"code": c["code"], "rates": c["rates"]} for c in self.all("currencies") if c["active"]]}
         if role == "stock":
             return {"products": [{**item(p, "expiry"), "held": held.get(p["code"], {})} for p in products if p["stock"]], **({"sites": [{"code": site["code"], "name": site["name"]} for site in self.all("sites") if site["active"]]} if kind == "transfer" else {})}
         if role == "count":
@@ -1771,7 +1981,7 @@ class Request:
                     for at, line in enumerate(document["lines"], 1) if saved(line["quantity"]) > saved(line[done])]
 
         if role == "pay":
-            return {"from": [brief(d, total=d["total"], refund=self.balance(d) < 0, left=text(abs(self.balance(d))), currency=d["currency"]) for d in self.near(side["order"], r) if self.balance(d)]}
+            return {"from": [brief(d, total=d["total"], refund=self.balance(d) < 0, left=text(abs(self.balance(d))), currency=d["currency"]) for d in self.near(side["order"], r) if self.balance(d)], "tills": tills}
         if role == "bill":
             moved = [brief(d, role="move", order=d["order"], currency=self.load(d["order"], side["order"])["currency"], **sums(self.billed(d, self.load(d["order"], side["order"])))) for d in self.near(side["move"], r) if d["validated"] and not d["bill"]]
             return {"from": [d for d in moved if saved(d["total"]) > 0] +

@@ -1,0 +1,47 @@
+/* The home page and the customer hub. Sizes come from the box each part is in. */
+.ho{min-width:0;container-type:inline-size}
+.ho-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;margin-bottom:16px}
+.ho-top>p{flex:1 1 240px;min-width:0;margin:0;color:var(--sx-soft);overflow-wrap:anywhere}
+.mo{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;max-width:100%;color:#595959;font:400 13px/18px var(--sx-ui)}
+.mo-box{position:relative;display:inline-flex}
+.mo select{appearance:none;height:32px;padding:0 28px 0 12px;border:1px solid #99adb7;border-radius:16px;background:#fff;color:#191919;font:700 13px/18px var(--sx-ui)}
+.mo i{position:absolute;right:10px;top:50%;display:flex;transform:translateY(-50%);pointer-events:none}
+.mo small{min-width:0;overflow-wrap:anywhere}
+.ho-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:16px;margin-bottom:16px}
+.cw .ho-tile{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:2px;min-width:0;padding:16px;border-radius:8px;background:#fff;box-shadow:0 1px 3px #0000002e;text-align:left;font:400 14px/20px var(--sx-ui);overflow-wrap:anywhere}
+.ho-tile>span,.ho-tile>small{min-width:0;color:#595959}
+.ho-tile>b{min-width:0;color:#191919;font:700 22px/30px var(--sx-title);font-variant-numeric:tabular-nums}
+.ho-tile>small{font-size:13px;line-height:18px}
+button.ho-tile:hover{box-shadow:0 0 0 2px var(--sx-brand)}
+.ho-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.ho-card{min-width:0;padding:16px;border-radius:8px;background:#fff;box-shadow:0 1px 3px #0000002e}
+.ho-card>header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;min-height:32px;margin-bottom:8px}
+.ho-card h2,.ho .ho-title{min-width:0;margin:0;color:#191919;font:700 16px/24px var(--sx-title);overflow-wrap:anywhere}
+.ho .ho-title{margin:24px 0 12px}
+.ho-card header small{color:#595959;font-size:13px}
+.ho-card .cw-note{margin:0}
+.ho-list{margin:0;padding:0;list-style:none}
+.ho-list li{border-top:1px solid #eceff1}
+.ho-list li:first-child{border-top:0}
+.cw .ho-list :is(button,span){display:block;width:100%;padding:8px 0;color:var(--sx-brand);font:400 14px/20px var(--sx-ui);text-align:left;overflow-wrap:anywhere}
+.cw .ho-list span{color:#191919}
+.cw .ho-list .cw-low{color:#b3261e;font-weight:700}
+.cw .ho-bars>*{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;padding:6px 0;font:400 14px/20px var(--sx-ui);text-align:left}
+.ho-bars span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ho-bars b{font-variant-numeric:tabular-nums}
+.ho-bars u{grid-column:1/-1;height:8px;text-decoration:none}
+.ho-bars s{display:block;height:8px;border-radius:0 4px 4px 0}
+.ho-bars button:hover span{color:var(--sx-brand);text-decoration:underline}
+.ho-rates>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;padding:6px 0;border-top:1px solid #eceff1}
+.ho-rates>div:first-child{border-top:0}
+.ho-rates small{margin-left:auto;color:#595959}
+.cw .ho-rates input{width:120px;height:28px;padding:0 8px;border:1px solid var(--sx-icon);border-radius:4px;background:#fff;text-align:right}
+.ho-card .cw-row{margin:12px 0 0}
+@container (min-width:640px){.ho-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.ho-wide{grid-column:1/-1}}
+@container (min-width:1080px){.ho-cards{grid-template-columns:repeat(4,minmax(0,1fr))}.ho-wide{grid-column:span 4}}
+.ho-ages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:8px;margin-bottom:12px}
+.ho-ages>div{min-width:0;padding:8px 12px;border:1px solid var(--sx-line);border-radius:8px;overflow-wrap:anywhere}
+.ho-ages span{display:block;color:#595959;font-size:13px;line-height:18px}
+.ho-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px}
+.cw .ho-tabs button{min-height:32px;padding:4px 12px;border-radius:16px;color:#404040;font:400 14px/20px var(--sx-ui)}
+.cw .ho-tabs button[aria-pressed=true]{background:#e6e9fd;color:#0010d0;font-weight:700}
