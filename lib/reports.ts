@@ -175,7 +175,7 @@ function salesDetail(self:Request,r:Json):Json{
 /** What each cashier took and paid out in a period, by the way it was paid, and their cash registers. Without the right to close the registers of others, only one's own. */
 function cashiers(self:Request,r:Json):Json{
  self.need('registers.view');const sites=self.scope(r),range=period(r),all=self.can('registers.modify'),me=self.user!.username,found=new Map<string,Json>(),people=new Map(self.rows('SELECT username,name FROM users').map(row=>[row.username,row.name]));
- const keys:Record<string,string>={Cash:'cash','Bank transfer':'bank',Card:'card',Cheque:'cheque'},sums=new Map<string,Record<string,bigint>>();
+ const keys:Record<string,string>={Cash:'cash','Bank transfer':'bank',Card:'card',POS1:'card',POS2:'card',POS3:'card',Cheque:'cheque'},sums=new Map<string,Record<string,bigint>>();
  for(const row of self.rows(`SELECT payload FROM documents WHERE kind IN ('payment','ppayment','expense') AND date BETWEEN ? AND ? AND site IN (${marks(sites)}) ORDER BY id`,...range,...sites)){
   const d=JSON.parse(row.payload);if(!all&&d.createdBy!==me)continue;const key=`${d.createdBy}\n${d.site}`,flow=flowOf(d);
   if(!found.has(key)){found.set(key,{user:d.createdBy,name:people.get(d.createdBy)||d.createdBy,site:d.site,count:0});sums.set(key,{cash:ZERO,bank:ZERO,card:ZERO,cheque:ZERO,total:ZERO,out:ZERO,cashOut:ZERO,left:ZERO})}
@@ -184,7 +184,14 @@ function cashiers(self:Request,r:Json):Json{
   if(cash)line.left+=flow;
  }
  const registers=self.rows(`SELECT payload FROM documents WHERE kind = 'register' AND date BETWEEN ? AND ? AND site IN (${marks(sites)}) ORDER BY id DESC LIMIT ?`,...range,...sites,LISTED).map(row=>JSON.parse(row.payload)).filter(d=>all||d.createdBy===me).map(d=>({...d,name:people.get(d.createdBy)||d.createdBy}));
- return {cashiers:[...found].sort((a,b)=>least(a[0],b[0])).map(([key,line])=>({...line,...Object.fromEntries(Object.entries(sums.get(key)!).map(([name,value])=>[name,text(value)]))})),registers};
+ // Every order of the period with what was paid on it, by the way it was paid, in the company's currency. One's own are those one made or took a payment on.
+ const ways:Record<string,string>={Cash:'cash','Bank transfer':'bank',Cheque:'cheque',Card:'pos',POS1:'pos1',POS2:'pos2',POS3:'pos3'},paid=new Map<string,Json[]>(),totals:Record<string,bigint>=Object.fromEntries(['order',...Object.values(ways),'paid'].map(name=>[name,ZERO]));
+ for(const row of self.rows("SELECT payload FROM documents WHERE kind = 'payment' AND json_extract(payload,'$.order') IN (SELECT number FROM documents WHERE kind = 'order' AND date BETWEEN ? AND ?) ORDER BY id",...range)){const d=JSON.parse(row.payload);paid.set(d.order,[...(paid.get(d.order)||[]),d])}
+ const orders=self.rows(`SELECT payload FROM documents WHERE kind = 'order' AND date BETWEEN ? AND ? AND site IN (${marks(sites)}) ORDER BY id`,...range,...sites).map(row=>JSON.parse(row.payload) as Json).filter(d=>all||d.createdBy===me||paid.get(d.number)?.some(one=>one.createdBy===me)).map(d=>{
+  const sum:Record<string,bigint>=Object.fromEntries(Object.keys(totals).map(name=>[name,ZERO]));sum.order=own(saved(d.total),d.rate);for(const one of paid.get(d.number)||[]){const flow=flowOf(one);sum[ways[one.method||'Bank transfer']]+=flow;sum.paid+=flow}
+  for(const name of Object.keys(totals))totals[name]+=sum[name];return {number:d.number,site:d.site,phone:self.record('customers',d.party)?.phone||'',date:d.date,user:d.createdBy,...Object.fromEntries(Object.entries(sum).map(([name,value])=>[name,text(value)]))};
+ });
+ return {orders,totals:Object.fromEntries(Object.entries(totals).map(([name,value])=>[name,text(value)])),cashiers:[...found].sort((a,b)=>least(a[0],b[0])).map(([key,line])=>({...line,...Object.fromEntries(Object.entries(sums.get(key)!).map(([name,value])=>[name,text(value)]))})),registers};
 }
 /** The balance of one account in the posted journals. */
 const balanceOf=(self:Request,account:string,sites:string[])=>self.rows(`SELECT debit,credit FROM entries WHERE account = ? AND site IN (${marks(sites)})`,account,...sites).reduce((sum,row)=>sum+saved(row.debit)-saved(row.credit),ZERO);

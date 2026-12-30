@@ -42,7 +42,7 @@ PREFIXES = [*((key, kind["title"]) for key, kind in KINDS.items()), ("entry", "J
 TABLES = {"customers": "Customer", "suppliers": "Supplier", "products": "Product", "taxes": "Tax", "rules": "Tax determination", "accounts": "Account",
           "categories": "Category", "brands": "Brand", "currencies": "Currency", "sites": "Branch", "terms": "Payment term", "prices": "Price list"}
 CREDITS, KEPT = ("Free", "Controlled", "Blocked"), ("Asset", "Liability", "Equity", "Income", "Expense")
-METHODS = ("Cash", "Bank transfer", "Card", "Cheque")  # How money is received or paid. Cash goes through the cash register of the person who takes it.
+METHODS = ("Cash", "Bank transfer", "Card", "POS1", "POS2", "POS3", "Cheque")  # How money is received or paid. Cash goes through the cash register of the person who takes it.
 LONG = 4000  # What a person's own choices on a screen may take
 LISTED = 500
 COUNTED = 2000  # Lines on one stock count or price list
@@ -241,7 +241,7 @@ def company_of(given):
         "logo": logo_of(given.get("logo")), "address": words(given.get("address"), "Address", 300), "phone": words(given.get("phone"), "Phone", 40),
         "email": mail(given.get("email")), "registrationNumber": words(given.get("registrationNumber"), "Registration number", 40),
         "taxNumber": words(given.get("taxNumber"), "Tax number", 40), "website": words(given.get("website"), "Website", 120), "installPhone": words(given.get("installPhone"), "Phone for installation", 40),
-        "deliveryPhone": words(given.get("deliveryPhone"), "Phone for delivery", 40), "invoiceTerms": words(given["invoiceTerms"], "Text at the foot of invoices", 1000) if "invoiceTerms" in given else INVOICE_TERMS, "country": country, "currency": currency, "fiscalYearStart": start, "site": site,
+        "deliveryPhone": words(given.get("deliveryPhone"), "Phone for delivery", 40), "supportPhone": words(given.get("supportPhone"), "Phone for complaints", 80), "invoiceTerms": words(given["invoiceTerms"], "Text at the foot of invoices", 1000) if "invoiceTerms" in given else INVOICE_TERMS, "country": country, "currency": currency, "fiscalYearStart": start, "site": site,
         "siteName": words(given.get("siteName"), "Site name", 80, True), "prefixes": prefixes, "expiryDays": count(given.get("expiryDays") or "90", "Days of warning before expiry", 1, 3650),
         **{key: account(key, name) for key, name in ACCOUNTS.items()}, "mail": mail_of(obj(given.get("mail") or {}, "Email")),
     }
@@ -429,7 +429,7 @@ class Request:
     def __init__(self, db, now, path):
         self.db, self.now, self.path, self.user = db, now, path, None
         company = self.stored("SELECT payload FROM company")
-        self.company = company and {"cashAccount": "", "website": "", "installPhone": "", "deliveryPhone": "", "invoiceTerms": INVOICE_TERMS, **company}  # A company from before the cash registers has no cash account
+        self.company = company and {"cashAccount": "", "website": "", "installPhone": "", "deliveryPhone": "", "supportPhone": "", "invoiceTerms": INVOICE_TERMS, **company}  # A company from before the cash registers has no cash account
 
     def row(self, sql, *values):
         return self.db.execute(sql, values).fetchone()
@@ -638,7 +638,7 @@ class Request:
         part = lambda *keys: {key: self.company[key] for key in keys}
         if not self.user:
             return {"state": "signin", "company": part("name", "logo")}
-        return {"state": "ready", "company": part("name", "logo", "currency", "site", "siteName", "legalName", "address", "phone", "email", "registrationNumber", "taxNumber", "website", "installPhone", "deliveryPhone", "invoiceTerms", "customerAccount", "supplierAccount", "bankAccount", "cashAccount", "expiryDays", "fiscalYearStart"), "user": self.user,
+        return {"state": "ready", "company": part("name", "logo", "currency", "site", "siteName", "legalName", "address", "phone", "email", "registrationNumber", "taxNumber", "website", "installPhone", "deliveryPhone", "supportPhone", "invoiceTerms", "customerAccount", "supplierAccount", "bankAccount", "cashAccount", "expiryDays", "fiscalYearStart"), "user": self.user,
                 "sites": [{**{key: site[key] for key in ("code", "name", "region", "active")}, "address": site.get("address") or "", "phone": site.get("phone") or ""} for site in self.all("sites") if site["code"] in self.mine()],
                 "rates": self.rates_now(),
                 "prefs": {row["key"]: json.loads(row["value"]) for row in self.rows("SELECT key,value FROM prefs WHERE user = ? ORDER BY key", self.user["id"])}}

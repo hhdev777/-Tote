@@ -53,7 +53,7 @@ export function statusOf(row:Row):string{
  return row.posted?'Posted':['pay','spend'].includes(KINDS[row.kind].role)?'Entered':'Not posted';
 }
 /** How money is received or paid. Cash goes through the cash register of the person who takes it. */
-const METHODS=['Cash','Bank transfer','Card','Cheque'];
+export const METHODS=['Cash','Bank transfer','Card','POS1','POS2','POS3','Cheque'];
 const LINE={product:'',pack:'unit',quantity:'',grossPrice:'',discount:'',sample:false,lot:'',expiry:''},READ:Record<string,string[]>={};
 // Prices are worked out in ten-thousandths, rounded as the server does, so that the list price here is the one it accepts
 const UNIT=BigInt(10000),TWO=BigInt(2),parts=(value:string)=>{const [whole,part='']=value.split('.');return BigInt(whole+part.padEnd(4,'0').slice(0,4))},write=(value:bigint)=>`${value/UNIT}.${String(value%UNIT).padStart(4,'0')}`;

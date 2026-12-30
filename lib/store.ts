@@ -35,7 +35,7 @@ const CREDITS=['Free','Controlled','Blocked'],KEPT=['Asset','Liability','Equity'
 const HOLDERS:Record<string,string>={rules:'taxes',categories:'products',brands:'products',terms:'credit'};
 const SHORT=/^[A-Z0-9]{1,5}$/,GROUPS=profile.groups;
 /** How money is received or paid. Cash goes through the cash register of the person who takes it. */
-export const METHODS=['Cash','Bank transfer','Card','Cheque'];
+export const METHODS=['Cash','Bank transfer','Card','POS1','POS2','POS3','Cheque'];
 /** What a person's own choices on a screen may take. */
 const LONG=4000;
 export const LISTED=500;
@@ -118,7 +118,7 @@ function companyOf(given:Json):Json{
  const account=(value:unknown,name:string)=>{const clean=words(value,name,20).toUpperCase();if(clean&&!ACCOUNT.test(clean))no(`${name} can have letters and digits only`);return clean};
  return {name:words(given.name,'Company name',80,true),legalName:words(given.legalName,'Legal name',120,true),logo:logoOf(given.logo),
   address:words(given.address,'Address',300),phone:words(given.phone,'Phone',40),email:mail(given.email),registrationNumber:words(given.registrationNumber,'Registration number',40),
-  taxNumber:words(given.taxNumber,'Tax number',40),website:words(given.website,'Website',120),installPhone:words(given.installPhone,'Phone for installation',40),deliveryPhone:words(given.deliveryPhone,'Phone for delivery',40),invoiceTerms:given.invoiceTerms===undefined?profile.invoiceTerms:words(given.invoiceTerms,'Text at the foot of invoices',1000),
+  taxNumber:words(given.taxNumber,'Tax number',40),website:words(given.website,'Website',120),installPhone:words(given.installPhone,'Phone for installation',40),deliveryPhone:words(given.deliveryPhone,'Phone for delivery',40),supportPhone:words(given.supportPhone,'Phone for complaints',80),invoiceTerms:given.invoiceTerms===undefined?profile.invoiceTerms:words(given.invoiceTerms,'Text at the foot of invoices',1000),
   country,currency,fiscalYearStart:start,site,siteName:words(given.siteName,'Site name',80,true),prefixes,expiryDays:count(given.expiryDays||'90','Days of warning before expiry',1,3650),
   ...Object.fromEntries(Object.entries(ACCOUNTS).map(([key,name])=>[key,account(given[key],name)])),mail:mailOf(object(given.mail||{},'Email'))};
 }
@@ -172,7 +172,7 @@ export class Store{
 
 export class Request{
  company:Json|null;user:User|null=null;
- constructor(private db:DatabaseSync,readonly now:number,private path:string){const company=this.stored('SELECT payload FROM company');this.company=company&&{cashAccount:'',website:'',installPhone:'',deliveryPhone:'',invoiceTerms:profile.invoiceTerms,...company}}
+ constructor(private db:DatabaseSync,readonly now:number,private path:string){const company=this.stored('SELECT payload FROM company');this.company=company&&{cashAccount:'',website:'',installPhone:'',deliveryPhone:'',supportPhone:'',invoiceTerms:profile.invoiceTerms,...company}}
  row(sql:string,...values:any[]):Json|undefined{return this.db.prepare(sql).get(...values) as Json|undefined}
  rows(sql:string,...values:any[]):Json[]{return this.db.prepare(sql).all(...values) as Json[]}
  /** Rows whose whole numbers are amounts, too long for an ordinary number. */
@@ -277,7 +277,7 @@ export class Request{
  private boot():Json{
   if(!this.company)return {state:'setup'};
   const {name,logo}=this.company;if(!this.user)return {state:'signin',company:{name,logo}};
-  const {currency,site,siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart}=this.company,mine=this.mine();return {state:'ready',company:{name,logo,currency,site,siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart},user:this.user,
+  const {currency,site,siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,supportPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart}=this.company,mine=this.mine();return {state:'ready',company:{name,logo,currency,site,siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,supportPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart},user:this.user,
    sites:this.all('sites').filter(site=>mine.includes(site.code)).map(({code,name,region,active,address,phone})=>({code,name,region,active,address:address||'',phone:phone||''})),
    rates:this.all('currencies').filter(one=>one.active).map(({code,name,rates})=>{const line=rates.filter((one:Json)=>one.from<=today()).at(-1);return {code,name,rate:line?.rate||'',from:line?.from||''}}),
    prefs:Object.fromEntries(this.rows('SELECT key,value FROM prefs WHERE user = ? ORDER BY key',this.user.id).map(row=>[row.key,JSON.parse(row.value)]))};

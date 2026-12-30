@@ -336,7 +336,7 @@ def cashiers(self, r):
     self.need("registers.view")
     sites, span, everyone, me = self.scope(r), period(r), self.can("registers.modify"), self.user["username"]
     found, sums, people = {}, {}, {row["username"]: row["name"] for row in self.rows("SELECT username,name FROM users")}
-    names = {"Cash": "cash", "Bank transfer": "bank", "Card": "card", "Cheque": "cheque"}
+    names = {"Cash": "cash", "Bank transfer": "bank", "Card": "card", "POS1": "card", "POS2": "card", "POS3": "card", "Cheque": "cheque"}
     for row in self.rows(f"SELECT payload FROM documents WHERE kind IN ('payment','ppayment','expense') AND date BETWEEN ? AND ? AND site IN ({marks(sites)}) ORDER BY id", *span, *sites):
         d = json.loads(row["payload"])
         if not everyone and d["createdBy"] != me:
@@ -353,7 +353,26 @@ def cashiers(self, r):
             total["cashOut"] -= flow if cash else 0
         total["left"] += flow if cash else 0
     registers = [json.loads(row["payload"]) for row in self.rows(f"SELECT payload FROM documents WHERE kind = 'register' AND date BETWEEN ? AND ? AND site IN ({marks(sites)}) ORDER BY id DESC LIMIT ?", *span, *sites, LISTED)]
-    return {"cashiers": [{**found[key], **{name: text(value) for name, value in sums[key].items()}} for key in sorted(found)],
+    # Every order of the period with what was paid on it, by the way it was paid, in the company's currency. One's own are those one made or took a payment on.
+    ways, paid = {"Cash": "cash", "Bank transfer": "bank", "Cheque": "cheque", "Card": "pos", "POS1": "pos1", "POS2": "pos2", "POS3": "pos3"}, {}
+    totals, orders = dict.fromkeys(("order", *ways.values(), "paid"), 0), []
+    for row in self.rows("SELECT payload FROM documents WHERE kind = 'payment' AND json_extract(payload,'$.order') IN (SELECT number FROM documents WHERE kind = 'order' AND date BETWEEN ? AND ?) ORDER BY id", *span):
+        d = json.loads(row["payload"])
+        paid.setdefault(d["order"], []).append(d)
+    for row in self.rows(f"SELECT payload FROM documents WHERE kind = 'order' AND date BETWEEN ? AND ? AND site IN ({marks(sites)}) ORDER BY id", *span, *sites):
+        d = json.loads(row["payload"])
+        taken = paid.get(d["number"], [])
+        if not (everyone or d["createdBy"] == me or any(one["createdBy"] == me for one in taken)):
+            continue
+        total = {**dict.fromkeys(totals, 0), "order": own(saved(d["total"]), d["rate"])}
+        for one in taken:
+            flow = flow_of(one)
+            total[ways[one.get("method") or "Bank transfer"]] += flow
+            total["paid"] += flow
+        totals = {name: totals[name] + total[name] for name in totals}
+        orders.append({"number": d["number"], "site": d["site"], "phone": (self.record("customers", d["party"]) or {}).get("phone") or "", "date": d["date"], "user": d["createdBy"], **{name: text(value) for name, value in total.items()}})
+    return {"orders": orders, "totals": {name: text(value) for name, value in totals.items()},
+            "cashiers": [{**found[key], **{name: text(value) for name, value in sums[key].items()}} for key in sorted(found)],
             "registers": [{**d, "name": people.get(d["createdBy"]) or d["createdBy"]} for d in registers if everyone or d["createdBy"] == me]}
 
 

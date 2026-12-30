@@ -106,4 +106,40 @@
  .iv-sign{display:flex;gap:12mm;padding-top:14mm;break-inside:avoid;font-weight:700}
  .iv-sign span{flex:1 1 0;display:flex;min-width:0;gap:1mm}
  .iv-sign i{flex:1;border-bottom:1pt dotted #000}
+ /* The delivery note */
+ .dn .iv-head{border-bottom:0}
+ .application .iv.dn .iv-name h1:not(#pr){font-size:20pt!important}
+ .dn .iv-who>dl{padding-top:0;font-size:9pt}
+ .dn .iv-who dt{font-weight:700}
+ .dn .iv-who>section{flex:0 0 92mm;border:0}
+ .dn .iv-who section>dl{min-height:28mm;padding:2mm;border:1pt solid #000;font-size:10pt;align-content:start}
+ .dn .iv-who section dt{font-weight:400}
+ .dn .iv-who section>strong{display:block;padding-top:2mm;text-align:center}
+ .iv .dn-lines{table-layout:fixed;border:1pt solid #000}
+ .iv .dn-lines :is(th,td){padding:1.2mm 1.6mm;text-align:left}
+ .application .iv .dn-lines th:not(#pr){background:#00856b;color:#fff;font-weight:700;print-color-adjust:exact}
+ .iv .dn-lines tbody tr:nth-child(even) td{background:none}
+ .iv .dn-lines tr :is(th,td):nth-child(1){width:22%}
+ .iv .dn-lines tr :is(th,td):nth-child(3){width:22%}
+ .iv .dn-lines tr :is(th,td):nth-child(4){width:10%}
+ .iv .dn-lines tr :is(th,td):nth-child(5){width:13%;text-align:right}
+ .dn .iv-foot{padding-top:14mm}
+ .dn-terms{font-size:8pt}
+ .dn-terms p+p{padding-top:3mm}
+ .dn-sign{display:grid;grid-template-columns:55mm 55mm;justify-content:space-between;row-gap:12mm;margin-top:auto;padding-top:24mm;break-inside:avoid;font-weight:700}
+ .dn-sign span{padding-top:1.5mm;border-top:1pt solid #000}
+ /* The receipt of a payment */
+ .rc .iv-head{border-bottom:0;padding-bottom:10mm}
+ .rc dl{display:grid;grid-template-columns:28mm minmax(0,1fr);gap:1.5mm 4mm;margin:0}
+ .rc dd{margin:0;overflow-wrap:anywhere}
+ .application .iv.rc>h1:not(#pr){margin:8mm 0 14mm;font-size:20pt!important;text-align:center}
+ .rc-facts{display:flex;gap:8mm;padding-bottom:5mm}
+ .rc-facts>dl{flex:1 1 0;min-width:0}
+ .iv .rc-lines{table-layout:fixed;border:1pt solid #000}
+ .iv .rc-lines :is(th,td){padding:1.6mm;border:1pt solid #000;text-align:left}
+ .iv .rc-lines :is(th,td):last-child{text-align:right}
+ .rc .rc-total{grid-template-columns:36mm minmax(0,1fr);padding-top:2.5mm;font-weight:700}
+ .rc-total dd{text-align:right}
+ .rc .iv-sign{margin-top:auto;font-weight:400}
+ .rc .iv-sign p{flex:1 1 0;min-width:0}
 }
