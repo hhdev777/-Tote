@@ -16,5 +16,5 @@ const KEYS=['net','beforeNet','cost','margin','bare'];
 /** The same figures in another currency. */
 export function inMoney<T>(data:T,rate:number):T{
  if(rate===1||!data||typeof data!=='object')return data;if(Array.isArray(data))return data.map(one=>inMoney(one,rate)) as T;
- return Object.fromEntries(Object.entries(data).map(([key,value])=>[key,KEYS.includes(key)&&typeof value==='string'&&value?(Number(value)/rate).toFixed(4):inMoney(value,rate)])) as T;
+ return Object.fromEntries(Object.entries(data).map(([key,value])=>[key,KEYS.includes(key)&&typeof value==='string'&&value?(Number(value)/rate).toFixed(2):inMoney(value,rate)])) as T;
 }

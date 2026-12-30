@@ -9,9 +9,9 @@ type Row=Record<string,any>;
 export type Filters=Partial<Record<'region'|'group'|'category'|'brand'|'subBrand'|'item'|'customer'|'site',string[]>>;
 /** One step of a drill-down: what is looked at, between which dates, and split by what. */
 export type Step={name:string;filters:Filters;from:string;to:string;by:string};
-export const TABS:Record<string,string>={month:'Over time',region:'Region',group:'Group',brand:'Brand',category:'Category',item:'Item',customer:'Customer',lines:'Invoice lines'};
+export const TABS:Record<string,string>={month:'Over time',region:'Region',group:'Group',brand:'Brand',subBrand:'Sub brand',category:'Category',item:'Item',customer:'Customer',lines:'Invoice lines'};
 /** What a thing is best split by next. */
-export const NEXT:Record<string,string>={region:'brand',group:'brand',category:'brand',brand:'category',subBrand:'item',item:'region',customer:'brand'};
+export const NEXT:Record<string,string>={region:'brand',group:'brand',category:'brand',brand:'subBrand',subBrand:'item',item:'region',customer:'brand'};
 export const lastDay=(month:string)=>new Date(+month.slice(0,4),+month.slice(5),0,12).toLocaleDateString('sv-SE');
 const width=(from:string,to:string)=>(Date.parse(to)-Date.parse(from))/864e5,number=(text:string)=>Number(text||0),less=(now:string,before:string)=>said(change(number(now),number(before)));
 /** Sales by any dimension, next to the same days a year before. A press goes one step deeper; the trail and Back return. */
