@@ -1,3 +1,4 @@
+/* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
 /* What is printed: documents as letters, and lists as reports. Measures and colours follow the report charter (see README.md, On paper):
    A4 with margins of 1 cm, Arial, dark green bands, light green on every other line, thin silver lines under a total,
    and the address where the window of an envelope is (4.5 cm from the top, 10 by 3.5 cm). */
@@ -62,4 +63,47 @@
  .cw:has(.pr-top) .sf-section{break-inside:auto}
  .cw:has(.pr-top) .sx-title{display:none!important}
  .cw:has(.pr-top) :is(.sx-grid,.ct-table) th{background:#008469!important;color:#fff!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ /* The invoice, after the company's own form */
+ .pr.iv{display:flex;flex-direction:column;min-height:268mm;font-size:9pt}
+ .iv :is(h2,h3,p){margin:0;overflow-wrap:anywhere;white-space:pre-line}
+ .iv-head{display:flex;gap:5mm;align-items:flex-start;padding-bottom:3mm;border-bottom:1pt solid #000}
+ .iv-head>img{flex:0 0 52mm;min-width:0;width:52mm;height:28mm;object-fit:contain;object-position:left center}
+ .iv-from{flex:1 1 0;min-width:0}
+ .application .iv .iv-from h2:not(#pr){font:700 14pt/1.2 Arial,Helvetica,sans-serif!important;margin-bottom:1.5mm}
+ .iv-from strong{display:block;font-size:10pt;overflow-wrap:anywhere}
+ .iv-name{flex:0 0 72mm;min-width:0;text-align:center}
+ .application .iv .iv-name h1:not(#pr){font-size:22pt!important;margin-bottom:2mm}
+ .iv-boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2.5mm;text-align:left}
+ .iv-boxes>div{min-width:0;border:1pt solid #000}
+ .iv-boxes :is(span,b){display:block;padding:.4mm 1.5mm;overflow-wrap:anywhere}
+ .iv-boxes b{border-top:1pt solid #000;font-size:8pt;font-weight:400}
+ .iv-who{display:flex;gap:12mm;align-items:flex-start;padding:2.5mm 0 6mm}
+ .iv-who>section{flex:0 0 100mm;min-width:0;border:1pt solid #000}
+ .application .iv .iv-who h3:not(#pr){padding:.6mm 1.5mm;border-bottom:1pt solid #000;font:700 10pt/1.35 Arial,Helvetica,sans-serif!important}
+ .iv-who section>div{display:flex;flex-direction:column;min-height:32mm;padding:1.5mm}
+ .iv-who em{margin-top:auto;padding-top:2mm}
+ .iv-who dl{flex:1 1 0;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:1mm 4mm;padding-top:4mm;font-size:10pt}
+ .iv-who dd{overflow-wrap:anywhere}
+ .iv .iv-lines{flex:1 0 auto;table-layout:fixed;border:1pt solid #000}
+ .iv .iv-lines :is(th,td){padding:.8mm 1.2mm;border-inline:1pt solid #000}
+ .iv .iv-lines tr :is(th,td):nth-child(1){width:19%}
+ .iv .iv-lines tr :is(th,td):nth-child(3){width:11%}
+ .iv .iv-lines tr :is(th,td):nth-child(4){width:14%}
+ .iv .iv-lines tr :is(th,td):nth-child(5){width:8%}
+ .iv .iv-lines tr :is(th,td):nth-child(6){width:15%}
+ .iv .iv-lines td:nth-child(n+3){text-align:right}
+ .iv .iv-lines td:nth-child(5){text-align:center}
+ .application .iv .iv-lines th:not(#pr){border-bottom:1pt solid #000;text-align:center;font-style:italic!important}
+ .iv .iv-rest,.iv .iv-rest td{height:100%}
+ .iv-foot{display:flex;gap:10mm;align-items:flex-start;padding-top:4mm;break-inside:avoid}
+ .iv-foot>div{flex:1 1 0;min-width:0}
+ .iv-foot .iv-terms{max-width:86mm;padding-top:4mm;font-size:8pt}
+ .iv .iv-foot table{flex:0 0 72mm;width:72mm}
+ .iv .iv-foot td{padding:1.6mm;border-block:1pt solid #000;font-weight:700;text-align:right}
+ .iv .iv-foot td:is(:first-child,:last-child){white-space:nowrap}
+ .iv .iv-foot td:first-child{border-left:1pt solid #000}
+ .iv .iv-foot td:last-child{border-right:1pt solid #000}
+ .iv-sign{display:flex;gap:12mm;padding-top:14mm;break-inside:avoid;font-weight:700}
+ .iv-sign span{flex:1 1 0;display:flex;min-width:0;gap:1mm}
+ .iv-sign i{flex:1;border-bottom:1pt dotted #000}
 }

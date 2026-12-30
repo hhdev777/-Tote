@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 // Sends the emails that wait in the database, in the background. port/mail.py does the same in Python: change both together.
 import {randomUUID} from 'node:crypto';
 import {connect as plain,type Socket} from 'node:net';

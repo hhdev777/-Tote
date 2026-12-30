@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 // The whole flow in both versions: company, people, permissions, taxes, stock, sales, purchasing and accounting.
 //   npm run build && npm test
 import assert from 'node:assert/strict';

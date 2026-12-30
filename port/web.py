@@ -1,3 +1,4 @@
+# © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 """The Python version: the same pages as the React version, with the business logic in port/store.py.
 
 The pages are the built React interface in ui-build/ (npm run build), so both versions look the same by construction.
@@ -13,34 +14,50 @@ import traceback
 from urllib.parse import unquote
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-from port import mail
-from port.store import REMEMBER_SECONDS, Store
+from port import mail, watch
+from port.store import REMEMBER_SECONDS, Store, outside
 
 PAGES = Path(__file__).resolve().parents[1] / "ui-build"
 LIMIT = 1024 * 1024
+BUILD = (PAGES / "build.txt").read_text().strip() if (PAGES / "build.txt").is_file() else ""
+SHORT = json.loads((PAGES.parent / "lib/legal.json").read_text())["short"]
 # Browsers share cookies between ports, so a second company on this computer needs a name of its own (scripts/trial.mjs)
 COOKIE = os.environ.get("TOTE_COOKIE", "") if re.fullmatch("[a-z_]{1,40}", os.environ.get("TOTE_COOKIE", "")) else "tote_session"
 MAILS = ("post", "mails.retry", "mails.test")  # What may leave an email to send
 REASONS = {200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 409: "Conflict",
            413: "Content Too Large", 429: "Too Many Requests", 500: "Internal Server Error"}
-SAFE = [("X-Frame-Options", "DENY"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer")]
+SAFE = [("X-Frame-Options", "DENY"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
+        # No other site may show these pages, load from them or be sent what is typed in them, and search engines keep no copy
+        ("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; connect-src 'self'; form-action 'self'; img-src 'self' data: blob:"),
+        ("Cross-Origin-Resource-Policy", "same-origin"), ("Cross-Origin-Opener-Policy", "same-origin"),
+        ("Permissions-Policy", "camera=(), microphone=(), geolocation=()"), ("X-Robots-Tag", "noindex, nofollow, noarchive, noai, noimageai")]
 
 
 def application(environ, start_response):
     def answer(status, body, kind="application/json", *headers):
         data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
         cache = [] if any(name == "Cache-Control" for name, _ in headers) else [("Cache-Control", "no-store")]
-        start_response(f"{status} {REASONS[status]}", [("Content-Type", kind), ("Content-Length", str(len(data))), *SAFE, *cache, *headers])
+        start_response(f"{status} {REASONS[status]}", [("Content-Type", kind), ("Content-Length", str(len(data))), ("X-Tote-Build", BUILD), *SAFE, *cache, *headers])
         return [data]
 
-    # Only this computer, and only this app's own pages.
+    # Only this computer and the address it is shared at, and only this app's own pages.
     host, path, method = environ.get("HTTP_HOST", ""), environ.get("PATH_INFO", "/"), environ["REQUEST_METHOD"]
-    if not re.fullmatch(r"(127\.0\.0\.1|localhost)(:[0-9]+)?", host):
-        return answer(403, {"error": "Request not allowed"})
+    here = re.fullmatch(r"(127\.0\.0\.1|localhost)(:[0-9]+)?", host)
+    ip = environ.get("HTTP_CF_CONNECTING_IP", "")  # From outside, the service that carries the pages names the address
+    caller = {"ip": "127.0.0.1" if here else ip if re.fullmatch("[0-9a-fA-F:.]{2,45}", ip) else "Unknown", "agent": environ.get("HTTP_USER_AGENT", "")}
+    unknown = not here and f"https://{host}" != outside()
+    what = "Opened under an unknown address" if unknown else watch.suspect(bool(here), path, caller["agent"])
+    if what:
+        Store().strange(caller, what, host if unknown else path)
+        return answer(403, SHORT.encode(), "text/plain; charset=utf-8")
     if path == "/api":
         if method != "POST":
             return answer(405, {"error": "Request not allowed"})
-        if environ.get("HTTP_ORIGIN") != f"http://{host}" or environ.get("CONTENT_TYPE") != "application/json":
+        origin = environ.get("HTTP_ORIGIN", "")
+        if origin != f"{'http' if here else 'https'}://{host}":
+            Store().strange(caller, "Called from another site" if origin else "Read without the app's pages", origin or caller["agent"])
+            return answer(403, {"error": "Request not allowed"})
+        if environ.get("CONTENT_TYPE") != "application/json":
             return answer(403, {"error": "Request not allowed"})
         length = environ.get("CONTENT_LENGTH") or "0"
         if not length.isdigit() or int(length) > LIMIT:
@@ -54,7 +71,7 @@ def application(environ, start_response):
             return answer(400, {"error": "Request is not valid"})
         cookie = re.search(rf"(?:^|; ){COOKIE}=([0-9a-f]{{64}})(?:;|$)", environ.get("HTTP_COOKIE", ""))
         try:
-            status, body, token = Store().handle(given, cookie[1] if cookie else "")
+            status, body, token = Store().handle(given, cookie[1] if cookie else "", caller)
         except Exception:
             traceback.print_exc()
             return answer(500, {"error": "Something went wrong. Nothing was saved."})
@@ -62,7 +79,7 @@ def application(environ, start_response):
             mail.start()  # The answer does not wait for the mail server
         # Without Remember me the cookie goes when the browser closes, and the session ends after 12 hours in any case.
         age = "; Max-Age=0" if not token else f"; Max-Age={REMEMBER_SECONDS}" if given.get("remember") is True else ""
-        keep = [] if token is None else [("Set-Cookie", f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict{age}")]
+        keep = [] if token is None else [("Set-Cookie", f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict{'' if here else '; Secure'}{age}")]
         return answer(status, body, "application/json", *keep)
     if method not in ("GET", "HEAD"):
         return answer(405, {"error": "Request not allowed"})

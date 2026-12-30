@@ -68,6 +68,21 @@
   "label": "Sales",
   "groups": [
    {
+    "id": "gf140",
+    "label": "Dashboard",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f140",
+       "label": "Sales dashboard",
+       "code": "SALES_DASHBOARD",
+       "needs": "invoices.view|orders.view|deliveries.view|quotes.view"
+      }
+     ]
+    ]
+   },
+   {
     "id": "g2",
     "label": "Quotes",
     "columns": [
@@ -265,6 +280,21 @@
   "label": "Purchasing",
   "groups": [
    {
+    "id": "gf141",
+    "label": "Dashboard",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f141",
+       "label": "Purchasing dashboard",
+       "code": "PURCHASE_DASHBOARD",
+       "needs": "pinvoices.view|porders.view|receipts.view|requests.view"
+      }
+     ]
+    ]
+   },
+   {
     "id": "g26",
     "label": "Purchase requests",
     "columns": [
@@ -398,6 +428,21 @@
   "label": "Stock",
   "groups": [
    {
+    "id": "gf142",
+    "label": "Dashboard",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f142",
+       "label": "Stock dashboard",
+       "code": "STOCK_DASHBOARD",
+       "needs": "stock.view"
+      }
+     ]
+    ]
+   },
+   {
     "id": "g44",
     "label": "Movements",
     "columns": [
@@ -490,6 +535,21 @@
   "id": "m50",
   "label": "A/P-A/R accounting",
   "groups": [
+   {
+    "id": "gf143",
+    "label": "Dashboard",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f143",
+       "label": "Accounting dashboard",
+       "code": "MONEY_DASHBOARD",
+       "needs": "credit.view|entries.view|payments.view|ppayments.view|expenses.view"
+      }
+     ]
+    ]
+   },
    {
     "id": "g51",
     "label": "Payments",
@@ -795,6 +855,13 @@
        "label": "Branches and warehouses",
        "code": "BRANCHES",
        "needs": "admin"
+      },
+      {
+       "kind": "link",
+       "id": "f138",
+       "label": "Clear the data",
+       "code": "CLEAR",
+       "needs": "admin"
       }
      ]
     ]
@@ -809,6 +876,20 @@
        "id": "f76",
        "label": "Users and access",
        "code": "USERS",
+       "needs": "admin"
+      },
+      {
+       "kind": "link",
+       "id": "f137",
+       "label": "Temporary links",
+       "code": "LINKS",
+       "needs": "admin"
+      },
+      {
+       "kind": "link",
+       "id": "f139",
+       "label": "User log",
+       "code": "USER_LOG",
        "needs": "admin"
       }
      ]

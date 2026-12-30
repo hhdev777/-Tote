@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 // A small driver for headless Chrome, so the checks need no extra packages.
 import {spawn} from 'node:child_process';
 import {existsSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';

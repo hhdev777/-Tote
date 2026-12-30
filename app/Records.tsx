@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {useState} from 'react';
 import lists from '../lib/lists.json';

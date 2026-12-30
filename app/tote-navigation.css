@@ -1,3 +1,4 @@
+/* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
 .sn-backdrop{position:fixed;inset:0;background:#0006;z-index:80;color:#292929;font-family:OpenSans,Arial,sans-serif}
 .sn-panel{position:absolute;left:56px;right:56px;top:var(--tote-header-height);bottom:56px;display:flex;flex-direction:column;background:white;box-shadow:0 3px 15px #0004;overflow:hidden}
 .sn-panel button{font:inherit;border:0;background:none;color:inherit;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:flex-start}

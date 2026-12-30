@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {useState,type FormEvent} from 'react';
 import flow from '../lib/kinds.json';
@@ -11,7 +12,7 @@ const PREFIXES:[string,string,string][]=[...Object.entries(flow.kinds).map(([key
 export const NEW:Company={name:'',legalName:'',logo:'',address:'',phone:'',email:'',registrationNumber:'',taxNumber:'',country:'',currency:'',fiscalYearStart:'',prefixes:Object.fromEntries(PREFIXES.map(([key,,example])=>[key,example])),...Object.fromEntries(ACCOUNTS.map(([key])=>[key,''])),...profile.company};
 type Branch={code:string;name:string;region:string};
 
-const TABS=['Contact','Branches and money','Number prefixes','Accounts','Email'],MAIL={on:false,host:'',port:587,security:'STARTTLS',user:'',from:'',copy:'',customers:false};
+const TABS=['Contact','On invoices','Branches and money','Number prefixes','Accounts','Email'],MAIL={on:false,host:'',port:587,security:'STARTTLS',user:'',from:'',copy:'',customers:false};
 /** Shrinks the picture so it fits the profile. */
 async function picture(file:File):Promise<string>{
  const image=await createImageBitmap(file).catch(()=>{throw new Error('This file is not a picture that can be read')}),scale=Math.min(1,400/Math.max(image.width,image.height)),canvas=document.createElement('canvas');
@@ -31,7 +32,8 @@ function CompanyFields({company,onChange,branches,onBranches}:{company:Company;o
     <label className="sx-pill">{company.logo?'Change logo':'Add logo'}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={async event=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;try{set('logo')(await picture(file));setProblem('')}catch(error){setProblem((error as Error).message)}}}/></label>
     {company.logo&&<button type="button" className="sx-pill" onClick={()=>set('logo')('')}>Remove logo</button>}</div>
   </Fields>{problem&&<Message bad>{problem}</Message>}</Section>
-  <Section title="Contact"><Fields><Text label="Phone" type="tel" limit={40} {...at('phone')}/><Text label="Email" type="email" limit={120} {...at('email')}/><Choice label="Country" required options={lists.countries as [string,string][]} {...at('country')}/><Memo label="Address" limit={300} {...at('address')}/></Fields></Section>
+  <Section title="Contact"><Fields><Text label="Phone" type="tel" limit={40} {...at('phone')}/><Text label="Email" type="email" limit={120} {...at('email')}/><Choice label="Country" required options={lists.countries as [string,string][]} {...at('country')}/><Text label="Website" limit={120} {...at('website')}/><Memo label="Address" limit={300} {...at('address')}/></Fields></Section>
+  <Section title="On invoices" note="Printed at the foot of each invoice. A phone that is empty is left out."><Fields><Text label="Phone for installation" type="tel" limit={40} {...at('installPhone')}/><Text label="Phone for delivery" type="tel" limit={40} {...at('deliveryPhone')}/><Memo label="Text at the foot of invoices" limit={1000} {...at('invoiceTerms')}/></Fields></Section>
   <Section title="Branches and money" note={branches?'Each branch has its own warehouse, stock, document numbers and people. The first one is the main branch. You can add more later.':undefined}>
    {branches&&<><Table label="Branches" rows={branches} empty="" onRemove={at=>onBranches!(branches.filter((_,i)=>i!==at))} columns={[{label:'Code',show:(_,at)=>cell(at,'code','Code',5)},{label:'Name',show:(_,at)=>cell(at,'name','Name',80)},{label:'Region',show:(_,at)=>cell(at,'region','Region',40)}]}/><button type="button" className="sx-pill cw-suggest cw-gap" onClick={()=>onBranches!([...branches,{code:'',name:'',region:''}])}>Add branch</button></>}<Fields>
    {!branches&&<Choice label="Main branch" required options={sites.map(site=>[site.code,`${site.name} (${site.code})`])} value={company.site} onChange={site=>onChange({...company,site,siteName:sites.find(one=>one.code===site)?.name||''})}/>}

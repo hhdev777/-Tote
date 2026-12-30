@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {Fragment,useEffect,useRef,useState} from 'react';
 import type {Item,Module} from './menu';

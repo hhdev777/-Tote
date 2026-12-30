@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 // Copies the whole database to one file, also while people are working.
 //   npm run backup [folder]      then keep the copy on another disk or computer
 import {existsSync,mkdirSync} from 'node:fs';

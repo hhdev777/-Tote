@@ -1,3 +1,4 @@
+# © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 """Sends the emails that wait in the database, in the background. lib/mail.ts does the same in TypeScript: change both together."""
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid

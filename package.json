@@ -2,15 +2,18 @@
   "name": "tote",
   "version": "0.1.0",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Haitham Hoballah",
   "scripts": {
-    "build": "PAGES=1 next build && next build",
+    "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "start": "next start --hostname 127.0.0.1 --port 3401",
     "start:python": "python3 -m port.web",
-    "test": "node scripts/check-flow.mjs && node scripts/check-cash.mjs",
+    "test": "node scripts/check-flow.mjs && node scripts/check-cash.mjs && node scripts/check-fresh.mjs",
     "test:pages": "node scripts/check-pages.mjs",
     "trial": "node scripts/trial.mjs",
-    "backup": "node scripts/backup.mjs"
+    "backup": "node scripts/backup.mjs",
+    "share": "node scripts/share.mjs"
   },
   "dependencies": {
     "next": "16.5.3",

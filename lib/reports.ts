@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 // What the figures say: stock, expiry, statements, activity, alerts, margins and the CEO table.
 // port/reports.py is the same code in Python: change both together (scripts/check-flow.mjs compares them).
 import {count,dateOf,divide,flowOf,LISTED,marks,own,Refused,type Request,saved,text,today,UNIT,words} from './store';
@@ -187,7 +188,10 @@ function cashiers(self:Request,r:Json):Json{
 }
 /** The balance of one account in the posted journals. */
 const balanceOf=(self:Request,account:string,sites:string[])=>self.rows(`SELECT debit,credit FROM entries WHERE account = ? AND site IN (${marks(sites)})`,account,...sites).reduce((sum,row)=>sum+saved(row.debit)-saved(row.credit),ZERO);
-const best=(self:Request,by:'product'|'customer',table:string,most:number,from:string,to:string,sites:string[],party='')=>self.big(`SELECT ${by} AS code,sum(net) AS net,sum(quantity) AS quantity FROM sales WHERE date BETWEEN ? AND ? AND (? = '' OR customer = ?) AND site IN (${marks(sites)}) GROUP BY ${by} ORDER BY sum(net) DESC,${by} LIMIT ?`,from,to,party,party,...sites,most).map(row=>({code:row.code,name:self.record(table,row.code)?.name||'',net:text(row.net),quantity:text(row.quantity)}));
+const best=(self:Request,by:'product'|'customer'|'site',table:string,most:number,from:string,to:string,sites:string[],party='')=>self.big(`SELECT ${by} AS code,sum(net) AS net,sum(quantity) AS quantity FROM sales WHERE date BETWEEN ? AND ? AND (? = '' OR customer = ?) AND site IN (${marks(sites)}) GROUP BY ${by} ORDER BY sum(net) DESC,${by} LIMIT ?`,from,to,party,party,...sites,most).map(row=>({code:row.code,name:self.record(table,row.code)?.name||'',net:text(row.net),quantity:text(row.quantity)}));
+const WAITING=[['deliveries.create','order',"json_extract(payload,'$.category') = 'Normal' AND json_extract(payload,'$.closed') = 0 AND EXISTS (SELECT 1 FROM json_each(payload,'$.lines') WHERE CAST(json_extract(value,'$.delivered') AS REAL) < CAST(json_extract(value,'$.quantity') AS REAL))"],
+  ['deliveries.validate','delivery',"json_extract(payload,'$.validated') = 0"],['invoices.create','delivery',"json_extract(payload,'$.validated') = 1 AND json_extract(payload,'$.bill') = '' AND EXISTS (SELECT 1 FROM json_each(payload,'$.lines') WHERE CAST(json_extract(value,'$.deducted') AS REAL) < CAST(json_extract(value,'$.quantity') AS REAL))"],
+  ['invoices.post','invoice',"json_extract(payload,'$.posted') = 0"],['payments.post','payment',"json_extract(payload,'$.posted') = 0"],['expenses.post','expense',"json_extract(payload,'$.posted') = 0"],['registers.modify','register',"json_extract(payload,'$.state') = 'Open'"]];
 /** The figures of the home page, each only for those who may see what it comes from. */
 function home(self:Request,r:Json):Json{
  const sites=self.scope(r),now=today(),month=now.slice(0,8)+'01',end=new Date(Date.parse(month)-864e5).toISOString().slice(0,10),same=end.slice(0,8)+(now.slice(8)<end.slice(8)?now.slice(8):end.slice(8)),found:Json={date:now,now:pending(self,sites),days:self.company!.expiryDays,todo:[]};
@@ -199,9 +203,7 @@ function home(self:Request,r:Json):Json{
   let total=ZERO,overdue=ZERO;for(const row of aged(self,{...r,by,date:''}).parties){total+=saved(row.total);overdue+=saved(row.d30)+saved(row.d60)+saved(row.d90)+saved(row.over)}found[name]={total:text(total),overdue:text(overdue)};
  }
  if(self.can('entries.view'))found.money={bank:text(balanceOf(self,self.company!.bankAccount,sites)),cash:self.company!.cashAccount?text(balanceOf(self,self.company!.cashAccount,sites)):''};
- for(const [permission,kind,test] of [['deliveries.create','order',"json_extract(payload,'$.category') = 'Normal' AND json_extract(payload,'$.closed') = 0 AND EXISTS (SELECT 1 FROM json_each(payload,'$.lines') WHERE CAST(json_extract(value,'$.delivered') AS REAL) < CAST(json_extract(value,'$.quantity') AS REAL))"],
-  ['deliveries.validate','delivery',"json_extract(payload,'$.validated') = 0"],['invoices.create','delivery',"json_extract(payload,'$.validated') = 1 AND json_extract(payload,'$.bill') = '' AND EXISTS (SELECT 1 FROM json_each(payload,'$.lines') WHERE CAST(json_extract(value,'$.deducted') AS REAL) < CAST(json_extract(value,'$.quantity') AS REAL))"],
-  ['invoices.post','invoice',"json_extract(payload,'$.posted') = 0"],['payments.post','payment',"json_extract(payload,'$.posted') = 0"],['expenses.post','expense',"json_extract(payload,'$.posted') = 0"],['registers.modify','register',"json_extract(payload,'$.state') = 'Open'"]])
+ for(const [permission,kind,test] of WAITING)
   if(self.can(permission)){const n=self.row(`SELECT count(*) AS n FROM documents WHERE kind = ? AND ${test} AND site IN (${marks(sites)})`,kind,...sites)!.n;if(n)found.todo.push({does:permission,count:n})}
  if(self.can('currencies.view')||self.can('orders.create')||self.can('quotes.create'))found.rates=true;
  return found;
@@ -218,5 +220,54 @@ function hub(self:Request,r:Json):Json{
 }
 const yearBefore=(day:string)=>`${Number(day.slice(0,4))-1}${day.endsWith('-02-29')?'-02-28':day.slice(4)}`;
 
+/** The figures of one area over a period, against as many days before it. Each part only for those who may see what it comes from. */
+function dashboard(self:Request,r:Json):Json{
+ const area=String(r.area),span=String(r.span||'month'),now=today(),month=Number(now.slice(5,7)),starts:Record<string,string>={week:away(-6),month:now.slice(0,8)+'01',quarter:`${now.slice(0,5)}${String(month-(month-1)%3).padStart(2,'0')}-01`,year:now.slice(0,5)+'01-01'};
+ if(!['sales','purchasing','stock','accounts'].includes(area))no('Unknown dashboard');if(!Object.hasOwn(starts,span))no('Choose a period');
+ const sites=self.scope(r),from=starts[span],shift=(day:string,by:number)=>new Date(Date.parse(day)+by*864e5).toISOString().slice(0,10),days=Math.round((Date.parse(now)-Date.parse(from))/864e5)+1,first=shift(from,-days),end=shift(from,-1),found:Json={from,to:now,days};
+ const many=(kind:string,test:string,...values:any[])=>self.row(`SELECT count(*) AS n FROM documents WHERE kind = ? AND ${test} AND site IN (${marks(sites)})`,kind,...values,...sites)!.n;
+ const [open,checked,billed]=[WAITING[0][2],WAITING[1][2],WAITING[2][2]],LATER="json_extract(payload,'$.posted') = 0",steps=(all:[string,string,string][])=>all.filter(([,key])=>self.can(`${key}.view`)).map(([kind,,test])=>({kind,count:many(kind,'date BETWEEN ? AND ?',from,now),waiting:test?many(kind,test):null}));
+ const waits=(kind:string)=>self.rows(`SELECT payload FROM documents WHERE kind = ? AND ${open} AND site IN (${marks(sites)}) ORDER BY date,id LIMIT 6`,kind,...sites).map(row=>{const d=self.named(JSON.parse(row.payload));return {kind,number:d.number,partyName:d.partyName||'',date:d.date}});
+ const move=`((${checked}) OR (${billed}))`,biggest=(sums:Map<string,bigint>,table:string,most=5)=>[...sums].filter(([,net])=>net>ZERO).sort((a,b)=>a[1]>b[1]?-1:a[1]<b[1]?1:least(a[0],b[0])).slice(0,most).map(([code,net])=>({code,name:self.record(table,code)?.name||'',net:text(net)})),plus=(sums:Map<string,bigint>,key:string,value:bigint)=>sums.set(key,(sums.get(key)??ZERO)+value);
+ if(area==='sales'){
+  if(self.can('invoices.view')){
+   const net=(a:string,b:string)=>text(self.big(`SELECT coalesce(sum(net), 0) AS n FROM sales WHERE date BETWEEN ? AND ? AND site IN (${marks(sites)})`,a,b,...sites)[0].n),posted="json_extract(payload,'$.posted') = 1 AND date BETWEEN ? AND ?";
+   found.net={value:net(from,now),before:net(first,end),count:many('invoice',posted,from,now),countBefore:many('invoice',posted,first,end),days:self.big(`SELECT date,sum(net) AS net FROM sales WHERE date BETWEEN ? AND ? AND site IN (${marks(sites)}) GROUP BY date ORDER BY date`,from,now,...sites).map(row=>({date:row.date,net:text(row.net)}))};
+   found.products=best(self,'product','products',5,from,now,sites);found.customers=best(self,'customer','customers',5,from,now,sites);found.sites=best(self,'site','sites',10,from,now,sites);
+  }
+  found.steps=steps([['quote','quotes',''],['order','orders',open],['delivery','deliveries',move],['invoice','invoices',LATER],['payment','payments',LATER]]);if(self.can('orders.view'))found.waits=waits('order');
+ }
+ if(area==='purchasing'){
+  if(self.can('pinvoices.view')){
+   let value=ZERO,before=ZERO,count=0,countBefore=0;const by=new Map<string,bigint>(),on=new Map<string,bigint>();
+   for(const row of self.rows(`SELECT payload FROM documents WHERE kind IN ('pinvoice','pcredit') AND json_extract(payload,'$.posted') = 1 AND date BETWEEN ? AND ? AND site IN (${marks(sites)}) ORDER BY id`,first,now,...sites)){
+    const d=JSON.parse(row.payload),bill=d.kind==='pinvoice',net=own(saved(d.net),d.rate)*BigInt(bill?1:-1);if(d.date<from){before+=net;if(bill)countBefore++;continue}value+=net;if(bill)count++;plus(by,d.party,net);plus(on,d.date,net);
+   }
+   found.spent={value:text(value),before:text(before),count,countBefore,days:[...on].sort((a,b)=>least(a[0],b[0])).map(([date,net])=>({date,net:text(net)}))};found.suppliers=biggest(by,'suppliers');
+  }
+  found.steps=steps([['request','requests',''],['porder','porders',open],['receipt','receipts',move],['pinvoice','pinvoices',LATER],['ppayment','ppayments',LATER]]);if(self.can('porders.view'))found.waits=waits('porder');
+ }
+ if(area==='stock'&&self.can('stock.view')){
+  const products=goods(self),there=held(self,sites),full=new Set<string>();let worth=ZERO;for(const [key,quantity] of there)if(quantity>ZERO){const [code,site]=key.split('\n');full.add(code);worth+=divide(quantity*self.cost(products.get(code)!,site),UNIT)}
+  found.now=pending(self,sites);found.warn=self.company!.expiryDays;found.held=full.size;found.kept=[...products.values()].filter(p=>p.stock&&p.active).length;if(self.can('margins.view'))found.worth=text(worth);
+  found.low=stockList(self,r).stock.filter((row:Json)=>row.short&&row.active).sort((a:Json,b:Json)=>least(a.code,b.code)||least(a.site,b.site)).slice(0,6).map(({code,name,unit,site,quantity,minimum}:Json)=>({code,name,unit,site,quantity,minimum}));
+  found.expiry=expiry(self,{sites:r.sites}).batches.slice(0,6).map(({code,name,site,lot,expiry:until,days:left}:Json)=>({code,name,site,lot,expiry:until,days:left}));
+  const sold=speed(self,{sites:r.sites,from,to:now}).products,brief=(row:Json)=>({code:row.code,name:row.name,unit:row.unit,sold:row.sold,quantity:row.quantity,last:row.last}),dormant=sold.filter((row:Json)=>row.state==='Dormant');found.fast=sold.filter((row:Json)=>row.state==='Fast').slice(0,6).map(brief);found.dormant=dormant.slice(0,6).map(brief);found.dormantCount=dormant.length;
+ }
+ if(area==='accounts'){
+  if(self.can('credit.view'))for(const [name,by,table] of [['receivable','customer','customers'],['payable','supplier','suppliers']]){
+   const sums:Record<string,bigint>={later:ZERO,d30:ZERO,d60:ZERO,d90:ZERO,over:ZERO,total:ZERO},late=new Map<string,bigint>();for(const row of aged(self,{...r,by,date:''}).parties){for(const key of Object.keys(sums))sums[key]+=saved(row[key]);plus(late,row.party,saved(row.d30)+saved(row.d60)+saved(row.d90)+saved(row.over))}
+   found[name]={...Object.fromEntries(Object.entries(sums).map(([key,value])=>[key,text(value)])),overdue:text(sums.d30+sums.d60+sums.d90+sums.over),late:biggest(late,table)};
+  }
+  if(self.can('entries.view')){
+   let came=ZERO,went=ZERO;const inn=new Map<string,bigint>(),out=new Map<string,bigint>(),dates=new Set<string>();
+   for(const row of self.rows(`SELECT payload FROM documents WHERE kind IN ('payment','ppayment','expense') AND json_extract(payload,'$.posted') = 1 AND date BETWEEN ? AND ? AND site IN (${marks(sites)}) ORDER BY id`,from,now,...sites)){const d=JSON.parse(row.payload),flow=flowOf(d);dates.add(d.date);if(flow>ZERO){came+=flow;plus(inn,d.date,flow)}else{went-=flow;plus(out,d.date,-flow)}}
+   found.flow={in:text(came),out:text(went),bank:text(balanceOf(self,self.company!.bankAccount,sites)),cash:self.company!.cashAccount?text(balanceOf(self,self.company!.cashAccount,sites)):'',days:[...dates].sort(least).map(date=>({date,in:text(inn.get(date)??ZERO),out:text(out.get(date)??ZERO)}))};
+  }
+  if(self.can('expenses.view')){const by=new Map<string,bigint>();for(const row of self.rows(`SELECT payload FROM documents WHERE kind = 'expense' AND date BETWEEN ? AND ? AND site IN (${marks(sites)}) ORDER BY id`,from,now,...sites)){const d=JSON.parse(row.payload);plus(by,d.account,-flowOf(d))}found.expenses=biggest(by,'accounts',8)}
+  found.steps=steps([['payment','payments',LATER],['ppayment','ppayments',LATER],['expense','expenses',LATER],['register','registers',WAITING[6][2]]]);
+ }
+ return found;
+}
 export const REPORTS:Record<string,(self:Request,r:Json)=>Json>={'stock.list':stockList,'stock.expiry':expiry,'stock.speed':speed,statement,'invoices.daily':daily,'events.list':activity,alerts,'alerts.seen':alertsSeen,
- 'discounts.list':discounts,'sales.table':salesTable,'sales.detail':salesDetail,aged,credit,cashiers,home,hub};
+ 'discounts.list':discounts,'sales.table':salesTable,'sales.detail':salesDetail,aged,credit,cashiers,home,hub,dashboard};

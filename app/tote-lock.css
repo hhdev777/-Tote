@@ -1,3 +1,4 @@
+/* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
 :root{--sx-title:OpenSans,Arial,sans-serif;--sx-ui:OpenSans,Arial,sans-serif;--sx-text:OpenSans,Arial,sans-serif;--sx-ink:#000000e6;--sx-soft:#0000008c;--sx-brand:#0010d0;--sx-slate:#335b70;--sx-icon:#668494;--sx-page:#f2f5f6;--sx-line:#d9e0e4;--sx-head:#ccd6db;--sx-focus:#ffbc19;--sx-error:#cb374a;--sx-card:0 3px 3px #00141e33,0 2px 4px #00141e26;}
 :is(.application) :is(h1){font:700 20px/36px var(--sx-title)!important;color:var(--sx-ink)!important}
 :is(.application) :is([role=dialog],dialog:not(.tote-phone-nav))>:is(header,div:first-child) h2{font-family:var(--sx-title)!important}

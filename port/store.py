@@ -1,3 +1,4 @@
+# © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 """The whole business logic: company, people, permissions, customers, products and the sales documents.
 
 lib/store.ts is the same code in TypeScript, on the same database file: change both together (scripts/check-flow.mjs compares them).
@@ -16,10 +17,13 @@ import sqlite3
 import time
 import unicodedata
 
+from port import watch
+
 ROOT = Path(__file__).resolve().parents[1]
 ACCESS = json.loads((ROOT / "lib/permissions.json").read_text("utf-8"))
 LISTS = json.loads((ROOT / "lib/lists.json").read_text("utf-8"))
-GROUPS = json.loads((ROOT / "lib/profile.json").read_text("utf-8"))["groups"]
+PROFILE = json.loads((ROOT / "lib/profile.json").read_text("utf-8"))
+GROUPS, INVOICE_TERMS = PROFILE["groups"], PROFILE["invoiceTerms"]
 
 ADMIN = "Administrator"
 SESSION_SECONDS = 12 * 60 * 60
@@ -52,6 +56,15 @@ class Refused(Exception):
 
 def database_path():
     return Path(os.environ.get("TOTE_DB") or Path.home() / "Library/Application Support/tote/tote.sqlite")
+
+
+def outside():
+    """The address Tote is open at for other places, while scripts/share.mjs runs. Otherwise it answers on this computer only."""
+    try:
+        found = (database_path().parent / "address.txt").read_text().strip()
+    except OSError:
+        return ""
+    return found if re.fullmatch(r"https://[a-z0-9.-]{4,200}", found) else ""
 
 
 # Amounts are whole ten-thousandths, rounded half away from zero.
@@ -227,7 +240,8 @@ def company_of(given):
         "name": words(given.get("name"), "Company name", 80, True), "legalName": words(given.get("legalName"), "Legal name", 120, True),
         "logo": logo_of(given.get("logo")), "address": words(given.get("address"), "Address", 300), "phone": words(given.get("phone"), "Phone", 40),
         "email": mail(given.get("email")), "registrationNumber": words(given.get("registrationNumber"), "Registration number", 40),
-        "taxNumber": words(given.get("taxNumber"), "Tax number", 40), "country": country, "currency": currency, "fiscalYearStart": start, "site": site,
+        "taxNumber": words(given.get("taxNumber"), "Tax number", 40), "website": words(given.get("website"), "Website", 120), "installPhone": words(given.get("installPhone"), "Phone for installation", 40),
+        "deliveryPhone": words(given.get("deliveryPhone"), "Phone for delivery", 40), "invoiceTerms": words(given["invoiceTerms"], "Text at the foot of invoices", 1000) if "invoiceTerms" in given else INVOICE_TERMS, "country": country, "currency": currency, "fiscalYearStart": start, "site": site,
         "siteName": words(given.get("siteName"), "Site name", 80, True), "prefixes": prefixes, "expiryDays": count(given.get("expiryDays") or "90", "Days of warning before expiry", 1, 3650),
         **{key: account(key, name) for key, name in ACCOUNTS.items()}, "mail": mail_of(obj(given.get("mail") or {}, "Email")),
     }
@@ -340,12 +354,31 @@ def marks(values):
     return ",".join("?" * len(values)) or "NULL"
 
 
+# What the documents leave behind. The rest is set up once: products, customers, prices, users.
+CLEARED = ("documents", "movements", "stock", "costs", "sales", "entries", "events", "counters", "counting", "periods", "mails")
+
+
 class Store:
     def __init__(self, path=None):
         self.path = Path(path or database_path())
 
-    def handle(self, request, token=""):
+    def handle(self, request, token="", caller=watch.NOBODY_THERE):
         """Carry out one request and give (status, body, token). Everything it changes is kept, or nothing."""
+        def refused(one, error):
+            if error.status == 403 and one.user:
+                watch.act(one, caller, "Was refused", "", str(request.get("action"))[:100])
+        return self.within(lambda one: one.run(obj(request, "Request"), token, caller), refused)
+
+    def strange(self, caller, what, detail):
+        """A sign that someone copies the app, before anyone signed in."""
+        def work(one):
+            if one.company:
+                watch.sign(one, caller, what, detail)
+            return 200, {}, None
+        if self.path.exists():
+            self.within(work)
+
+    def within(self, work, refused=lambda one, error: None):
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
         db.row_factory = sqlite3.Row
@@ -355,6 +388,7 @@ class Store:
                 "company (id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL)",
                 "users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL, role TEXT NOT NULL, permissions TEXT NOT NULL, sites TEXT NOT NULL, active INTEGER NOT NULL, password TEXT NOT NULL)",
                 "sessions (token TEXT PRIMARY KEY, user INTEGER NOT NULL, expires INTEGER NOT NULL)",
+                "links (user INTEGER PRIMARY KEY, token TEXT NOT NULL UNIQUE, made INTEGER NOT NULL, expires INTEGER NOT NULL, used INTEGER NOT NULL)",
                 "failures (username TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL)",
                 *(f"{name} (code TEXT PRIMARY KEY, payload TEXT NOT NULL)" for name in TABLES),
                 "movements (id INTEGER PRIMARY KEY, date TEXT NOT NULL, product TEXT NOT NULL, quantity TEXT NOT NULL, before TEXT NOT NULL, after TEXT NOT NULL, type TEXT NOT NULL, document TEXT NOT NULL, line INTEGER NOT NULL, party TEXT NOT NULL, user TEXT NOT NULL, site TEXT NOT NULL, lot TEXT NOT NULL, expiry TEXT NOT NULL)",
@@ -372,13 +406,17 @@ class Store:
             ):
                 db.execute(f"CREATE TABLE IF NOT EXISTS {table}")
             db.execute("CREATE INDEX IF NOT EXISTS sales_date ON sales (date)")
+            for one in watch.TABLES:
+                db.execute(f"CREATE {one}")
             db.execute("BEGIN IMMEDIATE")
+            one = Request(db, int(time.time()), self.path)
             try:
-                reply = Request(db, int(time.time())).run(obj(request, "Request"), token)
+                reply = work(one)
                 db.execute("COMMIT")
                 return reply
             except Refused as error:
                 db.execute("ROLLBACK")
+                refused(one, error)
                 return error.status, {"error": str(error)}, None
             except BaseException:
                 db.execute("ROLLBACK")
@@ -388,10 +426,10 @@ class Store:
 
 
 class Request:
-    def __init__(self, db, now):
-        self.db, self.now, self.user = db, now, None
+    def __init__(self, db, now, path):
+        self.db, self.now, self.path, self.user = db, now, path, None
         company = self.stored("SELECT payload FROM company")
-        self.company = company and {"cashAccount": "", **company}  # A company from before the cash registers has no cash account
+        self.company = company and {"cashAccount": "", "website": "", "installPhone": "", "deliveryPhone": "", "invoiceTerms": INVOICE_TERMS, **company}  # A company from before the cash registers has no cash account
 
     def row(self, sql, *values):
         return self.db.execute(sql, values).fetchone()
@@ -403,7 +441,20 @@ class Request:
         found = self.row(sql, *values)
         return json.loads(found["payload"]) if found else None
 
-    def run(self, r, token):
+    def run(self, r, token, caller):
+        reply, action = self.answer(r, token, caller), r.get("action")
+        status, body, fresh = reply
+        if status != 200 and action in ("signin", "signin.link"):
+            # An unknown name is not kept: it may be a password typed in the wrong place
+            who = self.row("SELECT username,name FROM users WHERE username = ?", r["username"].strip().lower()[:100]) if action == "signin" and isinstance(r.get("username"), str) else None
+            watch.act(self, caller, "Sign-in refused" if action == "signin" else "Link refused", "", "", who or {"username": "", "name": "Unknown"})
+            if status == 429:
+                watch.sign(self, caller, "Guesses passwords", who["username"] if who else "")
+        elif status == 200 and self.user and not (action == "clear" and r.get("what") == "all"):
+            watch.watched(self, r, body, digest(fresh or token), caller)
+        return reply
+
+    def answer(self, r, token, caller):
         action = r.get("action")
         if token:
             self.user = self.signed_in(token)
@@ -415,11 +466,17 @@ class Request:
             raise Refused("Create the company first", 409)
         if action == "signin":
             return self.sign_in(r)
+        if action == "signin.link":
+            return self.by_link(r)
         if action == "signout":
             self.db.execute("DELETE FROM sessions WHERE token = ?", (digest(token),))
             return 200, {}, ""
         if not self.user:
             raise Refused("Sign in first", 401)
+        if action == "clear":
+            return self.clear(r)
+        if action == "log.note":
+            return 200, watch.told(self, r, caller), None
         return 200, self.work(action, r, token), None
 
     def work(self, action, r, token):
@@ -434,6 +491,22 @@ class Request:
         if action == "users.list":
             self.admin()
             return {"users": [person(row) for row in self.rows("SELECT * FROM users ORDER BY id")]}
+        if action == "log.list":
+            return watch.log(self, r)
+        if action == "signs.list":
+            return watch.signs(self)
+        if action == "signs.seen":
+            return watch.signs_seen(self)
+        if action == "links.list":
+            self.admin()
+            return self.links()
+        if action == "links.make":
+            self.admin()
+            return self.make_link(r)
+        if action == "links.stop":
+            self.admin()
+            self.stop_link(self.find(r.get("user"))["id"])
+            return {}
         if action == "users.save":
             self.admin()
             return self.save_user(obj(r.get("user"), "User"), token)
@@ -565,7 +638,7 @@ class Request:
         part = lambda *keys: {key: self.company[key] for key in keys}
         if not self.user:
             return {"state": "signin", "company": part("name", "logo")}
-        return {"state": "ready", "company": part("name", "logo", "currency", "site", "siteName", "legalName", "address", "phone", "email", "registrationNumber", "taxNumber", "customerAccount", "supplierAccount", "bankAccount", "cashAccount", "expiryDays", "fiscalYearStart"), "user": self.user,
+        return {"state": "ready", "company": part("name", "logo", "currency", "site", "siteName", "legalName", "address", "phone", "email", "registrationNumber", "taxNumber", "website", "installPhone", "deliveryPhone", "invoiceTerms", "customerAccount", "supplierAccount", "bankAccount", "cashAccount", "expiryDays", "fiscalYearStart"), "user": self.user,
                 "sites": [{**{key: site[key] for key in ("code", "name", "region", "active")}, "address": site.get("address") or "", "phone": site.get("phone") or ""} for site in self.all("sites") if site["code"] in self.mine()],
                 "rates": self.rates_now(),
                 "prefs": {row["key"]: json.loads(row["value"]) for row in self.rows("SELECT key,value FROM prefs WHERE user = ? ORDER BY key", self.user["id"])}}
@@ -649,9 +722,73 @@ class Request:
         after = self.find(user)
         if user == self.user["id"] and (not after["active"] or after["role"] != ADMIN):
             raise Refused("You cannot remove your own administrator access")
+        if not after["active"] or given.get("password") or after["role"] == ADMIN:
+            self.stop_link(user)
         if not after["active"] or given.get("password"):
             self.db.execute("DELETE FROM sessions WHERE user = ? AND token <> ?", (user, digest(token)))
         return {"user": after}
+
+    # A link that signs one person in for some days, without a password. Only its digest is kept, so it shows once
+    def links(self):
+        return {"now": self.now, "address": outside(), "links": [dict(row) for row in self.rows("SELECT links.user,made,expires,used FROM links JOIN users ON users.id = links.user WHERE expires > ? ORDER BY links.user", self.now)]}
+
+    def make_link(self, r):
+        user, days = self.find(r.get("user")), count(r.get("days"), "Days", 1, 30)
+        if user["role"] == ADMIN:
+            raise Refused("An administrator signs in with a password, not with a link")
+        if not user["active"]:
+            raise Refused(f"{user['name']} is not active")
+        self.stop_link(user["id"])
+        token, expires = secrets.token_hex(32), self.now + days * 86400
+        self.db.execute("INSERT INTO links VALUES (?, ?, ?, ?, 0)", (user["id"], digest(token), self.now, expires))
+        return {"token": token, "expires": expires}
+
+    def stop_link(self, user):
+        """Ends the link of someone, and whoever is signed in with it: their session ends at the same second as the link."""
+        self.db.execute("DELETE FROM sessions WHERE user = ? AND expires IN (SELECT expires FROM links WHERE user = ?)", (user, user))
+        self.db.execute("DELETE FROM links WHERE user = ?", (user,))
+
+    def by_link(self, r):
+        given = r["link"] if isinstance(r.get("link"), str) and re.fullmatch("[0-9a-f]{64}", r["link"]) else ""
+        found = self.row("SELECT users.*, links.expires FROM links JOIN users ON users.id = links.user WHERE token = ? AND expires > ? AND active = 1", digest(given), self.now) if given else None
+        if not found or found["role"] == ADMIN:
+            return 401, {"error": "This link has ended or was replaced. Ask your administrator for a new one."}, None
+        self.db.execute("UPDATE links SET used = ? WHERE user = ?", (self.now, found["id"]))
+        self.user = person(found)
+        return 200, self.boot(), self.open(found["id"], found["expires"] - self.now)
+
+    def clear(self, r):
+        """Starts fresh: without the documents and all that follows from them, or without anything at all. A checked copy is made first."""
+        self.admin()
+        everything = r.get("what") == "all"
+        if not everything and r.get("what") != "documents":
+            raise Refused("Choose what to clear")
+        if not isinstance(r.get("name"), str) or r["name"].strip() != self.company["name"]:
+            raise Refused("Type the name of the company exactly as it is")
+        if not isinstance(r.get("password"), str) or not matches(r["password"][:1000], self.row("SELECT password FROM users WHERE id = ?", self.user["id"])["password"]):
+            raise Refused("The password is wrong")
+        # This request holds the database, so nobody can add anything between the copy and the clearing
+        folder = self.path.parent / "backups"
+        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        copy = folder / f"before-clearing-{time.strftime('%Y-%m-%dT%H-%M-%S', time.gmtime())}-{secrets.token_hex(2)}.sqlite"
+        source = sqlite3.connect(f"{self.path.resolve().as_uri()}?mode=ro", uri=True, timeout=10)
+        try:
+            source.execute("VACUUM INTO ?", (str(copy),))
+        finally:
+            source.close()
+        copy.chmod(0o600)
+        made = sqlite3.connect(f"{copy.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            if made.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise Refused("The copy could not be made, so nothing was cleared")
+        finally:
+            made.close()
+        for table in (*CLEARED, *((*TABLES, "company", "users", "sessions", "failures", "links", "prefs", "visits", "acts", "signs") if everything else ())):
+            self.db.execute(f"DELETE FROM {table}")
+        if everything:
+            return 200, {"copy": str(copy)}, ""
+        self.db.execute("DELETE FROM prefs WHERE key NOT IN ('ceo','sites','home','dash')")  # What the bell had shown is gone
+        return 200, {"copy": str(copy)}, None
 
     def change_password(self, r, token):
         user, current = self.user["id"], r.get("current")
@@ -664,7 +801,7 @@ class Request:
     def prefer(self, r):
         """How someone set up a screen, kept with their login."""
         key, value = r.get("key"), dump(r.get("value"))
-        if key not in ("ceo", "sites", "home") or len(value) > LONG:
+        if key not in ("ceo", "sites", "home", "dash") or len(value) > LONG:
             raise Refused("This cannot be kept")
         self.keep_pref(key, value)
         return {}

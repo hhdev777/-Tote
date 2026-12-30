@@ -97,3 +97,44 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Alerts on a phone; emails for anything but invoices; attachments; other devices (it answers only on this computer).
 - Backups that run by themselves. A lone administrator who forgets the password has no way back in.
 - Whether taxes and invoices meet Nigerian law: ask an accountant before real use.
+
+## Dashboards
+
+Sales, Purchasing, Stock and A/P-A/R accounting each open with a dashboard: the figures of the last 7 days, the month, the quarter or
+the year against as many days before, what stands out, each step of the work with what waits, charts and short lists. Every part opens the
+function behind it. **Arrange** moves, widens, removes and adds parts, for that person only. Purchases and money count posted documents.
+A dashboard shows only what the person has access to.
+
+## Start fresh
+
+Setup, **Clear the data** (administrators). Either the documents and all that follows from them, keeping the company, users, customers,
+suppliers, products and prices; or everything, back to Create company. It asks for the company name and the password. A checked copy goes to
+`backups/` beside the database first. To go back: stop Tote and put that copy in the place of the database.
+
+## Temporary links
+
+Setup, **Temporary links** (administrators). A link signs one person in without a password for 3 days (1 to 30). It shows once; only its
+digest is kept. It ends by itself, with **End now**, with a new link, and when the person is made inactive, gets a new password or becomes
+an administrator. Whoever is signed in with it is signed out at the same time.
+
+### Share it
+
+Tote answers on this computer only. `npm run share` opens the trial company to other places for 3 days, through a temporary Cloudflare address
+(needs `cloudflared`; the computer must stay on). Make the links after it has started. `npm run share -- 3401 3` opens the real company: never
+before its administrator is created, because the first visitor creates it. Ctrl+C closes it.
+
+## User log and signs of copying
+
+Setup, **User log** (administrators): who, from which IP address and device, how long the app was open and in use, and what they did. Kept for
+180 days. The bell warns of signs of copying: copying tools, looking for source files, another site calling the app, reading faster than a
+person, many downloads, long copied texts, the page source or developer tools. These are signs, not proof. Nobody can be stopped from
+photographing a screen, and what a browser shows can be copied; the code that works out the figures never leaves the computer that runs Tote.
+
+## Updates
+
+Each `npm run build` has its own number. Once the new build runs, every open page shows a banner within 20 seconds, once for each update,
+with a button that loads it.
+
+## Rights
+
+© 2026 Haitham Hoballah. All rights reserved. See `LICENSE` and `NOTICE`. The works of others are listed in `LICENSES.md`.

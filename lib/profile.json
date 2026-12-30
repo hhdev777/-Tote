@@ -1,16 +1,50 @@
 {
- "groups": ["Grocery", "Non-Grocery"],
+ "groups": [
+  "Grocery",
+  "Non-Grocery"
+ ],
  "company": {
-  "name": "Distribution Nigeria Ltd", "legalName": "Distribution Nigeria Ltd", "country": "NG", "currency": "NGN", "fiscalYearStart": "01/01",
-  "site": "LAG", "siteName": "Lagos", "expiryDays": "90"
+  "name": "Distribution Nigeria Ltd",
+  "legalName": "Distribution Nigeria Ltd",
+  "country": "NG",
+  "currency": "NGN",
+  "fiscalYearStart": "01/01",
+  "site": "LAG",
+  "siteName": "Lagos",
+  "expiryDays": "90",
+  "website": "",
+  "installPhone": "",
+  "deliveryPhone": "",
+  "invoiceTerms": "All items are covered under warranty. For details, please check the warranty card within each item.\nAccessories and add-ons are not covered under warranty.\nBefore signing the delivery note, please check the products for breakage and missing items.\nManagement is not responsible for any breakage or missing items after signature."
  },
  "sites": [
-  {"code": "LAG", "name": "Lagos", "region": "Lagos"},
-  {"code": "ABJ", "name": "Abuja", "region": "Abuja"},
-  {"code": "PHC", "name": "Port Harcourt", "region": "PHC"}
+  {
+   "code": "LAG",
+   "name": "Lagos",
+   "region": "Lagos"
+  },
+  {
+   "code": "ABJ",
+   "name": "Abuja",
+   "region": "Abuja"
+  },
+  {
+   "code": "PHC",
+   "name": "Port Harcourt",
+   "region": "PHC"
+  }
  ],
  "categories": [
-  {"code": "FOOD", "name": "Food", "group": "Grocery"},
-  {"code": "COSMETICS", "name": "Cosmetics", "group": "Non-Grocery"}
- ]
+  {
+   "code": "FOOD",
+   "name": "Food",
+   "group": "Grocery"
+  },
+  {
+   "code": "COSMETICS",
+   "name": "Cosmetics",
+   "group": "Non-Grocery"
+  }
+ ],
+ "invoiceTerms": "All items are covered under warranty. For details, please check the warranty card within each item.\nAccessories and add-ons are not covered under warranty.\nBefore signing the delivery note, please check the products for breakage and missing items.\nManagement is not responsible for any breakage or missing items after signature."
 }

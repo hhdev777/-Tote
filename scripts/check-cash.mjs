@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 // Cash registers, expenses, the ways to pay, the home page, the customer hub and the emails, in both versions.
 //   npm run build && npm test
 // The mail server is a pretend one on this computer: nothing leaves it.
@@ -90,6 +91,12 @@ async function flow(app,keys,port){
  await go(cashier,'rates.today',{currency:'EUR',rate:'3'},403);await go(app,'rates.today',{currency:'EUR',rate:'0'},400);await go(app,'rates.today',{currency:'GBP',rate:'3'},400);
  for(const rate of ['2.5','3'])await go(app,'rates.today',{currency:'EUR',rate});const euros=(await go(cashier,'boot')).rates[0];assert.deepEqual([euros.rate,euros.from],['3.0000',day()]);assert.equal((await go(app,'currencies.list')).currencies[0].rates.length,2);
  // The customer hub
+ // The dashboards: every area and period, to the same figures as the lists, and only what each person may see
+ const boards={};for(const area of ['sales','purchasing','stock','accounts'])for(const span of ['week','month','quarter','year']){boards[area+span]=await go(app,'dashboard',{area,span});for(const who of [warehouse,cashier,sales])await go(who,'dashboard',{area,span})}
+ const week=boards.salesweek;assert.equal(week.days,7);assert.equal(week.net.value,home.sales.today);assert.equal(week.net.days.reduce((sum,one)=>sum+Number(one.net),0),Number(week.net.value));assert.equal(week.net.before,'0.0000');assert.equal(week.products[0].code,home.sales.products[0].code);assert.deepEqual(week.steps.map(one=>one.kind),['quote','order','delivery','invoice','payment']);
+ assert.equal(boards.stockweek.now.short,1);assert.equal(boards.stockweek.low.length,1);assert.ok(Number(boards.stockweek.worth)>0);assert.deepEqual([boards.accountsweek.receivable.total,boards.accountsweek.payable.total,boards.accountsweek.flow.bank,boards.accountsweek.flow.cash],[home.receivable.total,home.payable.total,home.money.bank,home.money.cash]);
+ const hidden=await go(warehouse,'dashboard',{area:'accounts',span:'week'});assert.ok(!hidden.receivable&&!hidden.flow&&!hidden.expenses);assert.ok(!(await go(warehouse,'dashboard',{area:'sales',span:'week'})).net);assert.equal((await go(app,'dashboard',{area:'sales',span:'week',sites:['T2']})).net.value,'0.0000');for(const wrong of [{area:'x'},{},{area:'sales',span:'day'}])await go(app,'dashboard',wrong,400);
+ await go(app,'prefs.save',{key:'dash',value:{sales:{span:'week',keys:['net'],wide:{}}}});assert.equal((await go(app,'boot')).prefs.dash.sales.span,'week');
  const hub=await go(app,'hub',{party:'c1'});assert.equal(hub.customer.name,'عميل Test');assert.equal(hub.last.invoice.length,3);assert.equal(hub.sales.products[0].code,'P1');assert.ok(hub.credit&&hub.open.length);assert.ok(hub.last.invoice.every(one=>!one.lines));
  await go(app,'hub',{party:'NONE'},400);await go(app,'hub',{},400);const less=await go(sales,'hub',{party:'C1'});assert.ok(!less.credit||JSON.parse(roles).roles.Sales.includes('credit.view'));await go(warehouse,'hub',{party:'C1'},(await warehouse.send('customers.list')).status);
  await go(app,'prefs.save',{key:'home',value:{currency:'EUR'}});assert.equal((await go(app,'boot')).prefs.home.currency,'EUR');

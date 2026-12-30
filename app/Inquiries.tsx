@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {useEffect,useState} from 'react';
 import profile from '../lib/profile.json';

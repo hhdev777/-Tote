@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 // Starts both versions on throwaway databases, for the checks. The real database is never touched.
 import {spawn} from 'node:child_process';
 import {randomBytes} from 'node:crypto';

@@ -1,7 +1,9 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {useState,type ReactNode} from 'react';
 import {amount,api,day,typed,useLoad,useSave,useSession} from './api';
 import {change,COLORS,DayColumns,said,useTip} from './charts';
+import Legal from './Legal';
 import {useMenu} from './menu';
 import {Currency,useMoney} from './Money';
 import {Message,Page} from './parts';
@@ -40,6 +42,7 @@ export default function Home(){
   </div>}
   {areas.length>0&&<h2 className="ho-title">Functions</h2>}
   <div className="cw-home">{areas.map(({area,own})=><section className="sf-section" key={area.id}><header className="sf-head"><h2 title={area.label}>{area.label}</h2></header>{own.map(item=><button type="button" key={item.id} onClick={()=>go(item.code!)}>{item.label}</button>)}</section>)}</div>
+  <Legal/>
  </div>{tip}</Page>
 }
 const percentOf=(value:number,most:number)=>most>0?`${Math.max(1,value/most*100)}%`:'0%';

@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {createContext,useContext} from 'react';
 import all from '../lib/menu.json';

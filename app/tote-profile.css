@@ -1,3 +1,4 @@
+/* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
 body{-webkit-font-smoothing: antialiased;text-rendering: optimizeLegibility;}
 .tote-bookmarks{height: 30px;display: flex;overflow-x: auto;scrollbar-width: none;background: #f1f3f6;white-space: nowrap;}
 .tote-bookmarks > :is(a,span,button){flex: 0 0 auto;padding: 0 14px;border: 0;border-radius: 0;background: none;color: #404040;font: 400 12px/30px OpenSans,sans-serif;text-decoration: none;}

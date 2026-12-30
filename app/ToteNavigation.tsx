@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {TotePhoneNavigation} from './TotePhone';

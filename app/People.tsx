@@ -1,8 +1,10 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {Fragment,useState,type FormEvent} from 'react';
 import access from '../lib/permissions.json';
 import {api,useLoad,useSave,useSession,type User} from './api';
 import {Passwords} from './CompanyForm';
+import Legal from './Legal';
 import {crumbsOf} from './menu';
 import {Choice,Fields,Message,Page,Section,Text,Tick} from './parts';
 import ToteSidebar from './ToteSidebar';
@@ -13,12 +15,12 @@ const NEW:User={username:'',name:'',role:'',permissions:[],sites:[],active:true}
 
 /** The app's own name and logo. */
 const Brand=()=><img className="cw-tote" src="/assets/tote-logo.png" alt="Tote"/>;
-export function SignIn(){
+export function SignIn({ended}:{/** Why the link did not sign anyone in. */ended?:string}){
  const {boot,refresh}=useSession(),[username,setUsername]=useState(''),[password,setPassword]=useState(''),[remember,setRemember]=useState(false),{error,busy,save}=useSave();
  return <div className="sf cw cw-door"><form onSubmit={(event:FormEvent)=>{event.preventDefault();save(async()=>{await api('signin',{username,password,remember});await refresh()})}}>
-  <Brand/><h1>{boot.company?.logo&&<img src={boot.company.logo} alt=""/>}{boot.company?.name}</h1>{error&&<Message bad>{error}</Message>}
+  <Brand/><h1>{boot.company?.logo&&<img src={boot.company.logo} alt=""/>}{boot.company?.name}</h1>{(error||ended)&&<Message bad>{error||ended}</Message>}
   <Text label="Login" required width={400} complete="username" value={username} onChange={setUsername}/><Text label="Password" type="password" required width={400} complete="current-password" value={password} onChange={setPassword}/>
-  <Tick label="Remember me on this computer" checked={remember} onChange={setRemember}/><button className="sx-pill cw-main" disabled={busy}>{busy?'Signing in…':'Sign in'}</button></form></div>
+  <Tick label="Remember me on this computer" checked={remember} onChange={setRemember}/><button className="sx-pill cw-main" disabled={busy}>{busy?'Signing in…':'Sign in'}</button></form><Legal door/></div>
 }
 
 export function ChangePassword(){

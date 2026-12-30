@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {createContext,useCallback,useContext,useEffect,useState} from 'react';
 export type User={id?:number;username:string;name:string;role:string;permissions:string[];sites:string[];active:boolean;password?:string};
@@ -7,17 +8,20 @@ export type Boot={state:'setup'|'signin'|'ready';company?:Company;user?:User;sit
 /** The branches picked at the top. Every list, inquiry and report shows only these; none picked means all. */
 let picked:string[]=[];
 export const pickSites=(sites:string[])=>{picked=sites};
-const SCOPED=['documents.list','choices','movements.list','entries.list','balances','stock.list','stock.expiry','stock.speed','statement','invoices.daily','events.list','discounts.list','sales.table','sales.detail','aged','cashiers','home','hub','mails.list'];
+const SCOPED=['documents.list','choices','movements.list','entries.list','balances','stock.list','stock.expiry','stock.speed','statement','invoices.daily','events.list','discounts.list','sales.table','sales.detail','aged','cashiers','home','hub','dashboard','mails.list'];
 export class ApiError extends Error{constructor(message:string,public status:number){super(message)}}
 export async function api(action:string,rest:object={}):Promise<any>{
  let response:Response;
  try{response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...(picked.length&&SCOPED.includes(action)?{sites:picked}:{}),...rest,action})})}catch{throw new ApiError('The app is not answering. Check that it is running.',0)}
+ const build=response.headers.get('X-Tote-Build');if(build&&build!==process.env.BUILD)dispatchEvent(new CustomEvent('tote-update',{detail:build}));
  const body=await response.json().catch(()=>({error:'The app gave no answer'}));
  if(!response.ok)throw new ApiError(body.error||'Something went wrong',response.status);
  if(['create','post','validate','release','discount.ask','discount.decide'].includes(action))dispatchEvent(new Event('tote-saved'));
  if(action==='currencies.save')dispatchEvent(new Event('tote-rates'));
  return body;
 }
+/** A line in the user log. It never stands in the way of the work. */
+export const note=(what:string,detail='')=>{api('log.note',{what,detail}).catch(()=>{})};
 type Session={boot:Boot;can:(permission:string)=>boolean;go:(code:string,rest?:Record<string,string>)=>void;params:URLSearchParams;/** The branches picked at the top, or none for all. */picked:string[];/** The currency the figures are looked at in. */money:string;setMoney:(currency:string)=>void;/** Signed out elsewhere, or the profile changed. */refresh:()=>Promise<void>};
 export const SessionContext=createContext<Session>(null!);
 export const useSession=()=>useContext(SessionContext);
@@ -46,5 +50,5 @@ export const day=(value:string)=>value.split('-').reverse().join('/');
 /** The lines of a table as a file for a spreadsheet. A text that would be read there as a formula is kept as text. */
 export function saveCsv(name:string,rows:string[][]){
  const cell=(value:string)=>`"${/^[=+@\t\r-]/.test(value)&&!/^-?[\d.,]+$/.test(value)?"'":''}${value.replaceAll('"','""')}"`,url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(row=>row.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');
- link.href=url;link.download=name+'.csv';link.click();URL.revokeObjectURL(url);
+ note('download',name);link.href=url;link.download=name+'.csv';link.click();URL.revokeObjectURL(url);
 }

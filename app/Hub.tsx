@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {useState} from 'react';
 import {amount,day,quantity,useLoad,useSession} from './api';

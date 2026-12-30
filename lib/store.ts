@@ -1,8 +1,9 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 // The whole business logic: company, people, permissions, customers, products and the sales documents.
 // port/store.py is the same code in Python, on the same database file: change both together (scripts/check-flow.mjs compares them).
 import {DatabaseSync} from 'node:sqlite';
 import {createHash,randomBytes,scryptSync,timingSafeEqual} from 'node:crypto';
-import {mkdirSync} from 'node:fs';
+import {chmodSync,existsSync,mkdirSync,readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname,join} from 'node:path';
 import access from './permissions.json';
@@ -10,6 +11,7 @@ import flow from './kinds.json';
 import lists from './lists.json';
 import profile from './profile.json';
 import {REPORTS} from './reports';
+import {act,log,NOBODY_THERE,sign,signs,signsSeen,TABLES as WATCHED,told,watched,type Caller} from './watch';
 
 type Json=Record<string,any>;
 type User={id:number;username:string;name:string;role:string;permissions:string[];sites:string[];active:boolean};
@@ -44,6 +46,8 @@ export class Refused extends Error{constructor(message:string,public status=400)
 const no=(message:string,status=400):never=>{throw new Refused(message,status)};
 
 export const databasePath=()=>process.env.TOTE_DB||join(homedir(),'Library/Application Support/tote/tote.sqlite');
+/** The address Tote is open at for other places, while scripts/share.mjs runs. Otherwise it answers on this computer only. */
+export function outside():string{try{const found=readFileSync(join(dirname(databasePath()),'address.txt'),'utf8').trim();return /^https:\/\/[a-z0-9.-]{4,200}$/.test(found)?found:''}catch{return ''}}
 
 // Amounts are whole ten-thousandths, rounded half away from zero.
 export const UNIT=BigInt(10000),ZERO=BigInt(0),TWO=BigInt(2),HUNDRED=BigInt(100)*UNIT;
@@ -114,7 +118,8 @@ function companyOf(given:Json):Json{
  const account=(value:unknown,name:string)=>{const clean=words(value,name,20).toUpperCase();if(clean&&!ACCOUNT.test(clean))no(`${name} can have letters and digits only`);return clean};
  return {name:words(given.name,'Company name',80,true),legalName:words(given.legalName,'Legal name',120,true),logo:logoOf(given.logo),
   address:words(given.address,'Address',300),phone:words(given.phone,'Phone',40),email:mail(given.email),registrationNumber:words(given.registrationNumber,'Registration number',40),
-  taxNumber:words(given.taxNumber,'Tax number',40),country,currency,fiscalYearStart:start,site,siteName:words(given.siteName,'Site name',80,true),prefixes,expiryDays:count(given.expiryDays||'90','Days of warning before expiry',1,3650),
+  taxNumber:words(given.taxNumber,'Tax number',40),website:words(given.website,'Website',120),installPhone:words(given.installPhone,'Phone for installation',40),deliveryPhone:words(given.deliveryPhone,'Phone for delivery',40),invoiceTerms:given.invoiceTerms===undefined?profile.invoiceTerms:words(given.invoiceTerms,'Text at the foot of invoices',1000),
+  country,currency,fiscalYearStart:start,site,siteName:words(given.siteName,'Site name',80,true),prefixes,expiryDays:count(given.expiryDays||'90','Days of warning before expiry',1,3650),
   ...Object.fromEntries(Object.entries(ACCOUNTS).map(([key,name])=>[key,account(given[key],name)])),mail:mailOf(object(given.mail||{},'Email'))};
 }
 function permissionsOf(role:string,given:unknown):string[]{
@@ -124,17 +129,23 @@ function permissionsOf(role:string,given:unknown):string[]{
  return PERMISSIONS.filter(p=>wanted.has(p));
 }
 
+/** What the documents leave behind. The rest is set up once: products, customers, prices, users. */
+const CLEARED=['documents','movements','stock','costs','sales','entries','events','counters','counting','periods','mails'];
 export class Store{
  constructor(private path=databasePath()){}
 
  /** Carry out one request. Everything it changes is kept, or nothing. */
- handle(request:unknown,token=''):Reply{
+ handle(request:unknown,token='',caller:Caller=NOBODY_THERE):Reply{return this.within(self=>self.run(object(request,'Request'),token,caller),(self,error)=>{if(error.status===403&&self.user)act(self,caller,'Was refused','',String((request as Json).action).slice(0,100))})}
+ /** A sign that someone copies the app, before anyone signed in. */
+ strange(caller:Caller,what:string,detail:string){if(existsSync(this.path))this.within(self=>{if(self.company)sign(self,caller,what,detail);return {status:200,body:{}}})}
+ private within(work:(self:Request)=>Reply,refused:(self:Request,error:Refused)=>void=()=>{}):Reply{
   mkdirSync(dirname(this.path),{recursive:true,mode:0o700});const db=new DatabaseSync(this.path);
   try{
    db.exec(`PRAGMA busy_timeout=10000; PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS company (id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL, role TEXT NOT NULL, permissions TEXT NOT NULL, sites TEXT NOT NULL, active INTEGER NOT NULL, password TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user INTEGER NOT NULL, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS links (user INTEGER PRIMARY KEY, token TEXT NOT NULL UNIQUE, made INTEGER NOT NULL, expires INTEGER NOT NULL, used INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS failures (username TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL);
     ${Object.keys(TABLES).map(name=>`CREATE TABLE IF NOT EXISTS ${name} (code TEXT PRIMARY KEY, payload TEXT NOT NULL);`).join(' ')}
     CREATE TABLE IF NOT EXISTS movements (id INTEGER PRIMARY KEY, date TEXT NOT NULL, product TEXT NOT NULL, quantity TEXT NOT NULL, before TEXT NOT NULL, after TEXT NOT NULL, type TEXT NOT NULL, document TEXT NOT NULL, line INTEGER NOT NULL, party TEXT NOT NULL, user TEXT NOT NULL, site TEXT NOT NULL, lot TEXT NOT NULL, expiry TEXT NOT NULL);
@@ -149,33 +160,46 @@ export class Store{
     CREATE TABLE IF NOT EXISTS periods (until TEXT PRIMARY KEY, start TEXT NOT NULL, user TEXT NOT NULL, date TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS documents (id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, customer TEXT NOT NULL, site TEXT NOT NULL, date TEXT NOT NULL, payload TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS mails (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, site TEXT NOT NULL, number TEXT NOT NULL, recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, state TEXT NOT NULL, tries INTEGER NOT NULL, changed INTEGER NOT NULL, error TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY, number TEXT NOT NULL, line INTEGER NOT NULL, date TEXT NOT NULL, account TEXT NOT NULL, customer TEXT NOT NULL, debit TEXT NOT NULL, credit TEXT NOT NULL, currency TEXT NOT NULL, description TEXT NOT NULL, source TEXT NOT NULL, site TEXT NOT NULL, UNIQUE (number, line));`);
+    CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY, number TEXT NOT NULL, line INTEGER NOT NULL, date TEXT NOT NULL, account TEXT NOT NULL, customer TEXT NOT NULL, debit TEXT NOT NULL, credit TEXT NOT NULL, currency TEXT NOT NULL, description TEXT NOT NULL, source TEXT NOT NULL, site TEXT NOT NULL, UNIQUE (number, line));
+    ${WATCHED}`);
    db.exec('BEGIN IMMEDIATE');
-   try{const reply=new Request(db,Math.floor(Date.now()/1000)).run(object(request,'Request'),token);db.exec('COMMIT');return reply}
-   catch(error){db.exec('ROLLBACK');if(error instanceof Refused)return {status:error.status,body:{error:error.message}};throw error}
+   const self=new Request(db,Math.floor(Date.now()/1000),this.path);
+   try{const reply=work(self);db.exec('COMMIT');return reply}
+   catch(error){db.exec('ROLLBACK');if(error instanceof Refused){refused(self,error);return {status:error.status,body:{error:error.message}}}throw error}
   }finally{db.close()}
  }
 }
 
 export class Request{
  company:Json|null;user:User|null=null;
- constructor(private db:DatabaseSync,private now:number){const company=this.stored('SELECT payload FROM company');this.company=company&&{cashAccount:'',...company}}
+ constructor(private db:DatabaseSync,readonly now:number,private path:string){const company=this.stored('SELECT payload FROM company');this.company=company&&{cashAccount:'',website:'',installPhone:'',deliveryPhone:'',invoiceTerms:profile.invoiceTerms,...company}}
  row(sql:string,...values:any[]):Json|undefined{return this.db.prepare(sql).get(...values) as Json|undefined}
  rows(sql:string,...values:any[]):Json[]{return this.db.prepare(sql).all(...values) as Json[]}
  /** Rows whose whole numbers are amounts, too long for an ordinary number. */
  big(sql:string,...values:any[]):Json[]{const found=this.db.prepare(sql);found.setReadBigInts(true);return found.all(...values) as Json[]}
- private set(sql:string,...values:any[]){return this.db.prepare(sql).run(...values)}
+ set(sql:string,...values:any[]){return this.db.prepare(sql).run(...values)}
  private stored(sql:string,...values:any[]):Json|null{const found=this.row(sql,...values);return found?JSON.parse(found.payload):null}
 
- run(r:Json,token:string):Reply{
+ run(r:Json,token:string,caller:Caller):Reply{
+  const reply=this.answer(r,token,caller),action=r.action;
+  if(reply.status!==200&&(action==='signin'||action==='signin.link')){
+   const who=action==='signin'&&typeof r.username==='string'?this.row('SELECT username,name FROM users WHERE username = ?',r.username.trim().toLowerCase().slice(0,100)):undefined; // An unknown name is not kept: it may be a password typed in the wrong place
+   act(this,caller,action==='signin'?'Sign-in refused':'Link refused','','',who?{username:who.username,name:who.name}:{username:'',name:'Unknown'});if(reply.status===429)sign(this,caller,'Guesses passwords',who?.username||'');
+  }else if(reply.status===200&&this.user&&!(action==='clear'&&r.what==='all'))watched(this,r,reply.body,digest(reply.token||token),caller);
+  return reply;
+ }
+ private answer(r:Json,token:string,caller:Caller):Reply{
   const action=r.action;
   if(token)this.user=this.signedIn(token);
   if(action==='boot')return {status:200,body:this.boot()};
   if(action==='setup')return this.setup(r);
   if(!this.company)return no('Create the company first',409);
   if(action==='signin')return this.signIn(r);
+  if(action==='signin.link')return this.byLink(r);
   if(action==='signout'){this.set('DELETE FROM sessions WHERE token = ?',digest(token));return {status:200,body:{},token:''}}
   if(!this.user)return no('Sign in first',401);
+  if(action==='clear')return this.clear(r);
+  if(action==='log.note')return {status:200,body:told(this,r,caller)};
   return {status:200,body:this.work(String(action),r,token)};
  }
  private work(action:string,r:Json,token:string):Json{
@@ -184,6 +208,12 @@ export class Request{
    case 'company.get':this.admin();return {company:this.company};
    case 'company.save':this.admin();return this.saveCompany(object(r.company,'Company'));
    case 'users.list':this.admin();return {users:this.rows('SELECT * FROM users ORDER BY id').map(person)};
+   case 'log.list':return log(this,r);
+   case 'signs.list':return signs(this);
+   case 'signs.seen':return signsSeen(this);
+   case 'links.list':this.admin();return this.links();
+   case 'links.make':this.admin();return this.makeLink(r);
+   case 'links.stop':this.admin();this.stopLink(this.find(r.user).id!);return {};
    case 'users.save':this.admin();return this.saveUser(object(r.user,'User'),token);
    case 'documents.list':return this.list(r);
    case 'documents.get':{const kind=this.kind(r.kind);this.need(`${kind.key}.view`);const document=this.load(r.number,r.kind);return {document:this.named(document),...(r.kind==='register'?{moves:this.through(document)}:this.around(document))}}
@@ -235,7 +265,7 @@ export class Request{
  // People
  can(permission:string){return !!this.user&&(this.user.role===ADMIN||this.user.permissions.includes(permission))}
  need(permission:string){if(!PERMISSIONS.includes(permission))no('This is not possible here');if(!this.can(permission))no('You are not authorised to do this. Ask an administrator for access.',403)}
- private admin(){if(this.user?.role!==ADMIN)no('Only an administrator can do this',403)}
+ admin(){if(this.user?.role!==ADMIN)no('Only an administrator can do this',403)}
  private signedIn(token:string):User|null{
   const found=this.row('SELECT users.* FROM sessions JOIN users ON users.id = sessions.user WHERE token = ? AND expires > ? AND active = 1',digest(token),this.now);
   return found?person(found):null;
@@ -247,7 +277,7 @@ export class Request{
  private boot():Json{
   if(!this.company)return {state:'setup'};
   const {name,logo}=this.company;if(!this.user)return {state:'signin',company:{name,logo}};
-  const {currency,site,siteName,legalName,address,phone,email,registrationNumber,taxNumber,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart}=this.company,mine=this.mine();return {state:'ready',company:{name,logo,currency,site,siteName,legalName,address,phone,email,registrationNumber,taxNumber,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart},user:this.user,
+  const {currency,site,siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart}=this.company,mine=this.mine();return {state:'ready',company:{name,logo,currency,site,siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart},user:this.user,
    sites:this.all('sites').filter(site=>mine.includes(site.code)).map(({code,name,region,active,address,phone})=>({code,name,region,active,address:address||'',phone:phone||''})),
    rates:this.all('currencies').filter(one=>one.active).map(({code,name,rates})=>{const line=rates.filter((one:Json)=>one.from<=today()).at(-1);return {code,name,rate:line?.rate||'',from:line?.from||''}}),
    prefs:Object.fromEntries(this.rows('SELECT key,value FROM prefs WHERE user = ? ORDER BY key',this.user.id).map(row=>[row.key,JSON.parse(row.value)]))};
@@ -293,8 +323,39 @@ export class Request{
   if(given.id===undefined||given.id===null)return {user:this.find(this.write(given))};
   const before=this.find(given.id),id=this.write(given,before.id),after=this.find(id);
   if(id===this.user!.id&&(!after.active||after.role!==ADMIN))no('You cannot remove your own administrator access');
+  if(!after.active||given.password||after.role===ADMIN)this.stopLink(id);
   if(!after.active||given.password)this.set('DELETE FROM sessions WHERE user = ? AND token <> ?',id,digest(token));
   return {user:after};
+ }
+
+ // A link that signs one person in for some days, without a password. Only its digest is kept, so it shows once
+ private links():Json{return {now:this.now,address:outside(),links:this.rows('SELECT links.user,made,expires,used FROM links JOIN users ON users.id = links.user WHERE expires > ? ORDER BY links.user',this.now)}}
+ private makeLink(r:Json):Json{
+  const user=this.find(r.user),days=count(r.days,'Days',1,30);
+  if(user.role===ADMIN)no('An administrator signs in with a password, not with a link');if(!user.active)no(`${user.name} is not active`);
+  this.stopLink(user.id!);const token=randomBytes(32).toString('hex'),expires=this.now+days*86400;
+  this.set('INSERT INTO links VALUES (?, ?, ?, ?, 0)',user.id,digest(token),this.now,expires);return {token,expires};
+ }
+ /** Ends the link of someone, and whoever is signed in with it: their session ends at the same second as the link. */
+ private stopLink(user:number){this.set('DELETE FROM sessions WHERE user = ? AND expires IN (SELECT expires FROM links WHERE user = ?)',user,user);this.set('DELETE FROM links WHERE user = ?',user)}
+ private byLink(r:Json):Reply{
+  const given=typeof r.link==='string'&&/^[0-9a-f]{64}$/.test(r.link)?r.link:'',found=given?this.row('SELECT users.*, links.expires FROM links JOIN users ON users.id = links.user WHERE token = ? AND expires > ? AND active = 1',digest(given),this.now):undefined;
+  if(!found||found.role===ADMIN)return {status:401,body:{error:'This link has ended or was replaced. Ask your administrator for a new one.'}};
+  this.set('UPDATE links SET used = ? WHERE user = ?',this.now,found.id);this.user=person(found);return {status:200,body:this.boot(),token:this.open(found.id,found.expires-this.now)};
+ }
+
+ /** Starts fresh: without the documents and all that follows from them, or without anything at all. A checked copy is made first. */
+ private clear(r:Json):Reply{
+  this.admin();const all=r.what==='all';if(!all&&r.what!=='documents')no('Choose what to clear');
+  if(typeof r.name!=='string'||r.name.trim()!==this.company!.name)no('Type the name of the company exactly as it is');
+  if(typeof r.password!=='string'||!matches(r.password.slice(0,1000),this.row('SELECT password FROM users WHERE id = ?',this.user!.id)!.password))no('The password is wrong');
+  // This request holds the database, so nobody can add anything between the copy and the clearing
+  const folder=join(dirname(this.path),'backups'),copy=join(folder,`before-clearing-${new Date().toISOString().slice(0,19).replaceAll(':','-')}-${randomBytes(2).toString('hex')}.sqlite`);mkdirSync(folder,{recursive:true,mode:0o700});
+  const from=new DatabaseSync(this.path,{readOnly:true});try{from.prepare('VACUUM INTO ?').run(copy)}finally{from.close()}
+  chmodSync(copy,0o600);const made=new DatabaseSync(copy,{readOnly:true});try{if(made.prepare('PRAGMA integrity_check').get()!.integrity_check!=='ok')no('The copy could not be made, so nothing was cleared')}finally{made.close()}
+  for(const table of [...CLEARED,...(all?[...Object.keys(TABLES),'company','users','sessions','failures','links','prefs','visits','acts','signs']:[])])this.set(`DELETE FROM ${table}`);
+  if(all)return {status:200,body:{copy},token:''};
+  this.set("DELETE FROM prefs WHERE key NOT IN ('ceo','sites','home','dash')");return {status:200,body:{copy}}; // What the bell had shown is gone
  }
  private changePassword(r:Json,token:string):Json{
   const id=this.user!.id;if(typeof r.current!=='string'||!matches(r.current.slice(0,1000),this.row('SELECT password FROM users WHERE id = ?',id)!.password))no('The current password is wrong');
@@ -303,7 +364,7 @@ export class Request{
 
  /** How someone set up a screen, kept with their login. */
  private prefer(r:Json):Json{
-  const value=JSON.stringify(r.value??null);if(!['ceo','sites','home'].includes(r.key)||[...value].length>LONG)no('This cannot be kept');this.keepPref(r.key,value);return {};
+  const value=JSON.stringify(r.value??null);if(!['ceo','sites','home','dash'].includes(r.key)||[...value].length>LONG)no('This cannot be kept');this.keepPref(r.key,value);return {};
  }
  keepPref(key:string,value:string){this.set('INSERT INTO prefs VALUES (?, ?, ?) ON CONFLICT(user, key) DO UPDATE SET value = excluded.value',this.user!.id,key,value)}
 

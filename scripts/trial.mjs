@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 // A trial company with invented sample data, in a database of its own. The real company is never touched.
 //   npm run build && npm run trial       then open http://127.0.0.1:3402
 import {spawn} from 'node:child_process';

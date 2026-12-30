@@ -1,3 +1,4 @@
+/* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
 .sf{display:flex;min-width:0;width:100%;height:calc(100dvh - var(--tote-header-height));background:var(--sx-page);color:var(--sx-ink)}
 .sf *{box-sizing:border-box}
 .sf .sx-page{height:100%}

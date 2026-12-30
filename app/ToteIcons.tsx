@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 import type {SVGProps} from 'react';
 import icons from '../lib/tote-icons.json';
 // Icon shapes from Lucide (https://lucide.dev), ISC licence: see LICENSES.md.

@@ -1,3 +1,4 @@
+# © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 """What the figures say: stock, expiry, statements, activity, alerts, margins and the CEO table.
 
 lib/reports.ts is the same code in TypeScript: change both together (scripts/check-flow.mjs compares them).
@@ -426,10 +427,99 @@ def hub(self, r):
     return found
 
 
+def dashboard(self, r):
+    """The figures of one area over a period, against as many days before it. Each part only for those who may see what it comes from."""
+    area, span, now = str(r.get("area")), str(r.get("span") or "month"), today()
+    month = int(now[5:7])
+    starts = {"week": away(-6), "month": now[:8] + "01", "quarter": f"{now[:5]}{month - (month - 1) % 3:02d}-01", "year": now[:5] + "01-01"}
+    if area not in ("sales", "purchasing", "stock", "accounts"):
+        raise Refused("Unknown dashboard")
+    if span not in starts:
+        raise Refused("Choose a period")
+    sites, start, shift = self.scope(r), starts[span], lambda day, by: (date.fromisoformat(day) + timedelta(days=by)).isoformat()
+    days = (date.fromisoformat(now) - date.fromisoformat(start)).days + 1
+    first, end, found = shift(start, -days), shift(start, -1), {"from": start, "to": now, "days": days}
+    many = lambda kind, test, *values: self.row(f"SELECT count(*) AS n FROM documents WHERE kind = ? AND {test} AND site IN ({marks(sites)})", kind, *values, *sites)["n"]
+    undone, checked, billed, later = WAITING[0][2], WAITING[1][2], WAITING[2][2], "json_extract(payload,'$.posted') = 0"
+    move = f"(({checked}) OR ({billed}))"
+    steps = lambda *all_: [{"kind": kind, "count": many(kind, "date BETWEEN ? AND ?", start, now), "waiting": many(kind, test) if test else None} for kind, key, test in all_ if self.can(f"{key}.view")]
+    posted = f"json_extract(payload,'$.posted') = 1 AND date BETWEEN ? AND ? AND site IN ({marks(sites)}) ORDER BY id"
+
+    def waits(kind):
+        rows = [self.named(json.loads(row["payload"])) for row in self.rows(f"SELECT payload FROM documents WHERE kind = ? AND {undone} AND site IN ({marks(sites)}) ORDER BY date,id LIMIT 6", kind, *sites)]
+        return [{"kind": kind, "number": d["number"], "partyName": d.get("partyName") or "", "date": d["date"]} for d in rows]
+
+    def biggest(sums, table, most=5):
+        return [{"code": code, "name": (self.record(table, code) or {}).get("name", ""), "net": text(net)} for code, net in sorted((one for one in sums.items() if one[1] > 0), key=lambda one: (-one[1], one[0]))[:most]]
+
+    if area == "sales":
+        if self.can("invoices.view"):
+            net = lambda a, b: text(self.row(f"SELECT coalesce(sum(net), 0) AS n FROM sales WHERE date BETWEEN ? AND ? AND site IN ({marks(sites)})", a, b, *sites)["n"])
+            done = "json_extract(payload,'$.posted') = 1 AND date BETWEEN ? AND ?"
+            by_day = self.rows(f"SELECT date,sum(net) AS net FROM sales WHERE date BETWEEN ? AND ? AND site IN ({marks(sites)}) GROUP BY date ORDER BY date", start, now, *sites)
+            found["net"] = {"value": net(start, now), "before": net(first, end), "count": many("invoice", done, start, now), "countBefore": many("invoice", done, first, end), "days": [{"date": row["date"], "net": text(row["net"])} for row in by_day]}
+            found |= {"products": best(self, "product", "products", 5, start, now, sites), "customers": best(self, "customer", "customers", 5, start, now, sites), "sites": best(self, "site", "sites", 10, start, now, sites)}
+        found["steps"] = steps(("quote", "quotes", ""), ("order", "orders", undone), ("delivery", "deliveries", move), ("invoice", "invoices", later), ("payment", "payments", later))
+        if self.can("orders.view"):
+            found["waits"] = waits("order")
+    if area == "purchasing":
+        if self.can("pinvoices.view"):
+            value, before, count_, count_before, by, on = 0, 0, 0, 0, {}, {}
+            for row in self.rows(f"SELECT payload FROM documents WHERE kind IN ('pinvoice','pcredit') AND {posted}", first, now, *sites):
+                d = json.loads(row["payload"])
+                bill = d["kind"] == "pinvoice"
+                net = own(saved(d["net"]), d["rate"]) * (1 if bill else -1)
+                if d["date"] < start:
+                    before, count_before = before + net, count_before + bill
+                    continue
+                value, count_ = value + net, count_ + bill
+                by[d["party"]], on[d["date"]] = by.get(d["party"], 0) + net, on.get(d["date"], 0) + net
+            found["spent"] = {"value": text(value), "before": text(before), "count": count_, "countBefore": count_before, "days": [{"date": day, "net": text(net)} for day, net in sorted(on.items())]}
+            found["suppliers"] = biggest(by, "suppliers")
+        found["steps"] = steps(("request", "requests", ""), ("porder", "porders", undone), ("receipt", "receipts", move), ("pinvoice", "pinvoices", later), ("ppayment", "ppayments", later))
+        if self.can("porders.view"):
+            found["waits"] = waits("porder")
+    if area == "stock" and self.can("stock.view"):
+        products, there = goods(self), {key: quantity for key, quantity in held(self, sites).items() if quantity > 0}
+        found |= {"now": pending(self, sites), "warn": self.company["expiryDays"], "held": len({code for code, _ in there}), "kept": sum(1 for p in products.values() if p["stock"] and p["active"])}
+        if self.can("margins.view"):
+            found["worth"] = text(sum(divide(quantity * self.cost(products[code], site), UNIT) for (code, site), quantity in there.items()))
+        low = sorted((row for row in stock_list(self, r)["stock"] if row["short"] and row["active"]), key=lambda row: (row["code"], row["site"]))[:6]
+        found["low"] = [{key: row[key] for key in ("code", "name", "unit", "site", "quantity", "minimum")} for row in low]
+        found["expiry"] = [{key: row[key] for key in ("code", "name", "site", "lot", "expiry", "days")} for row in expiry(self, {"sites": r.get("sites")})["batches"][:6]]
+        sold = speed(self, {"sites": r.get("sites"), "from": start, "to": now})["products"]
+        brief = lambda row: {key: row[key] for key in ("code", "name", "unit", "sold", "quantity", "last")}
+        dormant = [row for row in sold if row["state"] == "Dormant"]
+        found |= {"fast": [brief(row) for row in sold if row["state"] == "Fast"][:6], "dormant": [brief(row) for row in dormant[:6]], "dormantCount": len(dormant)}
+    if area == "accounts":
+        if self.can("credit.view"):
+            for name, by, table in (("receivable", "customer", "customers"), ("payable", "supplier", "suppliers")):
+                parties = aged(self, {**r, "by": by, "date": ""})["parties"]
+                sums = {key: sum(saved(row[key]) for row in parties) for key in ("later", "d30", "d60", "d90", "over", "total")}
+                late = {row["party"]: sum(saved(row[key]) for key in ("d30", "d60", "d90", "over")) for row in parties}
+                found[name] = {**{key: text(value) for key, value in sums.items()}, "overdue": text(sums["d30"] + sums["d60"] + sums["d90"] + sums["over"]), "late": biggest(late, table)}
+        if self.can("entries.view"):
+            came, went = {}, {}
+            for row in self.rows(f"SELECT payload FROM documents WHERE kind IN ('payment','ppayment','expense') AND {posted}", start, now, *sites):
+                d = json.loads(row["payload"])
+                flow = flow_of(d)
+                came[d["date"]], went[d["date"]] = came.get(d["date"], 0) + max(flow, 0), went.get(d["date"], 0) + max(-flow, 0)
+            found["flow"] = {"in": text(sum(came.values())), "out": text(sum(went.values())), "bank": text(balance_of(self, self.company["bankAccount"], sites)), "cash": text(balance_of(self, self.company["cashAccount"], sites)) if self.company["cashAccount"] else "",
+                             "days": [{"date": day, "in": text(came[day]), "out": text(went[day])} for day in sorted(came)]}
+        if self.can("expenses.view"):
+            by = {}
+            for row in self.rows(f"SELECT payload FROM documents WHERE kind = 'expense' AND date BETWEEN ? AND ? AND site IN ({marks(sites)}) ORDER BY id", start, now, *sites):
+                d = json.loads(row["payload"])
+                by[d["account"]] = by.get(d["account"], 0) - flow_of(d)
+            found["expenses"] = biggest(by, "accounts", 8)
+        found["steps"] = steps(("payment", "payments", later), ("ppayment", "ppayments", later), ("expense", "expenses", later), ("register", "registers", WAITING[6][2]))
+    return found
+
+
 def year_before(day):
     return f"{int(day[:4]) - 1}-02-28" if day[5:] == "02-29" else f"{int(day[:4]) - 1}{day[4:]}"
 
 
 REPORTS = {"stock.list": stock_list, "stock.expiry": expiry, "stock.speed": speed, "statement": statement, "invoices.daily": daily, "events.list": activity, "alerts": alerts, "alerts.seen": alerts_seen,
            "discounts.list": discounts, "sales.table": sales_table, "sales.detail": sales_detail,
-           "aged": aged, "credit": credit, "cashiers": cashiers, "home": home, "hub": hub}
+           "aged": aged, "credit": credit, "cashiers": cashiers, "home": home, "hub": hub, "dashboard": dashboard}

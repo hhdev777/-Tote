@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {useEffect,useMemo,useState} from 'react';
 import {amount,api,day,quantity,saveCsv,useSession} from './api';

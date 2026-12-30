@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {createContext,useContext,useEffect,useId,useRef,useState,type ReactNode} from 'react';
 import ToteCrumbs from './ToteCrumbs';

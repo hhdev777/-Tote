@@ -1,3 +1,4 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {useEffect,useId,useRef} from 'react';
 import {Info,CircleAlert,X} from './ToteIcons';

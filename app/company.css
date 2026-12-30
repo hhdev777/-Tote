@@ -1,3 +1,4 @@
+/* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
 /* The screens this app adds, in the measured Tote style of tote-lock.css and tote-screen.css.
    The look is light only, so the browser must not darken its own parts. */
 :root{color-scheme:light}
@@ -158,3 +159,28 @@
 .cw .sf-field{min-width:0}
 .cw .cw-help{max-width:100%;overflow-wrap:anywhere}
 .tote-information-message>footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px}
+.lg{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;min-width:0;margin:24px 0 8px;color:#595959;font:400 13px/20px var(--sx-ui);text-align:center}
+.lg>span{min-width:0;overflow-wrap:anywhere}
+.lg>button{padding:0;border:0;background:none;color:#0010d0;font:inherit;text-decoration:underline;cursor:pointer}
+.cw-door .lg{margin:0}
+.lg-box{width:min(720px,calc(100vw - 32px));max-height:calc(100dvh - 32px);margin:auto;padding:0;border:0;border-radius:8px;background:#fff;color:#191919;text-align:left;box-shadow:0 8px 32px #0006}
+.lg-box[open]{display:flex}
+.lg-box::backdrop{background:#0009}
+.lg-box>div{flex:1;min-width:0;padding:24px;overflow-y:auto}
+.lg-box h2{margin:0 0 12px;font:700 20px/28px var(--sx-title)}
+.lg-box h3{margin:16px 0 4px;font:700 14px/20px var(--sx-ui)}
+.lg-box p{margin:0 0 8px;font:400 14px/21px var(--sx-ui);overflow-wrap:anywhere}
+.lg-box .sx-pill{margin-top:8px}
+.fr-choices{display:flex;flex-wrap:wrap;gap:8px 24px;margin-bottom:12px}
+.fr-choices label{display:flex;align-items:center;gap:8px;min-width:0;min-height:32px;cursor:pointer}
+.fr-choices input{flex:none;width:18px;height:18px;accent-color:#0010d0}
+.fr-list{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px;max-width:800px;margin:0}
+.fr-list dt{font-weight:700}
+.fr-list dd{min-width:0;margin:0;overflow-wrap:anywhere}
+.cw .fr-danger:not(:disabled){border-color:#b3261e;background:#b3261e;color:#fff}
+@media print{.lg{display:none}}
+.up{position:fixed;z-index:950;top:8px;left:50%;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 16px;box-sizing:border-box;width:max-content;max-width:calc(100vw - 16px);padding:8px 12px 8px 16px;border:1px solid #0010d0;border-radius:8px;background:#fff;color:#191919;font:400 14px/20px var(--sx-ui);box-shadow:0 8px 24px #0004;transform:translateX(-50%)}
+.up>span{min-width:0;overflow-wrap:anywhere}
+.up .sx-pill{min-height:32px;padding:4px 20px}
+.up .ta-shut{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;background:none;cursor:pointer}
+@media print{.up{display:none}}
