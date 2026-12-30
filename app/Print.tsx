@@ -60,13 +60,13 @@ export function inWords(value:string,code:string){
  return `${said.join(' ')||'Zero'} ${name}${Number(cents)?` and ${cents}/1${'0'.repeat(cents.length)}`:''} Only`;
 }
 /** The receipt of a payment, with its amount in words. */
-function PaymentReceipt({row,extra}:{row:Row;extra:Row}){
+export function PaymentReceipt({row,extra}:{row:Row;extra:Row}){
  const {boot}=useSession(),to=(extra.party||{}) as Row,code=row.currency||boot.company!.currency,out=row.kind==='ppayment',bills=((extra.related||[]) as Row[]).filter(one=>one.kind===(out?'pinvoice':'invoice')).map(one=>one.number).join(', ');
  const facts=(rows:[string,string|undefined][])=><dl>{rows.map(([label,value])=>[<dt key={label}>{label}</dt>,<dd key={label+'='}>{value}</dd>])}</dl>;
  return <div className="pr iv rc"><Paper name={`${out?'Payment slip':'Payment receipt'} ${row.number}`}/><header className="iv-head"><From site={row.site} phone={false}/></header>
   {facts([['Print date',day(new Date().toLocaleDateString('sv-SE'))],['Time',clock()]])}<h1>{out?'Payment Slip':row.refund?'Refund Receipt':'Payment Receipt'}</h1>
   <div className="rc-facts">{facts([['Receipt number:',row.number],['Receipt date:',day(row.date)],[out?'Supplier':'Customer',to.name||row.partyName],['Cell number',to.phone]])}{facts([['Description',row.description||row.reference||'']])}</div>
-  <table className="rc-lines"><thead><tr><th>Type</th><th>Invoice Number</th><th>Amount</th></tr></thead><tbody><tr><td>{row.method}</td><td>{bills||(row.order?`Order ${row.order}`:'')}</td><td>{amount(row.amount)}</td></tr></tbody></table>
+  <table className="rc-lines"><thead><tr><th>Type</th><th>Invoice Number</th><th>Amount</th></tr></thead><tbody>{((extra.lines||[{bills:bills?[bills]:[],order:row.order,amount:row.amount}]) as Row[]).map((line,at)=><tr key={at}><td>{row.method}</td><td>{line.bills.join(', ')||(line.order?`Order ${line.order}`:'')}</td><td>{amount(line.amount)}</td></tr>)}</tbody></table>
   <dl className="rc-total"><dt>Total amount</dt><dd>{`${amount(row.amount)} ${code}`}</dd><dt>Amount in words</dt><dd>{inWords(row.amount,code)}</dd></dl>
   <div className="iv-sign"><p>{`Prepared by: ${row.createdBy?.toUpperCase()||''}`}</p><span>Signature<i/></span></div></div>
 }

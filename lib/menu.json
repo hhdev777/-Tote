@@ -564,6 +564,20 @@
       },
       {
        "kind": "link",
+       "id": "f144",
+       "label": "Bank receipts",
+       "code": "BANK_RECEIPTS",
+       "needs": "payments.view"
+      },
+      {
+       "kind": "link",
+       "id": "f145",
+       "label": "Bank payments",
+       "code": "BANK_PAYMENTS",
+       "needs": "payments.view"
+      },
+      {
+       "kind": "link",
        "id": "f53",
        "label": "Supplier payments",
        "code": "SUPPLIER_PAYMENTS",

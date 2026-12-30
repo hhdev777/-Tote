@@ -11,6 +11,7 @@ import flow from './kinds.json';
 import lists from './lists.json';
 import profile from './profile.json';
 import {REPORTS} from './reports';
+import {alone,BANK} from './bank';
 import {CLOUD,act,log,NOBODY_THERE,sign,signs,signsSeen,TABLES as WATCHED,told,watched,type Caller} from './watch';
 
 type Json=Record<string,any>;
@@ -43,7 +44,7 @@ export const LISTED=500;
 const COUNTED=2000;
 
 export class Refused extends Error{constructor(message:string,public status=400){super(message)}}
-const no=(message:string,status=400):never=>{throw new Refused(message,status)};
+export const no=(message:string,status=400):never=>{throw new Refused(message,status)};
 
 export const databasePath=()=>process.env.TOTE_DB||join(homedir(),'Library/Application Support/tote/tote.sqlite');
 /** The address Tote is open at for other places, while scripts/share.mjs runs. Otherwise it answers on this computer only. */
@@ -52,7 +53,7 @@ export function outside():string{if(CLOUD)return process.env.TOTE_ADDRESS||`http
 // Amounts are whole ten-thousandths, rounded half away from zero.
 export const UNIT=BigInt(10000),ZERO=BigInt(0),TWO=BigInt(2),HUNDRED=BigInt(100)*UNIT;
 export const divide=(top:bigint,bottom:bigint)=>{const size=top<ZERO?-top:top,result=(size*TWO+bottom)/(TWO*bottom);return top<ZERO?-result:result};
-function money(value:unknown,name:string):bigint{
+export function money(value:unknown,name:string):bigint{
  if(typeof value!=='string'||!NUMBER.test(value))return no(`${name} must be a number`);
  const [whole,part='']=value.replace('-','').split('.'),scale=BigInt(10)**BigInt(part.length),size=divide((BigInt(whole)*scale+BigInt(part||'0'))*UNIT,scale);
  return value.startsWith('-')?-size:size;
@@ -225,8 +226,8 @@ export class Request{
    case 'periods.open':this.need('periods.validate');return this.openPeriod(r);
    case 'validate':if(r.kind==='count'){this.need('counts.validate');return {document:this.countDone(r.number)}}this.need('deliveries.validate');return {document:this.validate(r.number)};
    case 'close':{const kind=this.kind(r.kind);if(r.kind==='register'){this.need('registers.view');return {document:this.tillDone(r)}}if(kind.role!=='order')no('Only an order can be closed');this.need(`${kind.key}.modify`);return {document:this.close(String(r.kind),r.number)}}
-   case 'post':this.need(`${this.kind(r.kind).key}.post`);return {document:this.postDocument(String(r.kind),r.number)};
-   case 'delete':this.need(`${this.kind(r.kind).key}.delete`);return this.remove(String(r.kind),r.number);
+   case 'post':this.need(`${this.kind(r.kind).key}.post`);if(r.kind==='payment')alone(this.load(r.number,'payment'));return {document:this.postDocument(String(r.kind),r.number)};
+   case 'delete':this.need(`${this.kind(r.kind).key}.delete`);if(r.kind==='payment')alone(this.load(r.number,'payment'));return this.remove(String(r.kind),r.number);
    case 'discount.ask':this.need('discounts.create');return {document:this.ask(r)};
    case 'discount.decide':this.need('discounts.validate');return {document:this.decide(r)};
    case 'prefs.save':return this.prefer(r);
@@ -239,6 +240,7 @@ export class Request{
    case 'balances':return this.balances(r);
    case 'journal':this.need('entries.create');return this.journal(r);
   }
+  if(Object.hasOwn(BANK,action))return BANK[action](this,r);
   if(Object.hasOwn(REPORTS,action))return REPORTS[action](this,r);
   const [table,verb]=action.split('.');
   if(Object.hasOwn(TABLES,table)&&(verb==='list'||verb==='save')){
@@ -473,13 +475,13 @@ export class Request{
 
  // Documents
  private kind(kind:unknown){return typeof kind==='string'&&Object.hasOwn(kinds,kind)?kinds[kind]:no('Unknown document type')}
- private load(number:unknown,kind:string):Json{
+ load(number:unknown,kind:string):Json{
   const found=this.stored('SELECT payload FROM documents WHERE number = ? AND kind = ?',String(number??''),kind)||no(`This ${kinds[kind].title.toLowerCase()} does not exist`,404);
   const mine=this.mine();if(!mine.includes(found.site)&&!mine.includes(found.to))no('You have no access to this branch',403);if(kind==='register'&&found.createdBy!==this.user!.username&&!this.can('registers.modify'))no('This is the cash register of someone else',403);return found;
  }
- private every(kind:string):Json[]{return this.rows('SELECT payload FROM documents WHERE kind = ? ORDER BY id DESC',kind).map(row=>JSON.parse(row.payload))}
+ every(kind:string):Json[]{return this.rows('SELECT payload FROM documents WHERE kind = ? ORDER BY id DESC',kind).map(row=>JSON.parse(row.payload))}
  /** Those of the branches asked for. */
- private near(kind:string,r:Json):Json[]{const sites=this.scope(r);return this.every(kind).filter(document=>sites.includes(document.site))}
+ near(kind:string,r:Json):Json[]{const sites=this.scope(r);return this.every(kind).filter(document=>sites.includes(document.site))}
  /** The latest rate that has started. The document keeps it, so a later rate changes nothing that is there. */
  private rateFor(currency:unknown,date:string):string{
   if(currency===this.company!.currency)return text(UNIT);
@@ -521,7 +523,7 @@ export class Request{
   const document={kind,number:this.number(kind,site),site,party,date:day(r.date),reference:words(r.reference,'Reference',60),createdBy:this.user!.username,...rest};if(!['first','order'].includes(kinds[kind].role))this.stillOpen(document.date);
   this.set('INSERT INTO documents (number,kind,customer,site,date,payload) VALUES (?,?,?,?,?,?)',document.number,kind,party,site,document.date,JSON.stringify(document));this.log('Created',document);return this.named(document);
  }
- private change(document:Json){this.set('UPDATE documents SET customer = ?, date = ?, payload = ? WHERE number = ?',document.party,document.date,JSON.stringify(document),document.number)}
+ change(document:Json){this.set('UPDATE documents SET customer = ?, date = ?, payload = ? WHERE number = ?',document.party,document.date,JSON.stringify(document),document.number)}
  /** What happened, for the activity report and the alerts. */
  private log(type:string,document:Json,person=''){
   this.set('INSERT INTO events (time,date,site,type,kind,number,party,amount,currency,user,person) VALUES (?,?,?,?,?,?,?,?,?,?,?)',this.now,today(),document.site,type,document.kind,document.number,document.party,document.total||document.amount||'',document.currency||'',this.user!.username,person);
@@ -656,9 +658,10 @@ export class Request{
   let left=false;for(const line of order.lines){const quantity=saved(line.quantity)-saved(line.delivered);if(quantity>ZERO){left=true;add(order,'reduced',worth(line,quantity))}}
   if(!left)no(`Nothing is left on ${order.number}`);order.closed=true;order.closedBy=this.user!.username;this.change(order);this.log('Closed',order);return this.named(order);
  }
- private balance(order:Json):bigint{return saved(order.total)-saved(order.reduced)-saved(order.paid)}
+ balance(order:Json):bigint{return saved(order.total)-saved(order.reduced)-saved(order.paid)}
  // Cash registers: each cashier has one open at a branch. What was counted when it closed is what the next one starts with
  private tillOf(site:string):Json|null{return this.stored("SELECT payload FROM documents WHERE kind = 'register' AND site = ? AND json_extract(payload,'$.createdBy') = ? AND json_extract(payload,'$.state') = 'Open'",site,this.user!.username)}
+ tills():Json{return Object.fromEntries(this.mine().flatMap(site=>{const open=this.tillOf(site);return open?[[site,{number:open.number,cash:open.closing}]]:[]}))}
  private tillLast(site:string):Json|null{return this.stored("SELECT payload FROM documents WHERE kind = 'register' AND site = ? AND json_extract(payload,'$.createdBy') = ? AND json_extract(payload,'$.state') = 'Closed' ORDER BY id DESC LIMIT 1",site,this.user!.username)}
  private tillStart(r:Json):Json{
   const site=this.place(r),open=this.tillOf(site),last=this.tillLast(site),opening=last?saved(last.counted):money(r.opening||'0','Opening balance');if(open)no(`Your cash register ${open.number} is still open at ${site}`);if(opening<ZERO)no('The opening balance must be 0 or more');
@@ -695,7 +698,7 @@ export class Request{
   if(amount<=ZERO)no('Amount must be above 0');if(account.type!=='Expense'&&!(way.method==='Cash'&&account.code===this.company!.bankAccount))no('Choose an account of the type Expense');
   const made=this.make('expense',site,'',r,{account:account.code,accountName:account.name,description:words(r.description,'Description',200,true),currency,rate,amount:text(amount),...way,posted:false,entry:''});if(way.register)this.cash(way.register,flowOf(made));return made;
  }
- private pay(kind:string,side:Json,r:Json):Json{
+ pay(kind:string,side:Json,r:Json):Json{
   const order=this.load(r.order,side.order),refund=flag(r.refund),amount=money(r.amount,'Amount'),balance=this.balance(order),most=refund?-balance:balance;
   if(amount<=ZERO)no('Amount must be above 0');if(amount>most)no(refund?`Only ${text(most>ZERO?most:ZERO)} was paid too much`:`Amount is above the order balance of ${text(most>ZERO?most:ZERO)}`);
   const way=this.method(r,order.site);add(order,'paid',refund?-amount:amount);this.change(order);
@@ -751,7 +754,7 @@ export class Request{
    this.set('INSERT INTO sales VALUES (?,?,?,?,?,?,?,?,?,?)',document.number,at+1,document.kind,document.date,document.site,line.product,document.party,quantity,own(saved(line.amount),document.rate)*BigInt(billed?1:-1),divide(quantity*saved(line.unitCost),UNIT))});
  }
  /** Makes the accounting entry. After this the document stays as it is. */
- private postDocument(kind:string,number:unknown):Json{
+ postDocument(kind:string,number:unknown):Json{
   const document=this.load(number,kind),{role}=kinds[kind],side=sides[kinds[kind].side],from=document.method==='Cash'?'cashAccount':'bankAccount';if(document.posted)no(`${document.number} is already posted`);this.settled(document);
   const net=role==='pay'?ZERO:own(saved(document.net),document.rate),tax=role==='pay'?ZERO:own(saved(document.tax),document.rate),paid=role==='pay'?own(saved(document.amount),document.rate):ZERO;
   const account=(key:string)=>this.company![key]||no(`Enter the ${ACCOUNTS[key].toLowerCase()} in the company profile first`),at=document.currency===this.company!.currency?'':` (${document.currency} at ${document.rate})`;
@@ -771,7 +774,7 @@ export class Request{
   lines.filter(line=>line[2]!==ZERO).forEach(([account,party,amount],at)=>this.set('INSERT INTO entries (number,line,date,account,customer,debit,credit,currency,description,source,site) VALUES (?,?,?,?,?,?,?,?,?,?,?)',number,at+1,date,account,party,amount>ZERO?text(amount):'',amount<ZERO?text(-amount):'',this.company!.currency,description,source,site));
  }
  /** Takes back a document nothing else rests on. Its number is not used again. */
- private remove(kind:string,number:unknown):Json{
+ remove(kind:string,number:unknown):Json{
   const d=this.load(number,kind),{role,title}=kinds[kind],side=sides[kinds[kind].side],name=`${title} ${d.number}`;
   if(d.posted)no(`${name} is posted and cannot be deleted`);if(role!=='first'&&role!=='order')this.stillOpen(d.date);
   if(d.register)this.cash(d.register,-flowOf(d),true);
@@ -990,7 +993,7 @@ export class Request{
   for(const row of this.big('SELECT product,site,sum(quantity) AS n FROM stock GROUP BY product,site'))if(mine.includes(row.site))(held[row.product]??={})[row.site]=text(row.n);
   const item=(p:Json,...more:string[]):Json=>Object.fromEntries(['code','name','unit','boxUnit','boxSize',...more].map(name=>[name,p[name]]));
   if(role==='till')return {places:mine.map(site=>({site,open:this.tillOf(site)?.number||'',opening:this.tillLast(site)?.counted||''}))};
-  const tills=()=>Object.fromEntries(mine.flatMap(site=>{const open=this.tillOf(site);return open?[[site,{number:open.number,cash:open.closing}]]:[]}));
+  const tills=()=>this.tills();
   if(role==='spend')return {tills:tills(),accounts:this.all('accounts').filter(row=>row.active).map(row=>this.typedAccount(row)).filter(row=>row.type==='Expense'||row.code===this.company!.bankAccount).map(({code,name,type})=>({code,name,type})),currencies:this.all('currencies').filter(c=>c.active).map(c=>({code:c.code,rates:c.rates}))};
   if(role==='stock')return {products:products.filter(p=>p.stock).map(p=>({...item(p,'expiry'),held:held[p.code]||{}})),...(kind==='transfer'?{sites:this.all('sites').filter(site=>site.active).map(({code,name})=>({code,name}))}:{})};
   if(role==='count')return {products:products.filter(p=>p.stock).map(p=>item(p)),categories:this.all('categories').map(({code,name,group})=>({code,name,group})),brands:this.all('brands').map(({code,name})=>({code,name}))};

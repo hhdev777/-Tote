@@ -545,9 +545,13 @@ class Request:
             return {"document": self.close(r["kind"], r.get("number"))}
         if action == "post":
             self.need(f"{self.kind(r.get('kind'))['key']}.post")
+            if r["kind"] == "payment":
+                alone(self.load(r.get("number"), "payment"))
             return {"document": self.post_document(r["kind"], r.get("number"))}
         if action == "delete":
             self.need(f"{self.kind(r.get('kind'))['key']}.delete")
+            if r["kind"] == "payment":
+                alone(self.load(r.get("number"), "payment"))
             return self.remove(r["kind"], r.get("number"))
         if action in ("discount.ask", "discount.decide"):
             self.need(f"discounts.{'create' if action == 'discount.ask' else 'validate'}")
@@ -566,6 +570,8 @@ class Request:
         if action == "mails.test":
             self.admin()
             return self.mail_test()
+        if action in BANK:
+            return BANK[action](self, r)
         if action in REPORTS:
             return REPORTS[action](self, r)
         if action in ("movements.list", "entries.list", "balances"):
@@ -1385,6 +1391,9 @@ class Request:
     def till_of(self, site):
         return self.stored("SELECT payload FROM documents WHERE kind = 'register' AND site = ? AND json_extract(payload,'$.createdBy') = ? AND json_extract(payload,'$.state') = 'Open'", site, self.user["username"])
 
+    def tills(self):
+        return {site: {"number": found["number"], "cash": found["closing"]} for site in self.mine() if (found := self.till_of(site))}
+
     def till_last(self, site):
         return self.stored("SELECT payload FROM documents WHERE kind = 'register' AND site = ? AND json_extract(payload,'$.createdBy') = ? AND json_extract(payload,'$.state') = 'Closed' ORDER BY id DESC LIMIT 1", site, self.user["username"])
 
@@ -2090,7 +2099,7 @@ class Request:
 
         if role == "till":
             return {"places": [{"site": site, "open": (self.till_of(site) or {}).get("number", ""), "opening": (self.till_last(site) or {}).get("counted", "")} for site in mine]}
-        tills = {site: {"number": found["number"], "cash": found["closing"]} for site in mine if (found := self.till_of(site))} if role in ("spend", "pay") else {}
+        tills = self.tills() if role in ("spend", "pay") else {}
         if role == "spend":
             usable = [row for row in map(self.typed_account, self.all("accounts")) if row["active"] and (row["type"] == "Expense" or row["code"] == self.company["bankAccount"])]
             return {"tills": tills, "accounts": [{key: row[key] for key in ("code", "name", "type")} for row in usable], "currencies": [{"code": c["code"], "rates": c["rates"]} for c in self.all("currencies") if c["active"]]}
@@ -2133,4 +2142,5 @@ class Request:
         return {"from": [d for d in given if d["lines"]]}
 
 
+from port.bank import BANK, alone  # noqa: E402
 from port.reports import REPORTS  # noqa: E402  They use what is above
