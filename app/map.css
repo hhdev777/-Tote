@@ -1,0 +1,67 @@
+/* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
+.ma{min-width:0;container-type:inline-size}
+.ma-bar-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-bottom:8px}
+.ma-bar-top .ho-tabs{margin:0}
+.ma-bar-top>.sx-pill{margin-left:auto}
+.ma-parts{--tall:460px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.ma-frame{position:relative;isolation:isolate;min-width:0;height:min(var(--tall),70dvh);overflow:hidden;border:1px solid #cfd9df;border-radius:8px}
+.ma-map{width:100%;height:100%;background:#eef3f5}
+.ma-spot{width:100%;height:320px;margin-top:12px;border:1px solid #cfd9df;border-radius:8px;background:#eef3f5;isolation:isolate}
+.cw .leaflet-container{font:400 12px/16px OpenSans,sans-serif}
+.leaflet-container .leaflet-control-attribution{max-width:100%;white-space:normal}
+.leaflet-bar a{color:#191919}
+.ma-tools{position:absolute;z-index:500;top:10px;left:10px;display:flex;gap:6px}
+.ma-tools>div{display:flex;padding:2px;border-radius:8px;background:#fff;box-shadow:0 1px 4px #0005}
+.cw .ma-tools button{min-height:28px;padding:0 10px;border-radius:6px;font:400 12px/16px OpenSans,sans-serif}
+.cw .ma-tools button[aria-pressed=true]{background:#0010d0;color:#fff}
+.cw .ma-tools>button{display:grid;place-items:center;width:32px;padding:0;background:#fff;box-shadow:0 1px 4px #0005}
+.ma-legend{position:absolute;z-index:500;bottom:38px;left:10px;display:flex;flex-wrap:wrap;gap:2px 10px;max-width:calc(100% - 20px);padding:4px 8px;border-radius:6px;background:#fffffff0;font-size:11px;line-height:16px}
+.ma-legend span,.ma-bands span{display:inline-flex;align-items:center;gap:4px}
+.ma-legend i,.ma-card i{flex:none;display:inline-block;width:9px;height:9px;border-radius:50%}
+.ma-dot{position:relative;display:block;width:14px;height:14px;border:2px solid #fff;border-radius:50%;background:var(--dot);box-shadow:0 1px 4px #0007;transform:translate(-50%,-50%);cursor:pointer}
+.ma-dot::before{content:"";position:absolute;z-index:-1;inset:-3px;border-radius:50%;background:var(--dot);opacity:.5;animation:ma-pulse 2s ease-out infinite;pointer-events:none}
+@keyframes ma-pulse{to{transform:scale(2.2);opacity:0}}
+@media(prefers-reduced-motion:reduce){.ma-dot::before{animation:none;opacity:0}}
+.ma-dot em{position:absolute;top:50%;left:calc(100% + 6px);display:none;padding:2px 8px;transform:translateY(-50%);border-radius:10px;background:#191919;color:#fff;font:700 11px/16px OpenSans,sans-serif;white-space:nowrap}
+.ma-dot:hover em{display:block}
+.ma-city{display:grid;place-items:center;width:var(--size);height:var(--size);border:2.5px solid #fff;border-radius:50%;background:#0010d0;box-shadow:0 1px 6px #0007;color:#fff;font:700 12px/1 OpenSans,sans-serif;transform:translate(-50%,-50%);cursor:pointer}
+.ma-city:hover{background:#0b8a3e}
+.leaflet-marker-icon:focus-visible{outline:none}
+.leaflet-marker-icon:focus-visible>span{outline:3px solid #ffbc19}
+.ma-card{position:fixed;z-index:95;visibility:hidden;width:240px;max-width:calc(100vw - 16px);padding:12px;border-radius:12px;background:#fff;box-shadow:0 8px 28px #0005;color:#191919;font:400 12px/17px OpenSans,sans-serif;pointer-events:none;overflow-wrap:anywhere}
+.ma-card.ma-on{visibility:visible}
+.ma-card h3{margin:0;font:700 14px/19px OpenSans,sans-serif}
+.ma-card p{margin:2px 0;color:#595959}
+.ma-card .ma-sum b{color:#191919;font-size:17px;line-height:24px}
+.ma-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;margin-top:4px}
+.ma-bar u{grid-column:1/-1;height:5px;border-radius:3px;background:#e9eef1;text-decoration:none}
+.ma-bar s{display:block;height:100%;border-radius:3px;background:#0010d0}
+.ma-bands{display:flex;flex-wrap:wrap;gap:2px 10px}
+.ma-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.ma-side{display:flex;flex-direction:column;min-width:0;max-height:min(var(--tall),70dvh)}
+.ma-side header{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:15px}
+.ma-side .ho-tabs{flex:none;margin-bottom:4px}
+.ma-side ul{flex:1;min-height:0;margin:0;padding:0 4px 0 0;overflow:auto;list-style:none}
+.ma-side li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;min-height:32px;border-top:1px solid #eceff1;font-size:13px;line-height:18px}
+.ma-side li>i{width:9px;height:9px;border:1.5px solid transparent;border-radius:50%}
+.cw .ma-side li>button{min-width:0;color:#0010d0;font:inherit;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ma-side li b{font-weight:400;font-variant-numeric:tabular-nums}
+.ma-side li.ma-word{display:block;padding-top:10px;font-weight:700}
+.ma-side li.ma-place{display:block}
+.cw .ma-side .ma-place>button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;width:100%;padding:6px 0;color:#191919}
+.ma-place .sa-meter{grid-column:1/-1}
+.ma-side footer{flex:none;margin-top:8px;padding-top:8px;border-top:1px solid #dce2e5;color:#595959;font-size:12px;line-height:17px}
+@container (min-width:720px){.ma-parts{grid-template-columns:minmax(0,1fr) 260px}}
+.ma-big{position:fixed;inset:0;z-index:74;display:flex;flex-direction:column;padding:12px;background:#fff;overflow:auto}
+.ma-big .ma-parts{flex:1;min-height:0;--tall:calc(100dvh - 90px)}
+.ma-big .ma-frame,.ma-big .ma-side{height:auto;min-height:300px;max-height:none}
+.ma-big .ma-side{max-height:calc(100dvh - 90px)}
+.ma-menu{position:fixed;z-index:96;display:grid;width:220px;padding:6px;border:1px solid #cfd9df;border-radius:10px;background:#fff;box-shadow:0 8px 28px #0004}
+.ma-menu b{padding:6px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cw .ma-menu button{min-height:32px;padding:4px 8px;border-radius:6px;font:400 14px/20px var(--sx-ui);text-align:left}
+.cw .ma-menu button:hover{background:#e6e9fd;color:#0010d0}
+.ma-load{margin-bottom:12px}
+.cw .ma-load textarea{display:block;width:100%;height:120px;margin-top:8px;padding:8px;border:1px solid #99adb7;border-radius:4px;background:#fff;resize:vertical}
+.cw .ma-load .sx-pill{height:auto;min-height:32px;max-width:100%;white-space:normal}
+.ma-file{position:relative;display:inline-flex;align-items:center;cursor:pointer}
+.cw .ma-file input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}

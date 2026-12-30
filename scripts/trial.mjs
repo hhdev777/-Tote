@@ -6,6 +6,7 @@ import {randomBytes} from 'node:crypto';
 import {existsSync,mkdirSync,readFileSync,renameSync,writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
+import {SPOTS} from './spots.mjs';
 
 const json=name=>JSON.parse(readFileSync(new URL(`../lib/${name}.json`,import.meta.url),'utf8')),access=json('permissions'),flow=json('kinds'),profile=json('profile');
 const folder=process.env.TOTE_TRIAL||join(homedir(),'Library/Application Support/tote-trial'),path=join(folder,'tote.sqlite'),making=join(folder,'making.sqlite'),PORT=Number(process.env.PORT||3402),root=new URL('..',import.meta.url).pathname;
@@ -63,7 +64,7 @@ async function fill(){
  for(const [code,name,rate] of [['EUR','Euro','1650'],['GBP','Pound Sterling','1900']])await save('currencies',{code,name,rates:[{from:ago(60),rate}]});
  await save('currencies',{code:'USD',name:'US Dollar',rates:[{from:ago(420),rate:'1400'},{from:ago(60),rate:'1500'}]});
  for(const one of GOODS)await save('products',{code:one.code,name:one.name,category:one.category,brand:BRANDS[one.brand][0],subBrand:BRANDS[one.brand][2+one.sub],unit:'PCS',boxUnit:one.box>1?'CTN':'',boxSize:String(one.box),boxPrice:'',price:String(one.price),purchasePrice:String(one.cost),taxLevel:one.care?'NORMAL':'',stock:true,expiry:one.keeps>0,negative:false,minimums:Object.fromEntries(sites.map((site,at)=>[site,String(Math.round(one.least/(at+1)))]))});
- const customers=[];for(const [at,site] of profile.sites.entries())for(const [n,shop] of ['Sample Supermarket','Sample Mini Mart','Sample Beauty Store','Sample Wholesale'].entries()){const code=`C-${site.code}${n+1}`;customers.push([code,at]);await save('customers',{code,name:`${shop} ${site.name}`,phone:'',email:`${code.toLowerCase()}@shops.example`,address:site.name,taxNumber:'',taxRule:'LOCAL'})}
+ const customers=[];for(const [at,site] of profile.sites.entries())for(const [n,shop] of ['Sample Supermarket','Sample Mini Mart','Sample Beauty Store','Sample Wholesale'].entries()){const code=`C-${site.code}${n+1}`;customers.push([code,at]);await save('customers',{code,name:`${shop} ${site.name}`,phone:'',email:`${code.toLowerCase()}@shops.example`,address:site.name,taxNumber:'',taxRule:'LOCAL',...SPOTS[code]})}
  for(const [code,name] of [['S-FOOD','Sample Foods Supplier'],['S-CARE','Sample Cosmetics Supplier']])await save('suppliers',{code,name,phone:'',email:'',address:'',taxNumber:'',taxRule:''});
  const make=async(kind,rest)=>(await admin.do('create',{kind,...rest})).document,post=(kind,number)=>admin.do('post',{kind,number}),every=lines=>lines.map((line,at)=>({line:at+1,quantity:line.quantity}));
 

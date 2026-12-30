@@ -4,14 +4,14 @@
 import {count,dateOf,divide,flowOf,LISTED,marks,own,Refused,type Request,saved,text,today,UNIT,words} from './store';
 
 type Json=Record<string,any>;
-const DIMENSIONS=['region','site','group','category','brand','subBrand','item','customer'];
+export const DIMENSIONS=['region','site','group','category','brand','subBrand','item','customer','area','rep'];
 const NEWEST=200,FAST=BigInt(80),ZERO=BigInt(0),HUNDRED=BigInt(100); // Lines shown at once; the share of the units sold that makes a product fast-moving
 const no=(message:string):never=>{throw new Refused(message)};
 const least=(a:string,b:string)=>a<b?-1:a>b?1:0;
 const away=(days:number)=>{const [year,month,day]=today().split('-').map(Number);return new Date(Date.UTC(year,month-1,day+days)).toISOString().slice(0,10)};
 
 /** Every product with the names it is grouped by. */
-function goods(self:Request):Map<string,Json>{
+export function goods(self:Request):Map<string,Json>{
  const [categories,brands]=['categories','brands'].map(table=>new Map(self.all(table).map(row=>[row.code,row])));
  return new Map(self.all('products').map(p=>[p.code,{code:p.code,name:p.name,unit:p.unit,boxUnit:p.boxUnit,boxSize:p.boxSize,active:p.active,group:categories.get(p.category)!.group,category:p.category,
   categoryName:categories.get(p.category)!.name,brand:p.brand,brandName:p.brand?brands.get(p.brand)!.name:'',subBrand:p.subBrand,stock:p.stock,minimums:p.minimums,purchasePrice:p.purchasePrice}]));
@@ -149,8 +149,8 @@ type Sum={key:string;name:string;now:bigint[];before:bigint[];customers:Set<stri
 function salesDetail(self:Request,r:Json):Json{
  if(!self.can('ceo.view'))self.need('margins.view');
  const by=r.by,margins=self.can('margins.view'),sites=self.scope(r),[from,to]=period(r),timed=by==='month'||by==='day';if(![...DIMENSIONS,'month','day','lines'].includes(by))no('Unknown column');
- const picked=Object.entries(chosen(r)),products=goods(self),places=new Map(self.all('sites').map(site=>[site.code,site]));
- const valuesOf=(row:Json):Json=>{const p=products.get(row.product)!,site=places.get(row.site)!;return {region:site.region,site:site.code,group:p.group,category:p.category,brand:p.brand,subBrand:p.subBrand,item:p.code,customer:row.customer}};
+ const picked=Object.entries(chosen(r)),products=goods(self),places=new Map(self.all('sites').map(site=>[site.code,site])),people=new Map(self.all('customers').map(one=>[one.code,one]));
+ const valuesOf=(row:Json):Json=>{const p=products.get(row.product)!,site=places.get(row.site)!;return {region:site.region,site:site.code,group:p.group,category:p.category,brand:p.brand,subBrand:p.subBrand,item:p.code,customer:row.customer,area:people.get(row.customer)?.area||'',rep:people.get(row.customer)?.rep||''}};
  const nameOf=(key:string,row:Json):string=>{const p=products.get(row.product)!;return by==='customer'?self.record('customers',key)?.name||key:by==='site'?places.get(row.site)!.name:by==='category'?p.categoryName:by==='brand'?p.brandName:by==='item'?p.name:key};
  const allowed=(row:Json)=>{const values=valuesOf(row);return picked.every(([key,wanted])=>wanted.includes(values[key]))};
  const where=`FROM sales WHERE date BETWEEN ? AND ? AND site IN (${marks(sites)})`,empty=(key:string,name:string):Sum=>({key,name,now:[ZERO,ZERO,ZERO,ZERO],before:[ZERO,ZERO,ZERO,ZERO],customers:new Set()}),total=empty('','Total'),found=new Map<string,Sum>();

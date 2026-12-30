@@ -10,6 +10,27 @@
      [
       {
        "kind": "link",
+       "id": "f146",
+       "label": "Executive board",
+       "code": "BOARD",
+       "needs": "ceo.view"
+      },
+      {
+       "kind": "link",
+       "id": "f147",
+       "label": "Executive overview",
+       "code": "OVERVIEW",
+       "needs": "ceo.view"
+      },
+      {
+       "kind": "link",
+       "id": "f148",
+       "label": "Weekly brief",
+       "code": "BRIEF",
+       "needs": "ceo.view"
+      },
+      {
+       "kind": "link",
        "id": "f111",
        "label": "CEO table",
        "code": "CEO",
@@ -754,6 +775,13 @@
        "id": "f64",
        "label": "Customers",
        "code": "CUSTOMERS",
+       "needs": "customers.view"
+      },
+      {
+       "kind": "link",
+       "id": "f149",
+       "label": "Customer map",
+       "code": "MAP",
        "needs": "customers.view"
       },
       {

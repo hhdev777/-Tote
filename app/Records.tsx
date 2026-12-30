@@ -6,13 +6,14 @@ import profile from '../lib/profile.json';
 import {amount,api,typed,useLoad,useSave,useSession} from './api';
 import {crumbsOf} from './menu';
 import {Choice,Fields,Memo,Message,Page,Section,Table,Text,Tick} from './parts';
+import {Spot} from './places';
 import ToteSidebar from './ToteSidebar';
 
 type Row=Record<string,any>;
 type Kind={title:string;one:string;/** Its permission. */key:string;fresh:Row;home:string;tabs:string[]};
 const BP={code:'',name:'',phone:'',email:'',address:'',taxNumber:'',taxRule:'',terms:'',active:true},CREDITS=['Free','Controlled','Blocked'],TYPES=['Asset','Liability','Equity','Income','Expense'],PRICE={product:'',pack:'unit',minimum:'',price:''};
 export const RECORDS:Record<string,Kind>={
- customers:{title:'Customers',one:'Customer',key:'customers',fresh:{...BP,credit:'Free',limit:''},home:'Identity',tabs:['Contact','Tax','Financial']},
+ customers:{title:'Customers',one:'Customer',key:'customers',fresh:{...BP,credit:'Free',limit:'',area:'',rep:'',lat:'',lng:''},home:'Identity',tabs:['Contact','Location','Tax','Financial']},
  suppliers:{title:'Suppliers',one:'Supplier',key:'suppliers',fresh:BP,home:'Identity',tabs:['Contact','Tax','Financial']},
  products:{title:'Products',one:'Product',key:'products',fresh:{code:'',name:'',category:'',brand:'',subBrand:'',unit:'',boxUnit:'',boxSize:'',boxPrice:'',price:'',purchasePrice:'',taxLevel:'',stock:true,expiry:false,negative:false,minimums:{},active:true},home:'Identification',tabs:['Management','Minimum stock','Sales','Purchasing']},
  categories:{title:'Categories',one:'Category',key:'products',fresh:{code:'',name:'',group:'',active:true},home:'Category',tabs:[]},
@@ -54,6 +55,7 @@ export default function Records({table,code}:{table:string;code:string}){
       {table==='sites'&&<><Text label="Region" limit={40} help="For sales and margins per region. Empty means the name." {...text('region')}/><Text label="Phone" type="tel" limit={40} {...text('phone')}/><Memo label="Address" limit={300} value={shown.address} onChange={address=>set({address})}/></>}</>}</Fields>
     {table==='terms'&&<Tick label="End of month" help="The months and days are counted from the end of the invoice's month" checked={shown.end} off={!may} onChange={end=>set({end})}/>}<Tick label="Active" help={table==='accounts'?'Only an active account can go on a new journal':['categories','brands'].includes(table)?'Only an active one can be chosen for a product':'Only an active one can go on a new document'} checked={shown.active} off={!may} onChange={active=>set({active})}/></Section>
    {people&&<><Section title="Contact"><Fields><Text label="Phone" type="tel" limit={40} {...text('phone')}/><Text label="Email" type="email" limit={120} {...text('email')}/>{may?<Memo label="Address" limit={300} value={shown.address} onChange={address=>set({address})}/>:<Text label="Address" width={504} value={shown.address}/>}</Fields></Section>
+    {table==='customers'&&<Section title="Location" note={may?'Click the map where the customer is, or type its latitude and longitude. The customer map and the sales by area and sales rep use this.':undefined}><Fields><Text label="Area" limit={60} width={200} {...text('area')}/><Text label="Sales rep" limit={60} width={200} {...text('rep')}/><Text label="Latitude" number limit={24} width={140} {...text('lat')}/><Text label="Longitude" number limit={24} width={140} {...text('lng')}/></Fields>{may&&(shown.lat||shown.lng)&&<button type="button" className="sx-pill cw-suggest" onClick={()=>set({lat:'',lng:''})}>Take off the map</button>}<Spot key={shown.code} lat={shown.lat||''} lng={shown.lng||''} onMove={may?(lat,lng)=>set({lat,lng}):undefined}/></Section>}
     <Section title="Tax"><Fields><Text label="Tax number" limit={40} {...text('taxNumber')}/><Text label="Tax rule" limit={20} width={180} help="Empty means no tax is worked out" {...text('taxRule')}/></Fields></Section>
     <Section title="Financial" note={table==='customers'?'Free: goods can always be delivered. Controlled: only while what is delivered and not paid stays within the authorised credit. Blocked: nothing can be ordered or delivered.':undefined}><Fields>
      {table==='customers'&&(trust?<><Choice must label="Credit control" width={180} options={CREDITS.map(one=>[one,one])} value={shown.credit||'Free'} onChange={credit=>set({credit})}/><Text label={`Authorised credit (${own})`} number width={180} {...text('limit')}/></>:<><Text label="Credit control" width={180} value={shown.credit||'Free'}/><Text label={`Authorised credit (${own})`} number width={180} value={shown.limit||'0.00'}/></>)}

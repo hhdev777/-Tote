@@ -5,6 +5,9 @@
 - Icons (`lib/tote-icons.json`): Lucide, https://lucide.dev. ISC License, Copyright (c) Lucide Contributors. Some come from Feather,
   MIT License, Copyright (c) Cole Bemis.
 - Postgres driver (`pg`, only on the internet): MIT License, Copyright (c) 2010-2020 Brian Carlson.
+- Leaflet (`leaflet`, the customer map): BSD 2-Clause License, Copyright (c) 2010-2023 Volodymyr Agafonkin, Copyright (c) 2010-2011 CloudMade.
+- Map pictures, fetched while a map is open: OpenStreetMap, © OpenStreetMap contributors, https://www.openstreetmap.org/copyright;
+  satellite pictures © Esri, Maxar, Earthstar Geographics, and the GIS User Community.
 - Map of Nigeria (`lib/nigeria.json`): Natural Earth, public domain, https://www.naturalearthdata.com.
 
 ISC License: Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted,

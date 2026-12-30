@@ -18,7 +18,7 @@ export const change=(now:number,before:number)=>before>0?(now-before)/before*100
 export const said=(value:number|null)=>value===null?'new':`${value>0?'+':''}${percent(value)}`;
 export const monthName=(month:string,long?:boolean)=>new Date(month+'-15T12:00').toLocaleDateString('en-GB',{month:'short',year:long?'numeric':'2-digit'});
 let pen:CanvasRenderingContext2D|null|undefined;
-const wide=(text:string,size=12)=>{pen??=typeof document==='undefined'?null:document.createElement('canvas').getContext('2d');if(!pen)return text.length*size*.6;pen.font=`${size}px OpenSans, sans-serif`;return pen.measureText(text).width*1.04};
+export const wide=(text:string,size=12)=>{pen??=typeof document==='undefined'?null:document.createElement('canvas').getContext('2d');if(!pen)return text.length*size*.6;pen.font=`${size}px OpenSans, sans-serif`;return pen.measureText(text).width*1.04};
 /** The text, or as much of it as the space takes. */
 const fit=(text:string,space:number,size=12)=>{if(wide(text,size)<=space)return text;let cut=text;while(cut&&wide(cut+'…',size)>space)cut=cut.slice(0,-1);return cut.length>1?cut.trimEnd()+'…':''};
 export function useWidth(){const ref=useRef<HTMLDivElement>(null),[width,setWidth]=useState(0);useEffect(()=>{const look=new ResizeObserver(([entry])=>setWidth(Math.floor(entry.contentRect.width)));look.observe(ref.current!);return()=>look.disconnect()},[]);return [ref,width] as const}
@@ -30,11 +30,11 @@ export function useTip():[ReactNode,Tell]{
  useEffect(()=>{if(!shown)return;const away=()=>setShown(null);addEventListener('scroll',away,true);return()=>removeEventListener('scroll',away,true)},[!!shown]);
  return [shown&&createPortal(<div ref={box} className="ct-tip" role="tooltip"><b>{shown.title}</b>{shown.lines.map(([label,value,color])=><span key={label}>{color&&<i style={{background:color}}/>}<strong>{value}</strong><em>{label}</em></span>)}</div>,document.body),tell];
 }
-const nice=(most:number,steps=4)=>{if(most<=0)return [0,1];const raw=most/steps,power=10**Math.floor(Math.log10(raw)),step=[1,2,2.5,5,10].find(by=>by*power>=raw)!*power;return Array.from({length:Math.ceil(most/step-1e-9)+1},(_,i)=>i*step)};
+export const nice=(most:number,steps=4)=>{if(most<=0)return [0,1];const raw=most/steps,power=10**Math.floor(Math.log10(raw)),step=[1,2,2.5,5,10].find(by=>by*power>=raw)!*power;return Array.from({length:Math.ceil(most/step-1e-9)+1},(_,i)=>i*step)};
 const everyMonth=(months:string[],slot:number)=>{const step=[1,2,3,4,6,12].find(by=>by*slot>=60)||12;return months.map((month,at)=>(months.length-1-at)%step===0?monthName(month):'')};
-const Axis=({ticks,y,left,right,say}:{ticks:number[];y:(value:number)=>number;left:number;right:number;say:(value:number)=>string})=><>{ticks.map(tick=><g key={tick}><line x1={left} x2={right} y1={y(tick)} y2={y(tick)} stroke={LINE}/><text x={left-6} y={y(tick)+4} textAnchor="end" fill={SOFT}>{say(tick)}</text></g>)}</>;
-const press=(run?:()=>void)=>run?{role:'button',tabIndex:0,onClick:run,onKeyDown:(event:React.KeyboardEvent)=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();run()}}}:{};
-const cap=(x:number,y:number,width:number,height:number)=>{const r=Math.min(4,width/2,height);return `M${x} ${y+height}v${-(height-r)}q0 ${-r} ${r} ${-r}h${width-2*r}q${r} 0 ${r} ${r}v${height-r}z`};
+export const Axis=({ticks,y,left,right,say}:{ticks:number[];y:(value:number)=>number;left:number;right:number;say:(value:number)=>string})=><>{ticks.map(tick=><g key={tick}><line x1={left} x2={right} y1={y(tick)} y2={y(tick)} stroke={LINE}/><text x={left-6} y={y(tick)+4} textAnchor="end" fill={SOFT}>{say(tick)}</text></g>)}</>;
+export const press=(run?:()=>void)=>run?{role:'button',tabIndex:0,onClick:run,onKeyDown:(event:React.KeyboardEvent)=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();run()}}}:{};
+export const cap=(x:number,y:number,width:number,height:number)=>{const r=Math.min(4,width/2,height);return `M${x} ${y+height}v${-(height-r)}q0 ${-r} ${r} ${-r}h${width-2*r}q${r} 0 ${r} ${r}v${height-r}z`};
 
 /** One column for each month. */
 export function MonthColumns({months,values,quantities,tell,onMonth,what='sales'}:{months:string[];values:number[];quantities?:number[];tell:Tell;onMonth?:(month:string)=>void;what?:string}){

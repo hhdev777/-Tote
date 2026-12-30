@@ -8,7 +8,7 @@ import json
 
 from port.store import LISTED, UNIT, Refused, count, date_of, divide, flow_of, marks, own, saved, text, today, words
 
-DIMENSIONS = ("region", "site", "group", "category", "brand", "subBrand", "item", "customer")
+DIMENSIONS = ("region", "site", "group", "category", "brand", "subBrand", "item", "customer", "area", "rep")
 NEWEST, FAST = 200, 80  # Lines shown at once; the share of the units sold that makes a product fast-moving
 
 
@@ -270,11 +270,11 @@ def sales_detail(self, r):
     by, margins, sites, (start, end) = r.get("by"), self.can("margins.view"), self.scope(r), period(r)
     if by not in (*DIMENSIONS, "month", "day", "lines"):
         raise Refused("Unknown column")
-    picked, products, places = chosen(r), goods(self), {site["code"]: site for site in self.all("sites")}
+    picked, products, places, people = chosen(r), goods(self), {site["code"]: site for site in self.all("sites")}, {one["code"]: one for one in self.all("customers")}
 
     def values_of(row):
         p, site = products[row["product"]], places[row["site"]]
-        return {"region": site["region"], "site": site["code"], "group": p["group"], "category": p["category"], "brand": p["brand"], "subBrand": p["subBrand"], "item": p["code"], "customer": row["customer"]}
+        return {"region": site["region"], "site": site["code"], "group": p["group"], "category": p["category"], "brand": p["brand"], "subBrand": p["subBrand"], "item": p["code"], "customer": row["customer"], **{key: (people.get(row["customer"]) or {}).get(key) or "" for key in ("area", "rep")}}
 
     def name_of(key, row):
         p = products[row["product"]]

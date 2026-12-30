@@ -44,6 +44,7 @@ TABLES = {"customers": "Customer", "suppliers": "Supplier", "products": "Product
 CREDITS, KEPT = ("Free", "Controlled", "Blocked"), ("Asset", "Liability", "Equity", "Income", "Expense")
 METHODS = ("Cash", "Bank transfer", "Card", "POS1", "POS2", "POS3", "Cheque")  # How money is received or paid. Cash goes through the cash register of the person who takes it.
 LONG = 4000  # What a person's own choices on a screen may take
+PREFS = {**dict.fromkeys(("ceo", "sites", "home", "dash", "rail", "cards", "map", "exec"), LONG), "board": 20000}  # What people set up for themselves, and how long it may be
 LISTED = 500
 COUNTED = 2000  # Lines on one stock count or price list
 
@@ -572,6 +573,8 @@ class Request:
             return self.mail_test()
         if action in BANK:
             return BANK[action](self, r)
+        if action in FIGURES:
+            return FIGURES[action](self, r)
         if action in REPORTS:
             return REPORTS[action](self, r)
         if action in ("movements.list", "entries.list", "balances"):
@@ -793,7 +796,7 @@ class Request:
             self.db.execute(f"DELETE FROM {table}")
         if everything:
             return 200, {"copy": str(copy)}, ""
-        self.db.execute("DELETE FROM prefs WHERE key NOT IN ('ceo','sites','home','dash')")  # What the bell had shown is gone
+        self.db.execute("DELETE FROM prefs WHERE key NOT IN (" + ",".join(f"'{key}'" for key in PREFS) + ")")  # What the bell had shown is gone
         return 200, {"copy": str(copy)}, None
 
     def change_password(self, r, token):
@@ -807,7 +810,7 @@ class Request:
     def prefer(self, r):
         """How someone set up a screen, kept with their login."""
         key, value = r.get("key"), dump(r.get("value"))
-        if key not in ("ceo", "sites", "home", "dash") or len(value) > LONG:
+        if not isinstance(key, str) or len(value) > PREFS.get(key, 0):
             raise Refused("This cannot be kept")
         self.keep_pref(key, value)
         return {}
@@ -894,6 +897,7 @@ class Request:
             if terms["terms"] and terms["terms"] != before_terms["terms"]:
                 self.active("terms", terms["terms"])
             if table == "customers":
+                record |= whereabouts(given, before)
                 terms |= {"credit": given.get("credit", before_terms["credit"]), "limit": text(money(given.get("limit", before_terms["limit"]) or "0", "Authorised credit"))}
                 if terms["credit"] not in CREDITS or saved(terms["limit"]) < 0:
                     raise Refused("Choose the credit control, and an authorised credit of 0 or more")
@@ -2143,4 +2147,5 @@ class Request:
 
 
 from port.bank import BANK, alone  # noqa: E402
+from port.figures import FIGURES, whereabouts  # noqa: E402
 from port.reports import REPORTS  # noqa: E402  They use what is above

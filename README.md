@@ -59,6 +59,7 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Rates of today: typed in by hand on the home page. The currency switch (Home, Customer hub, CEO table, Margins) shows the figures at that
   rate; it never changes a document.
 - Customer hub: one page for a customer with contact, account and credit, open items, sales and the last documents.
+- Bank receipts and bank payments: one receipt over several orders of a customer, or money paid back for a credit memo; posted or deleted whole.
 - Expenses: what is paid without a supplier invoice, to an expense account, by cash, bank transfer, card or cheque. Cash can also go to the bank.
 - Cash registers: each cashier opens one at their branch and closes it with the cash that was counted; a difference needs a reason. Payments
   in cash need an open register and post to the cash account. The cashier report shows what each person took, by way of payment.
@@ -97,6 +98,23 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Alerts on a phone; emails for anything but invoices; attachments; other devices (it answers only on this computer).
 - Backups that run by themselves. A lone administrator who forgets the password has no way back in.
 - Whether taxes and invoices meet Nigerian law: ask an accountant before real use.
+
+## Home, map and the executive screens
+
+- The bar at the left: Executive, CEO table, Home, Map and each area the person may use. A press opens an area's functions, or pointing at it
+  for a second. Arrange changes the order and hides what is not wanted, for that person only. On a phone the menu at the top does this.
+- Home: the work of the company as a map, from the quote to the bank. A step without access is grey, with a lock. Under it are cards (sales of
+  30 months, by region, brand and category, best customers and products, money owed, bills, low stock, tax, the map, rates, shortcuts).
+  Customise moves, removes and adds them, for that person only.
+- Customer map: each customer with a location, by city and then one by one, coloured by what it bought. Set the location in the customer's
+  profile, or load a list of customer, latitude, longitude, area and sales rep (all of it is kept, or nothing).
+  The pictures of the map come from OpenStreetMap and Esri while a map is open: they see which part of the map is looked at and the
+  address of the computer, never customers or figures. For many users, their terms ask for a map service of one's own.
+- Executive board: cards one makes oneself (figures, columns, bars, line, ring, table, head to head, every comparison), over any period and
+  against the day, week, month, quarter, season or year before.
+- Executive overview: this year or month against the same days a year before, by region, category, brand and sales rep, brand share, and which
+  customers went quiet (45 days), fell (30% or more) or dropped in rank. Weekly brief: the same on one sheet to print.
+- Sales here are posted invoices less credit memos, before tax. `lib/figures.ts` and `port/figures.py` work them out.
 
 ## Dashboards
 

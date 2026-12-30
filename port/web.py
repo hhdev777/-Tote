@@ -28,7 +28,7 @@ REASONS = {200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden",
            413: "Content Too Large", 429: "Too Many Requests", 500: "Internal Server Error"}
 SAFE = [("X-Frame-Options", "DENY"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
         # No other site may show these pages, load from them or be sent what is typed in them, and search engines keep no copy
-        ("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; connect-src 'self'; form-action 'self'; img-src 'self' data: blob:"),
+        ("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; connect-src 'self'; form-action 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org https://server.arcgisonline.com"),
         ("Cross-Origin-Resource-Policy", "same-origin"), ("Cross-Origin-Opener-Policy", "same-origin"),
         ("Permissions-Policy", "camera=(), microphone=(), geolocation=()"), ("X-Robots-Tag", "noindex, nofollow, noarchive, noai, noimageai")]
 

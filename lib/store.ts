@@ -12,6 +12,7 @@ import lists from './lists.json';
 import profile from './profile.json';
 import {REPORTS} from './reports';
 import {alone,BANK} from './bank';
+import {FIGURES,whereabouts} from './figures';
 import {CLOUD,act,log,NOBODY_THERE,sign,signs,signsSeen,TABLES as WATCHED,told,watched,type Caller} from './watch';
 
 type Json=Record<string,any>;
@@ -38,7 +39,7 @@ const SHORT=/^[A-Z0-9]{1,5}$/,GROUPS=profile.groups;
 /** How money is received or paid. Cash goes through the cash register of the person who takes it. */
 export const METHODS=['Cash','Bank transfer','Card','POS1','POS2','POS3','Cheque'];
 /** What a person's own choices on a screen may take. */
-const LONG=4000;
+const LONG=4000,PREFS:Record<string,number>={ceo:LONG,sites:LONG,home:LONG,dash:LONG,rail:LONG,cards:LONG,map:LONG,exec:LONG,board:20000}; // What people set up for themselves, and how long it may be
 export const LISTED=500;
 /** Lines on one stock count or price list. */
 const COUNTED=2000;
@@ -241,6 +242,7 @@ export class Request{
    case 'journal':this.need('entries.create');return this.journal(r);
   }
   if(Object.hasOwn(BANK,action))return BANK[action](this,r);
+  if(Object.hasOwn(FIGURES,action))return FIGURES[action](this,r);
   if(Object.hasOwn(REPORTS,action))return REPORTS[action](this,r);
   const [table,verb]=action.split('.');
   if(Object.hasOwn(TABLES,table)&&(verb==='list'||verb==='save')){
@@ -357,7 +359,7 @@ export class Request{
   chmodSync(copy,0o600);const made=new DatabaseSync(copy,{readOnly:true});try{if(made.prepare('PRAGMA integrity_check').get()!.integrity_check!=='ok')no('The copy could not be made, so nothing was cleared')}finally{made.close()}
   for(const table of [...CLEARED,...(all?[...Object.keys(TABLES),'company','users','sessions','failures','links','prefs','visits','acts','signs']:[])])this.set(`DELETE FROM ${table}`);
   if(all)return {status:200,body:{copy},token:''};
-  this.set("DELETE FROM prefs WHERE key NOT IN ('ceo','sites','home','dash')");return {status:200,body:{copy}}; // What the bell had shown is gone
+  this.set(`DELETE FROM prefs WHERE key NOT IN (${Object.keys(PREFS).map(key=>`'${key}'`)})`);return {status:200,body:{copy}}; // What the bell had shown is gone
  }
  private changePassword(r:Json,token:string):Json{
   const id=this.user!.id;if(typeof r.current!=='string'||!matches(r.current.slice(0,1000),this.row('SELECT password FROM users WHERE id = ?',id)!.password))no('The current password is wrong');
@@ -366,7 +368,7 @@ export class Request{
 
  /** How someone set up a screen, kept with their login. */
  private prefer(r:Json):Json{
-  const value=JSON.stringify(r.value??null);if(!['ceo','sites','home','dash'].includes(r.key)||[...value].length>LONG)no('This cannot be kept');this.keepPref(r.key,value);return {};
+  const value=JSON.stringify(r.value??null);if(!Object.hasOwn(PREFS,r.key)||[...value].length>PREFS[r.key])no('This cannot be kept');this.keepPref(r.key,value);return {};
  }
  keepPref(key:string,value:string){this.set('INSERT INTO prefs VALUES (?, ?, ?) ON CONFLICT(user, key) DO UPDATE SET value = excluded.value',this.user!.id,key,value)}
 
@@ -412,7 +414,7 @@ export class Request{
    const was:Json={terms:before?.terms??'',...(table==='customers'?{credit:before?.credit??'Free',limit:before?.limit??text(ZERO)}:{})},now:Json={terms:this.optional(given.terms===undefined?was.terms:given.terms,'Payment term')};
    if(now.terms&&now.terms!==was.terms)this.active('terms',now.terms);
    if(table==='customers'){now.credit=given.credit===undefined?was.credit:given.credit;const limit=money((given.limit===undefined?was.limit:given.limit)||'0','Authorised credit');now.limit=text(limit);if(!CREDITS.includes(now.credit)||limit<ZERO)no('Choose the credit control, and an authorised credit of 0 or more')}
-   if(Object.keys(now).some(name=>now[name]!==was[name]))this.need('credit.modify');Object.assign(record,now);
+   if(table==='customers')Object.assign(record,whereabouts(given,before||undefined));if(Object.keys(now).some(name=>now[name]!==was[name]))this.need('credit.modify');Object.assign(record,now);
   }
   if(table==='accounts'){const kept=given.type||before?.type||'';if(kept&&!KEPT.includes(kept))no('Choose the type of the account');record.type=kept}
   if(table==='terms')record={...record,days:count(given.days||'0','Days',0,3650),months:count(given.months||'0','Months',0,120),end:flag(given.end)};

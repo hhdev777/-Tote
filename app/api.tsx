@@ -8,7 +8,7 @@ export type Boot={state:'setup'|'signin'|'ready';company?:Company;user?:User;sit
 /** The branches picked at the top. Every list, inquiry and report shows only these; none picked means all. */
 let picked:string[]=[];
 export const pickSites=(sites:string[])=>{picked=sites};
-const SCOPED=['documents.list','bank.list','bank.open','choices','movements.list','entries.list','balances','stock.list','stock.expiry','stock.speed','statement','invoices.daily','events.list','discounts.list','sales.table','sales.detail','aged','cashiers','home','hub','dashboard','mails.list'];
+const SCOPED=['documents.list','bank.list','bank.open','choices','movements.list','entries.list','balances','stock.list','stock.expiry','stock.speed','statement','invoices.daily','events.list','discounts.list','sales.table','sales.detail','aged','cashiers','home','hub','dashboard','figures','customers.map','mails.list'];
 export class ApiError extends Error{constructor(message:string,public status:number){super(message)}}
 export async function api(action:string,rest:object={}):Promise<any>{
  let response:Response;
