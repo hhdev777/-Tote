@@ -2,7 +2,7 @@
 import {createContext,useCallback,useContext,useEffect,useState} from 'react';
 export type User={id?:number;username:string;name:string;role:string;permissions:string[];sites:string[];active:boolean;password?:string};
 export type Company=Record<string,any>;
-export type Site={code:string;name:string;region:string;active:boolean};
+export type Site={code:string;name:string;region:string;active:boolean;address?:string;phone?:string};
 export type Boot={state:'setup'|'signin'|'ready';company?:Company;user?:User;sites?:Site[];prefs?:Record<string,any>};
 /** The branches picked at the top. Every list, inquiry and report shows only these; none picked means all. */
 let picked:string[]=[];

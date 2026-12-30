@@ -17,16 +17,12 @@
 .cw .cw-jump>button{border:0;background:none;color:var(--sx-brand);text-decoration:underline}
 .cw .cw-words{width:220px;text-align:left}
 .cw .cw-cell[type=date]{text-align:left}
-.cw-print{display:none}
 @media print{
  .cw .sx-grid :is(th,td){height:auto;white-space:normal;overflow-wrap:anywhere}
  html,body,.application{background:#fff!important;height:auto!important}
  .cw .sf-section{box-shadow:none;border:1px solid var(--sx-line);break-inside:avoid}
  .cw .sx-title h1{font-size:22px}
  .application>:is(nav,header),.cw :is(.tote-sidebar,.sx-crumbs,.sx-arrows,.sx-actions,.sx-tabs,.sx-rail,.sf-head-tools,.sf-message,.cw-count){display:none!important}
- .cw-print{display:flex;gap:16px;align-items:center;margin-bottom:16px}
- .cw-print img{max-width:160px;max-height:64px}
- .cw-print span{display:block;white-space:pre-line}
  .sf.cw,.cw :is(.sx-page,.sx-body,.sx-main,.sx-grid){display:block;height:auto!important;overflow:visible!important;background:#fff}
 }
 .cw .sx-pill{white-space:normal}
@@ -147,7 +143,6 @@
 .cw td>input[type=checkbox]{display:block;width:18px;height:18px;min-height:0;margin:auto}
 .cw-to{margin:0 0 16px;overflow-wrap:anywhere;line-height:20px}
 .cw-to>*{display:block}
-.cw-print img{height:auto;object-fit:contain}
 .il{min-width:0}
 .il-1{margin-left:16px}.il-2{margin-left:32px}
 .cw .il-head{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:4px 10px;width:100%;min-height:36px;padding:4px 8px;border-radius:4px;text-align:left;overflow-wrap:anywhere}

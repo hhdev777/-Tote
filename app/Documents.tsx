@@ -4,6 +4,7 @@ import flow from '../lib/kinds.json';
 import {amount,api,day,quantity,typed,useLoad,useSave,useSession} from './api';
 import {crumbsOf} from './menu';
 import {Choice,Fields,Group,Jump,Message,Page,Section,Table,Text,Tick,type Button,type Column,type Rail} from './parts';
+import {PrintDocument} from './Print';
 import ToteSidebar from './ToteSidebar';
 
 type Row=Record<string,any>;
@@ -61,17 +62,16 @@ export function listPrice(product:Row|undefined,pack:string,rate:string,special?
  return write((own*UNIT*TWO+by)/(by*TWO));
 }
 const lotsOf=(line:Row)=>(line.lots||[]).filter((lot:Row)=>lot.lot).map((lot:Row)=>`${lot.lot} (${day(lot.expiry)}): ${quantity(lot.quantity)}`).join(', ');
-/** The company at the top of what is printed. */
-export function PrintHead({site}:{site?:string}){
- const {boot}=useSession(),company=boot.company!,branch=boot.sites?.find(one=>one.code===site);
- return <div className="cw-print"><img src={company.logo||'/assets/tote-logo.png'} alt=""/><div><b>{company.legalName}</b>{[branch&&`${branch.name} branch`,company.address,company.phone,company.taxNumber&&`Tax number ${company.taxNumber}`].filter(Boolean).map(line=><span key={String(line)}>{line}</span>)}</div></div>
+/** Every document of the same order, from the first to the last, with where each one stands. */
+function Chain({related,open}:{related:Row[];open:string}){
+ const {can,go}=useSession();return <Table label="Related documents" rows={related} empty="Nothing was made from it yet." columns={[{label:'Document',show:one=>KINDS[one.kind].title},{label:'Number',show:one=>one.number===open?<b>{one.number}</b>:<button type="button" onClick={()=>go(DOCUMENTS[one.kind].code,{number:one.number})}>{one.number}</button>},{label:'Date',show:one=>day(one.date)},{label:'Status',show:statusOf},{label:'Amount',right:true,show:one=>{const value=one.amount??one.total;return value?`${one.refund?'-':''}${amount(value)} ${one.currency||''}`:''}},{label:'Journal entry',show:one=>one.entry?can('entries.view')?<button type="button" onClick={()=>go('JOURNAL',{number:one.entry})}>{one.entry}</button>:one.entry:''}]}/>
 }
 /** One screen for every document: the records on the left, the open one or a new one on the right. */
 export default function Documents({kind}:{kind:string}){
  const {key,role,side:sideName}=KINDS[kind],side=SIDES[sideName],word=DOCUMENTS[kind],{boot,can,go,params,picked}=useSession(),company=boot.company!,own=company.currency,sites=boot.sites!.filter(one=>one.active),branch=(code?:string)=>boot.sites!.find(one=>one.code===code)?.name||'';
  const [asking,setAsking]=useState<{percent:string;reason:string}|null>(null),[note,setNote]=useState('');
  const list=useLoad<{total:number;documents:Row[]}>('documents.list',{kind}),rows=list.data?.documents||[],create=can(key+'.create'),isNew=create&&(params.has('new')||!!list.data&&!rows.length),open=isNew?'':params.get('number')||rows[0]?.number||'';
- const got=useLoad<{document:Row}>(open?'documents.get':null,{kind,number:open}),row=got.data?.document.number===open?got.data!.document:undefined,change=!!row&&can(key+'.modify')&&(role==='first'?!row.order:role==='order'&&!row.closed&&!row.bill&&row.paid===NOTHING&&!some(row,'delivered')),edit=isNew||change;
+ const got=useLoad<{document:Row;related:Row[]}>(open?'documents.get':null,{kind,number:open}),row=got.data?.document.number===open?got.data!.document:undefined,change=!!row&&can(key+'.modify')&&(role==='first'?!row.order:role==='order'&&!row.closed&&!row.bill&&row.paid===NOTHING&&!some(row,'delivered')),edit=isNew||change;
  const choices=useLoad<Row>(edit?'choices':null,{kind}),from:Row[]=choices.data?.from||[],products:Row[]=choices.data?.products||[],parties:Row[]=choices.data?.parties||[];
  const [draft,setDraft]=useState<Row|null>(null),[done,setDone]=useState(''),{error,busy,save,setError}=useSave(),place=isNew?'new '+(params.get('from')||''):open,[drawn,setDrawn]=useState(place);
  if(drawn!==place){setDrawn(place);setDraft(null);setError('');setAsking(null);setNote('')}
@@ -150,12 +150,13 @@ export default function Documents({kind}:{kind:string}){
   :row?.lines?<Table label="Lines" rows={row.lines as Row[]} empty="" columns={kept}/>:fixed?<Table label="Lines" rows={source!.lines as Row[]} empty="" columns={[...product,unit,show(word.quantity,'quantity',quantity),show('Gross price','grossPrice'),show('Discount %','discount',quantity),show('Line amount - tax','amount')]}/>
   :source?.lines?.length?<Table label="Lines" rows={source.lines as Row[]} empty="" columns={taking}/>:source&&role==='credit'?<p className="cw-note">The credit memo takes everything on this return, at the prices of its invoice.</p>:source&&role==='bill'?<p className="cw-note">The invoice takes everything on this document that was not returned, at the prices of the order.</p>:null;
  const totals=priced&&edit&&!fixed?{net:money(net),tax:money(tax),total:money(net+tax)}:row?.total?{net:amount(row.net),tax:amount(row.tax),total:amount(row.total)}:source?.net?{net:amount(source.net),tax:amount(source.tax),total:amount(source.total)}:source?.total&&fixed?{total:amount(source.total)}:null;
- const pay=role==='pay',manage=!pay&&(!!row||priced),tabs=[...(pay?['General']:[]),...(manage?['Management']:[]),...(table?['Lines']:[]),...(totals?['Valuation']:[])],loading=!list.data||open&&!row||edit&&!choices.data;
+ const chain=!!row&&!!sideName&&got.data!.related.length>0;
+ const pay=role==='pay',manage=!pay&&(!!row||priced),tabs=[...(pay?['General']:[]),...(manage?['Management']:[]),...(table?['Lines']:[]),...(totals?['Valuation']:[]),...(chain?['Related documents']:[])],loading=!list.data||open&&!row||edit&&!choices.data;
  const given:string=now.terms??party?.terms??'',termNames:[string,string][]=(choices.data?.terms||[]).map((one:Row)=>[one.code,one.name]),termField=edit&&(!customer||can('credit.modify'))?<Choice label="Payment term" width={240} empty="At once" options={withHeld(termNames,given)} value={given} onChange={terms=>set({terms})}/>:<Text label="Payment term" width={240} value={termNames.find(one=>one[0]===given)?.[1]||given||'At once'}/>;
  const title=isNew?`${word.title}: new`:open?`${word.title} ${open}`:word.title;
  return <Page crumbs={crumbsOf(word.code)} title={title} error={list.error||got.error||choices.error||error} notice={missing||done||undefined} onClose={()=>go('HOME')} buttons={buttons.map(button=>({...button,off:busy}))} arrows={[to(0),to(at-1),to(at+1),to(rows.length-1)]} tabs={loading||missing||!open&&!isNew?undefined:tabs} rail={rail}
   sidebar={<ToteSidebar initialWidth={284} sections={[word.list,'Last read'].map((title,i)=>{const held=(i?read.map(one=>rows.find(other=>other.number===one)).filter(Boolean) as Row[]:rows).map(one=>[one.number,day(one.date),one.partyName||(one.to?`To ${branch(one.to)||one.to}`:one.description)||'']),pages=Array.from({length:Math.ceil(held.length/50)},(_,n)=>held.slice(n*50,n*50+50));return {title,columns:[word.number,'Date',word.party||(kind==='transfer'?'To site':'Description')],widths:[170,92,160],rows:pages[0]||[],pages,captured:true}})} onSelect={one=>move({number:one[0]})}/>}>
-  <PrintHead site={row?.site}/>
+  {row&&!draft&&<PrintDocument row={row} extra={got.data!} numbers={{number:word.number,party:word.party}}/>}
   {list.data&&!open&&!isNew&&<Message>There are no {word.list.toLowerCase()} yet.</Message>}
   {!loading&&!missing&&(row||isNew)&&<>
    <Section title={KINDS[kind].title} home><Fields>
@@ -173,6 +174,7 @@ export default function Documents({kind}:{kind:string}){
     {row&&(row.first||row.order||row.move||row.back||row.bill||row.credit||row.entry)&&<Group title="Linked documents"><Fields>{link(side?.first?KINDS[side.first].title:'',side?.first,row.first)}{link(KINDS[side.order].title,side.order,row.order)}{link(KINDS[side.move].title,side.move,row.move)}{link(KINDS[side.back].title,side.back,row.back)}{link(KINDS[side.bill].title,side.bill,row.bill)}{link(KINDS[side.credit].title,side.credit,row.credit)}{row.entry&&<Jump label="Journal entry" value={row.entry} run={can('entries.view')?()=>go('JOURNAL',{number:row.entry}):undefined}/>}</Fields></Group>}</Section>}
    {table&&<Section title="Lines">{table}</Section>}
    {totals&&<Section title="Valuation"><Fields>{totals.net!==undefined&&<><Text label="Excluding tax" number width={180} value={totals.net}/><Text label="Tax" number width={180} value={totals.tax!}/></>}<Text label="Including tax" number width={180} value={totals.total}/>
-     {row&&role==='order'&&<><Text label="Returned or closed" number width={180} value={amount(row.reduced)}/><Text label="Paid" number width={180} value={amount(row.paid)}/><Text label="Left to pay" number width={180} value={money(number(row.total)-number(row.reduced)-number(row.paid))}/></>}</Fields></Section>}</>}
+     {row&&role==='order'&&<><Text label="Returned or closed" number width={180} value={amount(row.reduced)}/><Text label="Paid" number width={180} value={amount(row.paid)}/><Text label="Left to pay" number width={180} value={money(number(row.total)-number(row.reduced)-number(row.paid))}/></>}</Fields></Section>}
+   {chain&&<Section title="Related documents"><Chain related={got.data!.related} open={open}/></Section>}</>}
  </Page>
 }

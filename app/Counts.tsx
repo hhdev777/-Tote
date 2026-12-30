@@ -2,8 +2,9 @@
 import {useState} from 'react';
 import profile from '../lib/profile.json';
 import {amount,api,day,quantity,typed,useLoad,useSave,useSession} from './api';
-import {DOCUMENTS,PrintHead,statusOf} from './Documents';
+import {DOCUMENTS,statusOf} from './Documents';
 import {crumbsOf} from './menu';
+import {PrintDocument} from './Print';
 import {Choice,Fields,Message,Page,Section,Table,Text,Tick,type Button,type Column} from './parts';
 import ToteSidebar from './ToteSidebar';
 
@@ -31,7 +32,7 @@ export default function Counts(){
  return <Page crumbs={crumbsOf(CODE)} title={isNew?`${word.title}: new`:open?`${word.title} ${open}`:word.title} error={list.error||got.error||error} notice={done||undefined} onClose={()=>go('HOME')} buttons={buttons} arrows={[to(0),to(at-1),to(at+1),to(rows.length-1)]} tabs={row?['Lines']:undefined}
   rail={{...(create?{New:!isNew&&(()=>move({new:'1'}))}:{}),...(can('counts.modify')?{Save:edit&&!!draft&&!busy&&keep}:{}),...(create?{Create:isNew&&!!choices&&!busy&&make}:{}),...(create||can('counts.modify')?{Cancel:(!!draft||isNew&&rows.length>0)&&(()=>{setDraft(null);if(isNew)move({})})}:{}),Refresh:()=>{setDraft(null);again()},Print:!!row&&!draft&&(()=>window.print())}}
   sidebar={<ToteSidebar initialWidth={284} sections={[{title:word.list,columns:[word.number,'Date','Status'],widths:[170,92,120],rows:rows.map(one=>[one.number,day(one.date),statusOf(one)]),captured:true,single:true}]} onSelect={one=>move({number:one[0]})}/>}>
-  <PrintHead site={row?.site}/>{list.data&&!open&&!isNew&&<Message>There are no stock counts yet.</Message>}
+  {row&&!draft&&<PrintDocument row={row} extra={{}} numbers={{number:word.number,party:''}}/>}{list.data&&!open&&!isNew&&<Message>There are no stock counts yet.</Message>}
   {isNew&&choices&&<Section title="Stock count" home note="Lists what should be in stock now. Until the count is validated or released, the products on it cannot move at this branch."><Fields><Choice must label={word.site} required width={200} options={sites.map(one=>[one.code,`${one.name} (${one.code})`])} value={now.site} onChange={site=>set({site})}/><Text label={word.date} type="date" width={150} value={now.date} onChange={date=>set({date})}/><Text label="Description" limit={200} width={320} value={now.description} onChange={description=>set({description})}/></Fields>
    <Fields>{pick('Group','group',profile.groups.map(one=>[one,one]))}{pick('Category','category',named(choices.categories))}{pick('Brand','brand',named(choices.brands))}{pick('Product','product',named(choices.products))}</Fields><Tick label="Also products with no stock" help="For goods without an expiry date, in case some are found" checked={now.empty} onChange={empty=>set({empty})}/></Section>}
   {row&&<><Section title="Stock count" home><Fields><Text label={word.site} width={120} help={branch(row.site)} value={row.site}/><Text label={word.number} width={200} value={row.number}/><Text label={word.date} width={150} value={day(row.date)}/><Text label="Status" width={150} value={statusOf(row)}/><Text label="Description" width={320} value={row.description}/><Text label="Made by" width={180} help={[row.changedBy&&`Changed by ${row.changedBy}`,row.validatedBy&&`Validated by ${row.validatedBy}`].filter(Boolean).join(', ')||undefined} value={row.createdBy}/></Fields></Section>

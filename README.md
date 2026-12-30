@@ -56,6 +56,14 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   started and keeps it, with everything that follows from it. A new rate never changes earlier documents or reports.
 - The bell: new invoices (checked every 20 seconds), samples, discounts, goods that expire, stock below its minimum.
 
+## On paper
+
+- Print, on the right of a screen, prints a form of its own and not the screen: quote, order acknowledgment, delivery note, return note, invoice, credit memo, payment receipt, the same for purchases, stock receipts and issues, transfer note, and the count list with an empty column to write in.
+- A document is a letter on A4: the company and its logo, the address where the window of an envelope is, the facts, the lines, and at the foot the tax, the totals and, on an invoice, what was credited, paid and is still to pay. Prices are not printed on what goes with the goods.
+- A list is a report: title, date and user, what was asked for, the names of the columns on every page, and the total in the last line. A list of more than seven columns is printed on its side. Amounts in different currencies are not added up.
+- The measures and colours are in `app/print.css`, the forms in `app/Print.tsx`.
+- Every document of a sale or a purchase lists its related documents: quote, order, deliveries, returns, invoices, credit memos and payments, of the branches and kinds the user may see.
+
 ## This app's own choices
 
 - Tax is rounded on each line to 4 decimals. Direct invoicing is only for products not managed in stock.

@@ -1,0 +1,65 @@
+/* What is printed: documents as letters, and lists as reports. Measures and colours follow the report charter (see README.md, On paper):
+   A4 with margins of 1 cm, Arial, dark green bands, light green on every other line, thin silver lines under a total,
+   and the address where the window of an envelope is (4.5 cm from the top, 10 by 3.5 cm). */
+.pr,.pr-top{display:none}
+@media print{
+ .cw:has(.pr) :is(.sx-title,.sx-main>:not(.pr)){display:none!important}
+ .cw .sx-main{padding:0!important}
+ .pr,.pr-top{display:block;color:#000;font:9pt/1.35 Arial,Helvetica,sans-serif;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .pr *{box-sizing:border-box}
+ .application .pr :is(h1,b,p,span,small,address,dt,dd,th,td):not(#pr){font-family:Arial,Helvetica,sans-serif!important}
+ .pr :is(h1,p,dl,dd,address){margin:0;font-style:normal}
+ .pr table{width:100%;border-collapse:collapse;font:inherit}
+ .pr thead{display:table-header-group}
+ .pr tr{break-inside:avoid}
+ .pr :is(th,td){padding:.6mm 1.2mm;text-align:left;vertical-align:top;overflow-wrap:anywhere;color:#000;background:none;border:0;height:auto;white-space:normal;font-size:9pt}
+ .pr th{overflow-wrap:break-word}
+ .pr :is(th,td):first-child{padding-left:2.5mm}
+ .pr :is(th,td):last-child{padding-right:2.5mm}
+ .pr :is(th,td).pr-n{text-align:right}
+ .pr .pr-band th,.pr .pr-all td{background:#008469!important;color:#fff;font-weight:700!important;padding-block:.8mm;vertical-align:middle}
+ .pr .pr-lines tbody tr:nth-child(even) td{background:#f0ffe6}
+ .pr tr.pr-sum td{font-weight:700;background:none!important;border-bottom:1pt solid #c0c0c0;padding-bottom:1.5mm}
+ .pr small{display:block;font-size:8pt}
+ .pr-letter{display:flex;flex-direction:column;min-height:268mm}
+ .pr-head{display:flex;gap:6mm;min-height:35mm;padding-bottom:3mm}
+ .pr-from{flex:1 1 0;min-width:0;display:flex;gap:4mm;overflow-wrap:anywhere}
+ .pr-from img{flex:none;width:37mm;height:15mm;object-fit:contain;object-position:left top}
+ .pr-from span,.pr address span{display:block;white-space:pre-line}
+ .pr-name{flex:0 1 76mm;min-width:0;text-align:right;overflow-wrap:anywhere}
+ .application .pr h1:not(#pr){font-size:20pt!important;line-height:1.1!important;color:#000!important}
+ .application .pr th:not(#pr){font-size:9pt!important;line-height:1.35!important;font-weight:700!important}
+ .application .pr .pr-page th:not(#pr){font-size:12pt!important}
+ .pr tr.pr-break td{font-weight:700;background:none!important;padding-top:2.5mm;break-after:avoid}
+ .pr tr.pr-break{break-after:avoid}
+ .pr .pr-keep{white-space:nowrap}
+ .application .pr.pr-many .pr-lines :is(tr:not(.pr-page)>th,td):not(#pr){font-size:7pt!important;padding-inline:.7mm}
+ .pr-cover{display:flex;justify-content:space-between;gap:10mm;margin-bottom:6mm}
+ .pr-cover img{flex:none;width:37mm;height:15mm;object-fit:contain;object-position:left top}
+ .pr-cover>div{min-width:0;text-align:right;overflow-wrap:anywhere}
+ .pr-cover p{font-size:10pt;margin-top:2mm}
+ .pr-asked td:first-child{width:1%;white-space:nowrap}
+ .pr-name b{display:block;font-size:11pt;margin-top:2mm}
+ .pr-who{display:flex;gap:10mm;margin-bottom:6mm}
+ .pr address{flex:0 0 100mm;min-width:0;min-height:35mm;overflow-wrap:anywhere;font-size:10pt}
+ .pr-facts{flex:1 1 0;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:.6mm 4mm;align-content:start}
+ .pr-facts dt{font-weight:700}
+ .pr-facts dd{text-align:right;overflow-wrap:anywhere}
+ .pr-foot{margin-top:auto;padding-top:6mm;display:flex;gap:10mm;align-items:flex-start;break-inside:avoid}
+ .pr-foot>*{flex:1 1 0;min-width:0}
+ .pr-totals td:last-child{text-align:right}
+ .pr-totals tr td{border-bottom:.5pt solid #c0c0c0}
+ .pr-legal{padding-top:4mm;font-size:8pt;text-align:center;overflow-wrap:anywhere}
+ .pr .pr-page th{padding:0 0 1.5mm;font-size:12pt;font-weight:700!important;border-bottom:1pt solid #000}
+ .pr .pr-page span{float:right;padding-left:4mm;font-size:8pt;font-weight:400;line-height:16pt}
+ .pr .pr-gap th{height:3mm;padding:0}
+ .pr-asked{margin-bottom:5mm;width:126mm!important;max-width:100%;margin-left:auto!important}
+ .pr-asked tbody tr:nth-child(odd) td{background:#fff}
+ .pr-asked tbody tr:nth-child(even) td{background:#f0ffe6}
+ .pr .pr-count{min-width:22mm;border:.5pt solid #808080}
+ .pr-top{margin-bottom:4mm;padding-bottom:1.5mm;border-bottom:1pt solid #000;font-size:12pt;font-weight:700}
+ .pr-top span{float:right;font-size:8pt;font-weight:400;line-height:16pt}
+ .cw:has(.pr-top) .sf-section{break-inside:auto}
+ .cw:has(.pr-top) .sx-title{display:none!important}
+ .cw:has(.pr-top) :is(.sx-grid,.ct-table) th{background:#008469!important;color:#fff!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+}

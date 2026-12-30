@@ -245,6 +245,11 @@ async function flow(app,keys){
  await at('5','70');await at('5','69.9999','K1',400);await at('4','90');await at('4','89','K1',400);await at('10','80','C1');await at('10','79','C1',400);await at('9','90','C1');await at('9','80','C1',400);await create(seller,'order',{party:'C1',category:'Normal',lines:[{product:'CREAM',pack:'box',quantity:'1',grossPrice:'900'},{product:'CREAM',quantity:'1',grossPrice:'100'}]});
  assert.equal((await go(seller,'choices',{kind:'order'})).prices.length,3);
 
+ // Every document of an order, of the branches and kinds one may see, and what is still to pay on an invoice
+ const whole=await go(app,'documents.get',{kind:'invoice',number:later.number});assert.deepEqual(whole.related.map(one=>one.kind),['order','delivery','invoice','payment']);assert.deepEqual(whole.standing,{credited:'0.0000',paid:'100.0000',open:'0.0000'});assert.equal(whole.party.name,'Credit shop');assert.equal(whole.terms,'Terms EOM');
+ assert.deepEqual((await go(keeper,'documents.get',{kind:'delivery',number:gone1.number})).related.map(one=>one.kind),['order','delivery'].filter(kind=>roles.Warehouse.includes({order:'orders.view',delivery:'deliveries.view'}[kind])));assert.deepEqual((await go(app,'documents.get',{kind:'transfer',number:trip.number})).related,[]);
+ const half=await go(app,'documents.get',{kind:'invoice',number:owe.number});assert.deepEqual([half.standing.paid,half.standing.open],['1.0000','499.0000']);for(const [kind,number] of [['porder',cow.number],['receipt',cows.number],['pinvoice',debt.number]])assert.ok((await go(app,'documents.get',{kind,number})).related.length>=3);
+
  // The type of each account, for profit and loss and the balance sheet
  const chart=(await go(Accounts,'accounts.list',{})).accounts;assert.deepEqual(chart.filter(row=>row.code.startsWith('A')).map(row=>row.type),['Asset','Liability','Income','Expense','Asset','Liability','Asset']);await go(Accounts,'accounts.save',{record:{code:'R1',name:'Rent',type:'Other',active:true},isNew:true},400);await go(Accounts,'accounts.save',{record:{code:'R1',name:'Rent',type:'Expense',active:true},isNew:true});
  assert.ok((await go(Accounts,'balances',{})).balances.every(row=>row.type));

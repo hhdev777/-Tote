@@ -90,7 +90,7 @@ function aged(self:Request,r:Json):Json{
   return {...one,days:Math.max(days,0),partyName:nameOf(one.party),amount:text(one.amount),open:text(one.open)};
  });
  return {items:shown.sort((a,b)=>least(a.due,b.due)||least(a.number,b.number)),unposted,date:at,
-  parties:[...parties].sort((a,b)=>least(a[0],b[0])).map(([party,found])=>({party,partyName:nameOf(party),...Object.fromEntries(Object.entries(found).map(([key,value])=>[key,text(value)]))}))};
+  parties:[...parties].sort((a,b)=>least(a[0],b[0])).map(([party,found])=>({party,partyName:nameOf(party),phone:self.record(table,party)!.phone||'',...Object.fromEntries(Object.entries(found).map(([key,value])=>[key,text(value)]))}))};
 }
 /** Where one customer stands against the authorised credit. */
 function credit(self:Request,r:Json):Json{

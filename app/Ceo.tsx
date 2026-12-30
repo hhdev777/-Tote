@@ -4,6 +4,7 @@ import {createPortal} from 'react-dom';
 import {api,day,quantity,saveCsv,useLoad,useSession} from './api';
 import {change,COLORS,DESIGNS,full,GREY,Lines,MonthColumns,monthName,percent,Picture,said,short,useTip,useWidth,type Design,type Thing} from './charts';
 import Detail,{lastDay,NEXT,type Filters,type Step} from './Detail';
+import {PrintTop} from './Print';
 import {crumbsOf} from './menu';
 import {Page} from './parts';
 import Pick from './Pick';
@@ -47,6 +48,7 @@ export default function Ceo(){
  const file=()=>saveCsv('CEO table',[[title],['Product','Name','Group','Category','Brand','Sub brand','Quantity','Sales','Share',...months.map(one=>monthName(one,true))],...own.item.map(thing=>{const p=products.get(thing.key)!;return [thing.key,thing.name,p.group,p.categoryName,p.brandName,p.subBrand,full(thing.quantity),full(thing.net),percent(total?thing.net/total*100:0),...thing.months.map(full)]})]);
  const summary=DIMS.filter(([dim])=>shown[dim]?.length).map(([dim,label])=>`${label}: ${shown[dim]!.map(value=>names[dim].get(value)||value).join(', ')}`).join('. ');
  return <Page crumbs={crumbsOf('CEO')} title="CEO table" error={error} onClose={()=>go('HOME')} rail={{Refresh:load,Print:()=>window.print(),Export:own.item.length>0&&file}}>
+  <PrintTop title="CEO table" wide/>
   <div ref={ref} className={'ceo'+(table&&!data?' ceo-busy':'')}>
    <div className="ceo-top"><p>{title}</p><div>{[['Graphs',graphs,()=>keep({graphs:!graphs})],...(width>=1100&&graphs?[['Side by side',!!kept.side,()=>keep({side:!kept.side})]]:[]),['Each month',!!kept.months,()=>keep({months:!kept.months,view:'table'})]].map(([label,on,run])=><button type="button" key={label as string} className="ceo-switch" aria-pressed={on as boolean} onClick={run as ()=>void}>{label as string}</button>)}<button type="button" className="ceo-switch" disabled={!own.item.length} onClick={file}>Excel</button></div></div>
    <div className="ceo-filters"><label className="ceo-date"><span>From</span><input type="date" value={from} max={to} onChange={event=>{setDrill([]);setFrom(event.target.value)}}/></label><label className="ceo-date"><span>To</span><input type="date" value={to} min={from} onChange={event=>{setDrill([]);setTo(event.target.value)}}/></label>{(from!==start()||to!==today())&&<button type="button" className="ceo-switch" onClick={()=>{setDrill([]);setFrom(start());setTo(today())}}>Last 30 months</button>}

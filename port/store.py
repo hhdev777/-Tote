@@ -407,7 +407,8 @@ class Request:
             return self.list(r)
         if action == "documents.get":
             self.need(f"{self.kind(r.get('kind'))['key']}.view")
-            return {"document": self.named(self.load(r.get("number"), r["kind"]))}
+            document = self.load(r.get("number"), r["kind"])
+            return {"document": self.named(document), **self.around(document)}
         if action == "choices":
             return self.choices(r.get("kind"), r)
         if action == "create":
@@ -515,8 +516,8 @@ class Request:
         part = lambda *keys: {key: self.company[key] for key in keys}
         if not self.user:
             return {"state": "signin", "company": part("name", "logo")}
-        return {"state": "ready", "company": part("name", "logo", "currency", "site", "siteName", "legalName", "address", "phone", "taxNumber", "customerAccount", "supplierAccount", "bankAccount", "expiryDays", "fiscalYearStart"), "user": self.user,
-                "sites": [{key: site[key] for key in ("code", "name", "region", "active")} for site in self.all("sites") if site["code"] in self.mine()],
+        return {"state": "ready", "company": part("name", "logo", "currency", "site", "siteName", "legalName", "address", "phone", "email", "registrationNumber", "taxNumber", "customerAccount", "supplierAccount", "bankAccount", "expiryDays", "fiscalYearStart"), "user": self.user,
+                "sites": [{**{key: site[key] for key in ("code", "name", "region", "active")}, "address": site.get("address") or "", "phone": site.get("phone") or ""} for site in self.all("sites") if site["code"] in self.mine()],
                 "prefs": {row["key"]: json.loads(row["value"]) for row in self.rows("SELECT key,value FROM prefs WHERE user = ? ORDER BY key", self.user["id"])}}
 
     def setup(self, r):
@@ -840,6 +841,46 @@ class Request:
         if document.get("lines") and not self.can("margins.view"):  # What the goods cost is not for everyone
             document["lines"] = [{key: value for key, value in line.items() if key != "unitCost"} for line in document["lines"]]
         return document
+
+    def around(self, d):
+        """Who a document is for, how an invoice stands, and every document of the same order, from the quote to the payments, of the branches and kinds one may see."""
+        kind = KINDS[d["kind"]]
+        side = SIDES.get(kind["side"])
+        if not side:
+            return {"related": []}
+        find = lambda number, kind: self.stored("SELECT payload FROM documents WHERE number = ? AND kind = ?", number, kind) if number else None
+        party = self.record(side["parties"], d["party"]) if d["party"] else None
+        order = find(d["number"] if kind["role"] == "order" else d["order"], side["order"])
+        later = [side[role] for role in ("move", "back", "bill", "credit", "pay")]
+        made = [json.loads(row["payload"]) for row in self.rows(f"SELECT payload FROM documents WHERE customer = ? AND kind IN ({marks(later)}) AND json_extract(payload,'$.order') = ? ORDER BY id", order["party"], *later, order["number"])] if order else []
+        first, mine = find(order.get("first"), side["first"]) if order else None, self.mine()
+        chain = [one for one in (first, order) if one] + [document for one in later for document in made if document["kind"] == one]
+        found = {"related": [self.named(one) for one in chain if one["site"] in mine and self.can(f"{KINDS[one['kind']]['key']}.view")]}
+        if party:
+            found["party"] = {key: party.get(key) or "" for key in ("name", "address", "phone", "email", "taxNumber")}
+        if d.get("terms"):
+            found["terms"] = (self.record("terms", d["terms"]) or {}).get("name") or d["terms"]
+        if kind["role"] == "bill":
+            found["standing"] = self.standing(d["number"], made, side)
+        return found
+
+    def standing(self, number, made, side):
+        """What was credited and paid on an invoice, in its own currency. Payments of the order go to its invoices, the first due first."""
+        bills = {one["number"]: {"number": one["number"], "due": one.get("due") or one["date"], "open": saved(one["total"]), "credited": 0, "paid": 0} for one in made if one["kind"] == side["bill"]}
+        pool = 0
+        for one in made:
+            if one["kind"] == side["credit"] and one["bill"] in bills:
+                bills[one["bill"]]["open"] -= saved(one["total"])
+                bills[one["bill"]]["credited"] += saved(one["total"])
+            elif one["kind"] == side["pay"]:
+                pool += -saved(one["amount"]) if one.get("refund") else saved(one["amount"])
+        for bill in bills.values():
+            if bill["open"] < 0:
+                pool, bill["open"] = pool - bill["open"], 0
+        for bill in sorted(bills.values(), key=lambda bill: (bill["due"], bill["number"])):
+            part = max(0, min(pool, bill["open"]))
+            pool, bill["open"], bill["paid"] = pool - part, bill["open"] - part, part
+        return {key: text(bills[number][key]) for key in ("credited", "paid", "open")}
 
     def list(self, r):
         self.need(f"{self.kind(r.get('kind'))['key']}.view")

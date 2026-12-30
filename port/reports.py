@@ -157,7 +157,7 @@ def aged(self, r):
         party[part], party["total"] = party[part] + one["open"], party["total"] + one["open"]
         one |= {"days": max(days, 0), "partyName": self.record(table, one["party"])["name"], "amount": text(one["amount"]), "open": text(one["open"])}
     return {"items": sorted(items, key=lambda one: (one["due"], one["number"])), "unposted": unposted, "date": at,
-            "parties": [{"party": code, "partyName": self.record(table, code)["name"], **{key: text(value) for key, value in found.items()}} for code, found in sorted(parties.items())]}
+            "parties": [{"party": code, "partyName": self.record(table, code)["name"], "phone": self.record(table, code).get("phone") or "", **{key: text(value) for key, value in found.items()}} for code, found in sorted(parties.items())]}
 
 
 def credit(self, r):

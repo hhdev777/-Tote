@@ -176,7 +176,7 @@ export class Request{
    case 'users.list':this.admin();return {users:this.rows('SELECT * FROM users ORDER BY id').map(person)};
    case 'users.save':this.admin();return this.saveUser(object(r.user,'User'),token);
    case 'documents.list':return this.list(r);
-   case 'documents.get':{const kind=this.kind(r.kind);this.need(`${kind.key}.view`);return {document:this.named(this.load(r.number,r.kind))}}
+   case 'documents.get':{const kind=this.kind(r.kind);this.need(`${kind.key}.view`);const document=this.load(r.number,r.kind);return {document:this.named(document),...this.around(document)}}
    case 'choices':return this.choices(String(r.kind),r);
    case 'create':{const kind=this.kind(r.kind);this.need(`${kind.key}.${r.number?'modify':'create'}`);const document=this.create(String(r.kind),r);return r.kind==='order'?{document,warning:this.over(document.party)}:{document}}
    case 'release':this.need('counts.modify');return {document:this.release(r.number)};
@@ -233,8 +233,8 @@ export class Request{
  private boot():Json{
   if(!this.company)return {state:'setup'};
   const {name,logo}=this.company;if(!this.user)return {state:'signin',company:{name,logo}};
-  const {currency,site,siteName,legalName,address,phone,taxNumber,customerAccount,supplierAccount,bankAccount,expiryDays,fiscalYearStart}=this.company,mine=this.mine();return {state:'ready',company:{name,logo,currency,site,siteName,legalName,address,phone,taxNumber,customerAccount,supplierAccount,bankAccount,expiryDays,fiscalYearStart},user:this.user,
-   sites:this.all('sites').filter(site=>mine.includes(site.code)).map(({code,name,region,active})=>({code,name,region,active})),
+  const {currency,site,siteName,legalName,address,phone,email,registrationNumber,taxNumber,customerAccount,supplierAccount,bankAccount,expiryDays,fiscalYearStart}=this.company,mine=this.mine();return {state:'ready',company:{name,logo,currency,site,siteName,legalName,address,phone,email,registrationNumber,taxNumber,customerAccount,supplierAccount,bankAccount,expiryDays,fiscalYearStart},user:this.user,
+   sites:this.all('sites').filter(site=>mine.includes(site.code)).map(({code,name,region,active,address,phone})=>({code,name,region,active,address:address||'',phone:phone||''})),
    prefs:Object.fromEntries(this.rows('SELECT key,value FROM prefs WHERE user = ? ORDER BY key',this.user.id).map(row=>[row.key,JSON.parse(row.value)]))};
  }
  private setup(r:Json):Reply{
@@ -413,6 +413,23 @@ export class Request{
   const side=sides[kinds[document.kind].side],shown:Json={...document,partyName:side&&document.party?this.record(side.parties,document.party)?.name||'':''};
   if(shown.lines&&!this.can('margins.view'))shown.lines=shown.lines.map(({unitCost:_,...line}:Json)=>line); // What the goods cost is not for everyone
   return shown;
+ }
+ /** Who a document is for, how an invoice stands, and every document of the same order, from the quote to the payments, of the branches and kinds one may see. */
+ private around(d:Json):Json{
+  const kind=kinds[d.kind],side=sides[kind.side];if(!side)return {related:[]};
+  const party=d.party?this.record(side.parties,d.party):null,root=kind.role==='order'?d.number:d.order,order=root?this.stored('SELECT payload FROM documents WHERE number = ? AND kind = ?',root,side.order):null;
+  const later=['move','back','bill','credit','pay'].map(role=>side[role] as string),made=order?this.rows(`SELECT payload FROM documents WHERE customer = ? AND kind IN (${marks(later)}) AND json_extract(payload,'$.order') = ? ORDER BY id`,order.party,...later,order.number).map(row=>JSON.parse(row.payload) as Json):[];
+  const first=order?.first?this.stored('SELECT payload FROM documents WHERE number = ? AND kind = ?',order.first,side.first):null,mine=this.mine(),chain=[...(first?[first]:[]),...(order?[order]:[]),...later.flatMap(one=>made.filter(document=>document.kind===one))];
+  return {related:chain.filter(one=>mine.includes(one.site)&&this.can(`${kinds[one.kind].key}.view`)).map(one=>this.named(one)),...(party?{party:{name:party.name,address:party.address||'',phone:party.phone||'',email:party.email||'',taxNumber:party.taxNumber||''}}:{}),
+   ...(d.terms?{terms:this.record('terms',d.terms)?.name||d.terms}:{}),...(kind.role==='bill'?{standing:this.standing(d.number,made,side)}:{})};
+ }
+ /** What was credited and paid on an invoice, in its own currency. Payments of the order go to its invoices, the first due first. */
+ private standing(number:string,made:Json[],side:Json):Json{
+  const bills=made.filter(one=>one.kind===side.bill).map(one=>({number:one.number as string,due:(one.due||one.date) as string,open:saved(one.total),credited:ZERO,paid:ZERO}));let pool=ZERO;
+  for(const one of made){if(one.kind===side.credit){const bill=bills.find(bill=>bill.number===one.bill);if(bill){bill.open-=saved(one.total);bill.credited+=saved(one.total)}}else if(one.kind===side.pay)pool+=one.refund?-saved(one.amount):saved(one.amount)}
+  for(const bill of bills)if(bill.open<ZERO){pool-=bill.open;bill.open=ZERO}
+  for(const bill of [...bills].sort((a,b)=>a.due<b.due?-1:a.due>b.due?1:a.number<b.number?-1:1)){const part=pool<=ZERO?ZERO:pool<bill.open?pool:bill.open;pool-=part;bill.open-=part;bill.paid=part}
+  const {credited,paid,open}=bills.find(bill=>bill.number===number)!;return {credited:text(credited),paid:text(paid),open:text(open)};
  }
  private list(r:Json):Json{
   this.need(`${this.kind(r.kind).key}.view`);
