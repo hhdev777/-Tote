@@ -9,6 +9,7 @@
     "start:python": "python3 -m port.web",
     "test": "node scripts/check-flow.mjs",
     "test:pages": "node scripts/check-pages.mjs",
+    "trial": "node scripts/trial.mjs",
     "backup": "node scripts/backup.mjs"
   },
   "dependencies": {

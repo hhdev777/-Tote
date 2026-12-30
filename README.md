@@ -13,6 +13,14 @@ Sales, purchasing, stock and accounts for a distributor with several branches. S
 Both versions use one database, on this computer only: `~/Library/Application Support/tote/tote.sqlite`.
 Set `TOTE_DB` to use another file. One database holds one company.
 
+## Try it with sample data
+
+    npm run trial           # http://127.0.0.1:3402
+
+It makes a trial company the first time, with invented products, customers and a year of sales, in a database and with a sign-in of
+its own: `~/Library/Application Support/tote-trial/`. The user names and passwords are in `sign-in.txt` there. Nothing in it touches
+the real company. To start the trial again, stop it, move that folder to the Trash and run the command again.
+
 ## Start the company
 
 1. Create company opens on the first visit, already filled in from `lib/profile.json`: Distribution Nigeria Ltd, naira, the branches

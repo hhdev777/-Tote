@@ -17,6 +17,8 @@ from port.store import REMEMBER_SECONDS, Store
 
 PAGES = Path(__file__).resolve().parents[1] / "ui-build"
 LIMIT = 1024 * 1024
+# Browsers share cookies between ports, so a second company on this computer needs a name of its own (scripts/trial.mjs)
+COOKIE = os.environ.get("TOTE_COOKIE", "") if re.fullmatch("[a-z_]{1,40}", os.environ.get("TOTE_COOKIE", "")) else "tote_session"
 REASONS = {200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 409: "Conflict",
            413: "Content Too Large", 429: "Too Many Requests", 500: "Internal Server Error"}
 SAFE = [("X-Frame-Options", "DENY"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer")]
@@ -48,7 +50,7 @@ def application(environ, start_response):
             given = json.loads(environ["wsgi.input"].read(int(length)).decode("utf-8"))
         except (ValueError, RecursionError):
             return answer(400, {"error": "Request is not valid"})
-        cookie = re.search(r"(?:^|; )tote_session=([0-9a-f]{64})(?:;|$)", environ.get("HTTP_COOKIE", ""))
+        cookie = re.search(rf"(?:^|; ){COOKIE}=([0-9a-f]{{64}})(?:;|$)", environ.get("HTTP_COOKIE", ""))
         try:
             status, body, token = Store().handle(given, cookie[1] if cookie else "")
         except Exception:
@@ -56,7 +58,7 @@ def application(environ, start_response):
             return answer(500, {"error": "Something went wrong. Nothing was saved."})
         # Without Remember me the cookie goes when the browser closes, and the session ends after 12 hours in any case.
         age = "; Max-Age=0" if not token else f"; Max-Age={REMEMBER_SECONDS}" if given.get("remember") is True else ""
-        keep = [] if token is None else [("Set-Cookie", f"tote_session={token}; Path=/; HttpOnly; SameSite=Strict{age}")]
+        keep = [] if token is None else [("Set-Cookie", f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict{age}")]
         return answer(status, body, "application/json", *keep)
     if method not in ("GET", "HEAD"):
         return answer(405, {"error": "Request not allowed"})
