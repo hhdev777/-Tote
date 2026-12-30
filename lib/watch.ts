@@ -4,6 +4,8 @@ import watch from './watch.json';
 import type {Request} from './store';
 
 type Json=Record<string,any>;
+/** Whether this is Tote on the internet (lib/cloud.ts), and not on a computer of one's own. */
+export const CLOUD=process.env.TOTE_CLOUD==='1';
 export type Caller={ip:string;agent:string};
 export const NOBODY_THERE:Caller={ip:'127.0.0.1',agent:''};
 const SAME=90,NEW=1800,DAYS=180,FAST=300,LISTS=10,MOST=5000;
@@ -64,4 +66,4 @@ export function signs(self:Request):Json{
 export function signsSeen(self:Request):Json{self.admin();self.keepPref('signs',String(self.now));return {}}
 export const isHere=(host:string)=>/^(127\.0\.0\.1|localhost)(:[0-9]+)?$/.test(host);
 /** Where a request comes from. From outside, the service that carries the pages names the address; nobody else can reach this computer. */
-export function callerOf(headers:Headers,here:boolean):Caller{const ip=headers.get('cf-connecting-ip')||'';return {ip:here?'127.0.0.1':/^[0-9a-fA-F:.]{2,45}$/.test(ip)?ip:'Unknown',agent:headers.get('user-agent')||''}}
+export function callerOf(headers:Headers,here:boolean):Caller{const ip=headers.get(CLOUD?'x-real-ip':'cf-connecting-ip')||'';return {ip:here?'127.0.0.1':/^[0-9a-fA-F:.]{2,45}$/.test(ip)?ip:'Unknown',agent:headers.get('user-agent')||''}}

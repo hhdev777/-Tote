@@ -1,0 +1,4 @@
+port/
+scripts/check-*.mjs
+*.sqlite*
+.env*

@@ -13,17 +13,21 @@
     "test:pages": "node scripts/check-pages.mjs",
     "trial": "node scripts/trial.mjs",
     "backup": "node scripts/backup.mjs",
-    "share": "node scripts/share.mjs"
+    "share": "node scripts/share.mjs",
+    "cloud:fill": "node scripts/cloud.mjs fill",
+    "cloud:save": "node scripts/cloud.mjs save"
   },
   "dependencies": {
     "next": "16.5.3",
+    "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "typescript": "7.0.2",
     "@types/node": "26.6.5",
+    "@types/pg": "8.23.1",
     "@types/react": "19.3.0",
-    "@types/react-dom": "19.3.0"
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.0.2"
   }
 }

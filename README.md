@@ -117,11 +117,21 @@ Setup, **Temporary links** (administrators). A link signs one person in without 
 digest is kept. It ends by itself, with **End now**, with a new link, and when the person is made inactive, gets a new password or becomes
 an administrator. Whoever is signed in with it is signed out at the same time.
 
-### Share it
+### On the internet
 
-Tote answers on this computer only. `npm run share` opens the trial company to other places for 3 days, through a temporary Cloudflare address
-(needs `cloudflared`; the computer must stay on). Make the links after it has started. `npm run share -- 3401 3` opens the real company: never
-before its administrator is created, because the first visitor creates it. Ctrl+C closes it.
+The trial company is at https://tote-trial.vercel.app (Vercel project `tote-trial`, free Neon Postgres `tote-trial-db`, both in Frankfurt).
+Sign in there and make the links there: they carry that address and work anywhere. It has its own data, started as a copy of the trial on this
+computer; what is entered in one does not appear in the other. The real company is not on the internet.
+
+- `lib/cloud.ts` keeps the database in Postgres: a request takes the pages that changed, does its work and saves what it changed, one request
+  at a time. `TOTE_CLOUD=1` turns it on; without it nothing changes. Only the React version runs there.
+- `DATABASE_URL=… npm run cloud:fill -- file.sqlite` puts a company there once (without sessions, links and log) and refuses if one is there.
+  `npm run cloud:save -- file.sqlite` brings a copy back. `node scripts/check-cloud.mjs` proves two running copies agree.
+- `vercel deploy --prod` publishes an update; people who have Tote open are offered to load it.
+- Emails that wait are not sent from there.
+
+`npm run share` is the other way: it opens the trial on this computer to other places for 3 days, through a temporary Cloudflare address
+(needs `cloudflared`; the computer must stay on, and the address must answer before links are made).
 
 ## User log and signs of copying
 

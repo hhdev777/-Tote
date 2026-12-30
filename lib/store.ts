@@ -11,7 +11,7 @@ import flow from './kinds.json';
 import lists from './lists.json';
 import profile from './profile.json';
 import {REPORTS} from './reports';
-import {act,log,NOBODY_THERE,sign,signs,signsSeen,TABLES as WATCHED,told,watched,type Caller} from './watch';
+import {CLOUD,act,log,NOBODY_THERE,sign,signs,signsSeen,TABLES as WATCHED,told,watched,type Caller} from './watch';
 
 type Json=Record<string,any>;
 type User={id:number;username:string;name:string;role:string;permissions:string[];sites:string[];active:boolean};
@@ -47,7 +47,7 @@ const no=(message:string,status=400):never=>{throw new Refused(message,status)};
 
 export const databasePath=()=>process.env.TOTE_DB||join(homedir(),'Library/Application Support/tote/tote.sqlite');
 /** The address Tote is open at for other places, while scripts/share.mjs runs. Otherwise it answers on this computer only. */
-export function outside():string{try{const found=readFileSync(join(dirname(databasePath()),'address.txt'),'utf8').trim();return /^https:\/\/[a-z0-9.-]{4,200}$/.test(found)?found:''}catch{return ''}}
+export function outside():string{if(CLOUD)return process.env.TOTE_ADDRESS||`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;try{const found=readFileSync(join(dirname(databasePath()),'address.txt'),'utf8').trim();return /^https:\/\/[a-z0-9.-]{4,200}$/.test(found)?found:''}catch{return ''}}
 
 // Amounts are whole ten-thousandths, rounded half away from zero.
 export const UNIT=BigInt(10000),ZERO=BigInt(0),TWO=BigInt(2),HUNDRED=BigInt(100)*UNIT;
@@ -141,7 +141,7 @@ export class Store{
  private within(work:(self:Request)=>Reply,refused:(self:Request,error:Refused)=>void=()=>{}):Reply{
   mkdirSync(dirname(this.path),{recursive:true,mode:0o700});const db=new DatabaseSync(this.path);
   try{
-   db.exec(`PRAGMA busy_timeout=10000; PRAGMA journal_mode=WAL;
+   db.exec(`PRAGMA busy_timeout=10000; PRAGMA journal_mode=${CLOUD?'DELETE':'WAL'};
     CREATE TABLE IF NOT EXISTS company (id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL, role TEXT NOT NULL, permissions TEXT NOT NULL, sites TEXT NOT NULL, active INTEGER NOT NULL, password TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user INTEGER NOT NULL, expires INTEGER NOT NULL);

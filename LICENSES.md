@@ -4,6 +4,7 @@
   SIL Open Font License 1.1, https://openfontlicense.org (older versions: Apache License 2.0).
 - Icons (`lib/tote-icons.json`): Lucide, https://lucide.dev. ISC License, Copyright (c) Lucide Contributors. Some come from Feather,
   MIT License, Copyright (c) Cole Bemis.
+- Postgres driver (`pg`, only on the internet): MIT License, Copyright (c) 2010-2020 Brian Carlson.
 - Map of Nigeria (`lib/nigeria.json`): Natural Earth, public domain, https://www.naturalearthdata.com.
 
 ISC License: Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted,

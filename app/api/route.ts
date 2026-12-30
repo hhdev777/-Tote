@@ -1,6 +1,7 @@
 // © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
+import {kept} from '../../lib/cloud';
 import {deliver} from '../../lib/mail';
-import {callerOf,isHere} from '../../lib/watch';
+import {callerOf,CLOUD,isHere} from '../../lib/watch';
 import {outside,Store,REMEMBER_SECONDS} from '../../lib/store';
 
 export const runtime='nodejs';
@@ -16,7 +17,7 @@ const answer=(status:number,body:object,headers:Record<string,string>={})=>Respo
 export async function POST(request:Request){
  // Only this computer and the address it is shared at, and only this app's own pages.
  const host=request.headers.get('host')||'',origin=request.headers.get('origin'),here=isHere(host),caller=callerOf(request.headers,here);
- if(origin!==(here?`http://${host}`:outside())||origin!==`${here?'http':'https'}://${host}`){new Store().strange(caller,origin?'Called from another site':"Read without the app's pages",origin||caller.agent);return answer(403,{error:'Request not allowed'})}
+ if(origin!==(here?`http://${host}`:outside())||origin!==`${here?'http':'https'}://${host}`){await kept(()=>new Store().strange(caller,origin?'Called from another site':"Read without the app's pages",origin||caller.agent));return answer(403,{error:'Request not allowed'})}
  if(request.headers.get('content-type')!=='application/json')return answer(403,{error:'Request not allowed'});
  if(Number(request.headers.get('content-length')||0)>LIMIT)return answer(413,{error:'Request is too large'});
  let given:unknown;
@@ -24,8 +25,8 @@ export async function POST(request:Request){
  const token=SESSION.exec(request.headers.get('cookie')||'')?.[1]||'';
  try{
   // Without Remember me the cookie goes when the browser closes, and the session ends after 12 hours in any case.
-  const reply=new Store().handle(given,token,caller);
-  if(reply.status===200&&MAILS.includes(String((given as {action?:unknown}).action)))deliver().catch(console.error); // The answer does not wait for the mail server
+  const reply=await kept(()=>new Store().handle(given,token,caller));
+  if(!CLOUD&&reply.status===200&&MAILS.includes(String((given as {action?:unknown}).action)))deliver().catch(console.error); // The answer does not wait for the mail server
   return answer(reply.status,reply.body,reply.token===undefined?{}:{'Set-Cookie':`${COOKIE}=${reply.token}; Path=/; HttpOnly; SameSite=Strict${here?'':'; Secure'}${reply.token?(given as {remember?:unknown}).remember===true?`; Max-Age=${REMEMBER_SECONDS}`:'':'; Max-Age=0'}`});
  }catch(error){console.error(error);return answer(500,{error:'Something went wrong. Nothing was saved.'})}
 }
