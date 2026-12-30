@@ -1,0 +1,33 @@
+.tote-sidebar{position:relative;flex:0 0 auto;height:100%;min-width:176px;max-width:calc(100vw - 220px);padding-right:16px;box-sizing:border-box;background:white;border-right:1px solid #ccd6db;overflow:hidden;font-family:OpenSans,Arial,sans-serif;color:#000000e6}
+.tote-sidebar button{display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:#335b70;cursor:pointer;padding:4px;font:inherit}
+.tote-sidebar button:disabled{opacity:.35;cursor:default}
+.tote-sidebar.tote-sidebar-hidden{width:16px!important;min-width:16px;max-width:16px;padding-right:0}
+.tote-sidebar-sections{height:100%;display:flex;flex-direction:column;min-height:0}
+.tote-sidebar-section{display:flex;flex-direction:column;flex:0 0 29px;min-height:29px;min-width:0}
+.tote-sidebar-active{flex:1}
+.tote-sidebar button.tote-sidebar-heading{flex:0 0 29px;min-height:29px;box-sizing:border-box;border-bottom:1px solid #ddd;padding:4px 12px;display:flex;justify-content:space-between;gap:8px;font:400 17.78px/20px OpenSans,Arial;white-space:nowrap;color:#000000e6;background:white}
+.tote-sidebar-heading>span{overflow:hidden;text-overflow:ellipsis}
+.tote-sidebar-heading>svg{flex-shrink:0}
+.tote-sidebar-panel{padding:4px 4px 0;flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;background:white}
+.tote-sidebar-table-scroll{overflow:auto;flex:1;min-height:0}
+.tote-sidebar-table-scroll table{width:100%;border-collapse:collapse;table-layout:fixed}
+.tote-sidebar-table-scroll td button{padding:0;color:inherit;font:inherit;text-align:left;justify-content:flex-start;white-space:nowrap}
+.tote-sidebar-empty{flex:0 0 89.2px;width:201.6px;max-width:calc(100% - 8px);height:89.2px;background:#f5f5f5;display:flex;align-items:center;justify-content:center;text-align:center;color:#999;font:700 16.8px/25.2px OpenSans,Arial;margin:0;box-sizing:border-box;padding:5px}
+.tote-sidebar-grip{position:absolute;right:0;top:0;bottom:0;width:16px;border-left:1px solid #ccd6db;background-color:#f2f5f6;background-image:radial-gradient(#bac6cc .8px,transparent .8px);background-size:4px 5px;background-position:center;cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center}
+.tote-sidebar-grip>button{background:#f2f5f6;padding:4px 0;cursor:pointer}
+.tote-sidebar-grip:focus-visible{outline:2px solid #ffbc19;outline-offset:-1px}
+.tote-sidebar-panel-maximized{position:fixed;inset:48px 0 0;z-index:900;padding:14px;box-sizing:border-box;background:white}
+.tote-sidebar-panel-maximized .tote-sidebar-tools{height:24px;min-height:24px;flex-basis:24px;padding-left:0}
+.tote-sidebar-notice{font-size:12px;background:#fff4d9;padding:6px;display:flex;gap:8px;align-items:center;justify-content:space-between;margin:0}
+@media(max-width:650px){
+.tote-sidebar{max-width:65vw;min-width:136px}
+}
+.tote-sidebar button.tote-sidebar-heading{font-weight:700}
+.tote-sidebar.tote-sidebar-hidden .tote-sidebar-grip>button{position:absolute;inset:0;width:100%;height:100%;min-height:44px;display:flex;align-items:center;justify-content:center;padding:0;background:#f2f5f6;cursor:pointer;z-index:1}
+.tote-sidebar.tote-sidebar-hidden .tote-sidebar-grip>button svg{flex-shrink:0}
+.tote-sidebar-grip>button:focus-visible{outline:2px solid #ffbc19;outline-offset:-2px}
+@media(max-width:767px){
+.tote-sidebar:not(.tote-sidebar-hidden){position:absolute;z-index:8;top:0;bottom:0;left:0;max-width:calc(100% - 16px);padding:0 0 0 16px;box-shadow:var(--sx-card)}
+.tote-sidebar:not(.tote-sidebar-hidden) .tote-sidebar-grip{left:0;right:auto}
+.tote-sidebar:not(.tote-sidebar-hidden)+*{margin-left:16px}
+}

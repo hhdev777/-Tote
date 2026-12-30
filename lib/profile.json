@@ -1,0 +1,16 @@
+{
+ "groups": ["Grocery", "Non-Grocery"],
+ "company": {
+  "name": "Distribution Nigeria Ltd", "legalName": "Distribution Nigeria Ltd", "country": "NG", "currency": "NGN", "fiscalYearStart": "01/01",
+  "site": "LAG", "siteName": "Lagos", "expiryDays": "90"
+ },
+ "sites": [
+  {"code": "LAG", "name": "Lagos", "region": "Lagos"},
+  {"code": "ABJ", "name": "Abuja", "region": "Abuja"},
+  {"code": "PHC", "name": "Port Harcourt", "region": "PHC"}
+ ],
+ "categories": [
+  {"code": "FOOD", "name": "Food", "group": "Grocery"},
+  {"code": "COSMETICS", "name": "Cosmetics", "group": "Non-Grocery"}
+ ]
+}

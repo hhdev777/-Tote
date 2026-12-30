@@ -1,0 +1,734 @@
+// The whole business logic: company, people, permissions, customers, products and the sales documents.
+// port/store.py is the same code in Python, on the same database file: change both together (scripts/check-flow.mjs compares them).
+import {DatabaseSync} from 'node:sqlite';
+import {createHash,randomBytes,scryptSync,timingSafeEqual} from 'node:crypto';
+import {mkdirSync} from 'node:fs';
+import {homedir} from 'node:os';
+import {dirname,join} from 'node:path';
+import access from './permissions.json';
+import flow from './kinds.json';
+import lists from './lists.json';
+import profile from './profile.json';
+import {REPORTS} from './reports';
+
+type Json=Record<string,any>;
+type User={id:number;username:string;name:string;role:string;permissions:string[];sites:string[];active:boolean};
+export type Reply={status:number;body:Json;/** A new session token, or '' to sign out. */token?:string};
+
+export const ADMIN='Administrator';
+export const SESSION_SECONDS=12*60*60;
+/** For someone who ticks Remember me. The number of days is this app's own choice. */
+export const REMEMBER_SECONDS=30*24*60*60;
+const TRIES=5,LOCK_SECONDS=5*60;
+const PERMISSIONS=access.functions.flatMap(f=>f.actions.map(a=>`${f.key}.${a}`));
+const ROLES=Object.keys(access.roles);
+const COUNTRIES=new Set(lists.countries.map(c=>c[0])),CURRENCIES=new Set(lists.currencies.map(c=>c[0]));
+const CODE=/^[A-Z0-9][A-Z0-9_-]{0,19}$/,USERNAME=/^[a-z0-9][a-z0-9._-]{2,31}$/,ACCOUNT=/^[A-Z0-9]{1,20}$/;
+const NUMBER=/^-?[0-9]{1,15}(\.[0-9]{1,8})?$/;
+const {kinds,sides,accounts:ACCOUNTS}=flow as unknown as {kinds:Record<string,{key:string;title:string;side:string;role:string}>;sides:Record<string,Json>;accounts:Record<string,string>};
+const PREFIXES:[string,string][]=[...Object.entries(kinds).map(([key,kind]):[string,string]=>[key,kind.title]),['entry','Journal entry']];
+const TABLES:Record<string,string>={customers:'Customer',suppliers:'Supplier',products:'Product',taxes:'Tax',rules:'Tax determination',accounts:'Account',categories:'Category',brands:'Brand',currencies:'Currency',sites:'Branch'};
+/** Tables that share a permission. */
+const HOLDERS:Record<string,string>={rules:'taxes',categories:'products',brands:'products'};
+const SHORT=/^[A-Z0-9]{1,5}$/,GROUPS=profile.groups;
+/** What a person's own choices on a screen may take. */
+const LONG=4000;
+export const LISTED=500;
+
+export class Refused extends Error{constructor(message:string,public status=400){super(message)}}
+const no=(message:string,status=400):never=>{throw new Refused(message,status)};
+
+export const databasePath=()=>process.env.TOTE_DB||join(homedir(),'Library/Application Support/tote/tote.sqlite');
+
+// Amounts are whole ten-thousandths, rounded half away from zero.
+export const UNIT=BigInt(10000),ZERO=BigInt(0),TWO=BigInt(2),HUNDRED=BigInt(100)*UNIT;
+export const divide=(top:bigint,bottom:bigint)=>{const size=top<ZERO?-top:top,result=(size*TWO+bottom)/(TWO*bottom);return top<ZERO?-result:result};
+function money(value:unknown,name:string):bigint{
+ if(typeof value!=='string'||!NUMBER.test(value))return no(`${name} must be a number`);
+ const [whole,part='']=value.replace('-','').split('.'),scale=BigInt(10)**BigInt(part.length),size=divide((BigInt(whole)*scale+BigInt(part||'0'))*UNIT,scale);
+ return value.startsWith('-')?-size:size;
+}
+export const text=(amount:bigint)=>{const size=amount<ZERO?-amount:amount;return `${amount<ZERO?'-':''}${size/UNIT}.${String(size%UNIT).padStart(4,'0')}`};
+export const saved=(value:string)=>money(value||'0','Amount');
+
+export function words(value:unknown,name:string,max:number,required=false):string{
+ if(value===undefined||value===null)value='';
+ if(typeof value!=='string')return no(`${name} must be text`);
+ const clean=value.trim();
+ if(required&&!clean)no(`${name} is required`);
+ if([...clean].length>max)no(`${name} can have at most ${max} characters`);
+ return clean;
+}
+const mail=(value:unknown)=>{const clean=words(value,'Email',120);if(clean&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean))no('Email is not valid');return clean};
+function code(value:unknown,name:string):string{const clean=words(value,name,20,true).toUpperCase();if(!CODE.test(clean))no(`${name} can have letters, digits, - and _ only`);return clean}
+const object=(value:unknown,name:string):Json=>value&&typeof value==='object'&&!Array.isArray(value)?value as Json:no(`${name} is missing`);
+const flag=(value:unknown)=>value===true;
+export function count(value:unknown,name:string,low:number,high:number):number{
+ const clean=typeof value==='string'?value.trim():Number.isInteger(value)?String(value):'';
+ if(!/^[0-9]{1,9}$/.test(clean)||Number(clean)<low||Number(clean)>high)no(`${name} must be a whole number from ${low} to ${high}`);return Number(clean);
+}
+export const marks=(values:unknown[])=>values.map(()=>'?').join(',')||'NULL';
+
+const digest=(token:string)=>createHash('sha256').update(token).digest('hex');
+const COST={N:32768,r:8,p:3,maxmem:64*1024*1024};
+export function hashPassword(password:string,salt=randomBytes(16)):string{return `scrypt$${salt.toString('hex')}$${scryptSync(Buffer.from(password.normalize('NFC')),salt,32,COST).toString('hex')}`}
+function matches(password:string,stored:string):boolean{const [,salt,wanted]=stored.split('$');return timingSafeEqual(scryptSync(Buffer.from(password.normalize('NFC')),Buffer.from(salt,'hex'),32,COST),Buffer.from(wanted,'hex'))}
+const NOBODY=`scrypt$${'0'.repeat(32)}$${'0'.repeat(64)}`; // Checked for an unknown name, so it takes as long as a known one
+function newPassword(value:unknown):string{
+ if(typeof value!=='string'||[...value].length<10)return no('The password needs at least 10 characters');
+ if([...value].length>200)no('The password can have at most 200 characters');
+ return hashPassword(value);
+}
+
+function logoOf(value:unknown):string{
+ if(value===undefined||value===null||value==='')return '';
+ const found=typeof value==='string'&&value.length<=420000?/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value):null;
+ if(!found)return no('The logo must be a PNG, JPEG or WebP picture of at most 300 KB');
+ const bytes=Buffer.from(found[2],'base64'),head=bytes.toString('latin1',0,12);
+ const right=found[1]==='png'?head.startsWith('\x89PNG\r\n\x1a\n'):found[1]==='jpeg'?head.startsWith('\xff\xd8\xff'):head.startsWith('RIFF')&&head.slice(8)==='WEBP';
+ if(!right||bytes.length>300*1024)no('The logo must be a PNG, JPEG or WebP picture of at most 300 KB');
+ return value as string;
+}
+function companyOf(given:Json):Json{
+ const country=words(given.country,'Country',2,true),currency=words(given.currency,'Currency',3,true),start=words(given.fiscalYearStart,'Fiscal year start',5,true);
+ if(!COUNTRIES.has(country))no('Choose a country from the list');
+ if(!CURRENCIES.has(currency))no('Choose a currency from the list');
+ const [day,month]=/^[0-9]{2}\/[0-9]{2}$/.test(start)?start.split('/').map(Number):[0,0];
+ if(month<1||month>12||day<1||day>[31,28,31,30,31,30,31,31,30,31,30,31][month-1])no('Fiscal year start must be a day and month, such as DD/MM');
+ const site=words(given.site,'Site code',5,true).toUpperCase();if(!/^[A-Z0-9]{1,5}$/.test(site))no('Site code can have 1 to 5 letters or digits');
+ const prefixes:Json={},from=object(given.prefixes,'Number prefixes');
+ for(const [key,name] of PREFIXES){const prefix=words(from[key],`${name} prefix`,5,true).toUpperCase();if(!/^[A-Z0-9]{1,5}$/.test(prefix))no(`${name} prefix can have 1 to 5 letters or digits`);prefixes[key]=prefix}
+ if(new Set(Object.values(prefixes)).size!==PREFIXES.length)no('Every number prefix must be different');
+ const account=(value:unknown,name:string)=>{const clean=words(value,name,20).toUpperCase();if(clean&&!ACCOUNT.test(clean))no(`${name} can have letters and digits only`);return clean};
+ return {name:words(given.name,'Company name',80,true),legalName:words(given.legalName,'Legal name',120,true),logo:logoOf(given.logo),
+  address:words(given.address,'Address',300),phone:words(given.phone,'Phone',40),email:mail(given.email),registrationNumber:words(given.registrationNumber,'Registration number',40),
+  taxNumber:words(given.taxNumber,'Tax number',40),country,currency,fiscalYearStart:start,site,siteName:words(given.siteName,'Site name',80,true),prefixes,expiryDays:count(given.expiryDays||'90','Days of warning before expiry',1,3650),
+  ...Object.fromEntries(Object.entries(ACCOUNTS).map(([key,name])=>[key,account(given[key],name)]))};
+}
+function permissionsOf(role:string,given:unknown):string[]{
+ if(role===ADMIN)return [];
+ if(!Array.isArray(given)||given.some(p=>!PERMISSIONS.includes(p)))return no('Unknown permission');
+ const wanted=new Set<string>(given);for(const p of given)wanted.add(p.split('.')[0]+'.view'); // What someone may make they may also see
+ return PERMISSIONS.filter(p=>wanted.has(p));
+}
+
+export class Store{
+ constructor(private path=databasePath()){}
+
+ /** Carry out one request. Everything it changes is kept, or nothing. */
+ handle(request:unknown,token=''):Reply{
+  mkdirSync(dirname(this.path),{recursive:true,mode:0o700});const db=new DatabaseSync(this.path);
+  try{
+   db.exec(`PRAGMA busy_timeout=10000; PRAGMA journal_mode=WAL;
+    CREATE TABLE IF NOT EXISTS company (id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL, role TEXT NOT NULL, permissions TEXT NOT NULL, sites TEXT NOT NULL, active INTEGER NOT NULL, password TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user INTEGER NOT NULL, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS failures (username TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL);
+    ${Object.keys(TABLES).map(name=>`CREATE TABLE IF NOT EXISTS ${name} (code TEXT PRIMARY KEY, payload TEXT NOT NULL);`).join(' ')}
+    CREATE TABLE IF NOT EXISTS movements (id INTEGER PRIMARY KEY, date TEXT NOT NULL, product TEXT NOT NULL, quantity TEXT NOT NULL, before TEXT NOT NULL, after TEXT NOT NULL, type TEXT NOT NULL, document TEXT NOT NULL, line INTEGER NOT NULL, party TEXT NOT NULL, user TEXT NOT NULL, site TEXT NOT NULL, lot TEXT NOT NULL, expiry TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS stock (product TEXT NOT NULL, site TEXT NOT NULL, lot TEXT NOT NULL, expiry TEXT NOT NULL, quantity INTEGER NOT NULL, PRIMARY KEY (product, site, lot));
+    CREATE TABLE IF NOT EXISTS costs (product TEXT NOT NULL, site TEXT NOT NULL, cost INTEGER NOT NULL, PRIMARY KEY (product, site));
+    CREATE TABLE IF NOT EXISTS sales (number TEXT NOT NULL, line INTEGER NOT NULL, kind TEXT NOT NULL, date TEXT NOT NULL, site TEXT NOT NULL, product TEXT NOT NULL, customer TEXT NOT NULL, quantity INTEGER NOT NULL, net INTEGER NOT NULL, cost INTEGER NOT NULL, PRIMARY KEY (number, line));
+    CREATE INDEX IF NOT EXISTS sales_date ON sales (date);
+    CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, date TEXT NOT NULL, site TEXT NOT NULL, type TEXT NOT NULL, kind TEXT NOT NULL, number TEXT NOT NULL, party TEXT NOT NULL, amount TEXT NOT NULL, currency TEXT NOT NULL, user TEXT NOT NULL, person TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS prefs (user INTEGER NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (user, key));
+    CREATE TABLE IF NOT EXISTS counters (kind TEXT PRIMARY KEY, next INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS documents (id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, customer TEXT NOT NULL, site TEXT NOT NULL, date TEXT NOT NULL, payload TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY, number TEXT NOT NULL, line INTEGER NOT NULL, date TEXT NOT NULL, account TEXT NOT NULL, customer TEXT NOT NULL, debit TEXT NOT NULL, credit TEXT NOT NULL, currency TEXT NOT NULL, description TEXT NOT NULL, source TEXT NOT NULL, site TEXT NOT NULL, UNIQUE (number, line));`);
+   db.exec('BEGIN IMMEDIATE');
+   try{const reply=new Request(db,Math.floor(Date.now()/1000)).run(object(request,'Request'),token);db.exec('COMMIT');return reply}
+   catch(error){db.exec('ROLLBACK');if(error instanceof Refused)return {status:error.status,body:{error:error.message}};throw error}
+  }finally{db.close()}
+ }
+}
+
+export class Request{
+ company:Json|null;user:User|null=null;
+ constructor(private db:DatabaseSync,private now:number){this.company=this.stored('SELECT payload FROM company')}
+ row(sql:string,...values:any[]):Json|undefined{return this.db.prepare(sql).get(...values) as Json|undefined}
+ rows(sql:string,...values:any[]):Json[]{return this.db.prepare(sql).all(...values) as Json[]}
+ /** Rows whose whole numbers are amounts, too long for an ordinary number. */
+ big(sql:string,...values:any[]):Json[]{const found=this.db.prepare(sql);found.setReadBigInts(true);return found.all(...values) as Json[]}
+ private set(sql:string,...values:any[]){return this.db.prepare(sql).run(...values)}
+ private stored(sql:string,...values:any[]):Json|null{const found=this.row(sql,...values);return found?JSON.parse(found.payload):null}
+
+ run(r:Json,token:string):Reply{
+  const action=r.action;
+  if(token)this.user=this.signedIn(token);
+  if(action==='boot')return {status:200,body:this.boot()};
+  if(action==='setup')return this.setup(r);
+  if(!this.company)return no('Create the company first',409);
+  if(action==='signin')return this.signIn(r);
+  if(action==='signout'){this.set('DELETE FROM sessions WHERE token = ?',digest(token));return {status:200,body:{},token:''}}
+  if(!this.user)return no('Sign in first',401);
+  return {status:200,body:this.work(String(action),r,token)};
+ }
+ private work(action:string,r:Json,token:string):Json{
+  switch(action){
+   case 'password.change':return this.changePassword(r,token);
+   case 'company.get':this.admin();return {company:this.company};
+   case 'company.save':this.admin();return this.saveCompany(object(r.company,'Company'));
+   case 'users.list':this.admin();return {users:this.rows('SELECT * FROM users ORDER BY id').map(person)};
+   case 'users.save':this.admin();return this.saveUser(object(r.user,'User'),token);
+   case 'documents.list':return this.list(r);
+   case 'documents.get':{const kind=this.kind(r.kind);this.need(`${kind.key}.view`);return {document:this.named(this.load(r.number,r.kind))}}
+   case 'choices':return this.choices(String(r.kind),r);
+   case 'create':{const kind=this.kind(r.kind);this.need(`${kind.key}.${r.number?'modify':'create'}`);return {document:this.create(String(r.kind),r)}}
+   case 'validate':this.need('deliveries.validate');return {document:this.validate(r.number)};
+   case 'close':{const kind=this.kind(r.kind);if(kind.role!=='order')no('Only an order can be closed');this.need(`${kind.key}.modify`);return {document:this.close(String(r.kind),r.number)}}
+   case 'post':this.need(`${this.kind(r.kind).key}.post`);return {document:this.postDocument(String(r.kind),r.number)};
+   case 'delete':this.need(`${this.kind(r.kind).key}.delete`);return this.remove(String(r.kind),r.number);
+   case 'discount.ask':this.need('discounts.create');return {document:this.ask(r)};
+   case 'discount.decide':this.need('discounts.validate');return {document:this.decide(r)};
+   case 'prefs.save':return this.prefer(r);
+   case 'movements.list':return this.movements(r);
+   case 'entries.list':return this.entries(r);
+   case 'balances':return this.balances(r);
+   case 'journal':this.need('entries.create');return this.journal(r);
+  }
+  if(Object.hasOwn(REPORTS,action))return REPORTS[action](this,r);
+  const [table,verb]=action.split('.');
+  if(Object.hasOwn(TABLES,table)&&(verb==='list'||verb==='save')){
+   const key=HOLDERS[table]||table;if(table==='sites')this.admin();else this.need(`${key}.${verb==='list'?'view':flag(r.isNew)?'create':'modify'}`);
+   return verb==='list'?{[table]:this.all(table)}:this.saveRecord(table,object(r.record,TABLES[table]),flag(r.isNew));
+  }
+  return no('Unknown action',404);
+ }
+
+ // Branches
+ /** The branches this person may work in. */
+ mine():string[]{const every=this.all('sites').map(site=>site.code);return this.user!.role===ADMIN?every:every.filter(site=>this.user!.sites.includes(site))}
+ /** The branches asked for, or all of one's own. */
+ scope(r:Json):string[]{
+  const wanted=r.sites,mine=this.mine();if(wanted===undefined||wanted===null||Array.isArray(wanted)&&!wanted.length)return mine;
+  if(!Array.isArray(wanted)||wanted.some(site=>!mine.includes(site)))return no('You have no access to this branch',403);return mine.filter(site=>wanted.includes(site));
+ }
+ /** The branch of a new document. */
+ private place(r:Json):string{
+  const mine=this.mine(),wanted=r.site||(mine.includes(this.company!.site)?this.company!.site:mine[0]||'');
+  if(!mine.includes(wanted))no('You have no access to this branch',403);if(!this.record('sites',wanted)!.active)no(`Branch ${wanted} is not active`);return wanted;
+ }
+
+ // People
+ can(permission:string){return !!this.user&&(this.user.role===ADMIN||this.user.permissions.includes(permission))}
+ need(permission:string){if(!PERMISSIONS.includes(permission))no('This is not possible here');if(!this.can(permission))no('You are not authorised to do this. Ask an administrator for access.',403)}
+ private admin(){if(this.user?.role!==ADMIN)no('Only an administrator can do this',403)}
+ private signedIn(token:string):User|null{
+  const found=this.row('SELECT users.* FROM sessions JOIN users ON users.id = sessions.user WHERE token = ? AND expires > ? AND active = 1',digest(token),this.now);
+  return found?person(found):null;
+ }
+ private open(user:number,seconds=SESSION_SECONDS):string{
+  this.set('DELETE FROM sessions WHERE expires <= ?',this.now);const token=randomBytes(32).toString('hex');
+  this.set('INSERT INTO sessions VALUES (?, ?, ?)',digest(token),user,this.now+seconds);return token;
+ }
+ private boot():Json{
+  if(!this.company)return {state:'setup'};
+  const {name,logo}=this.company;if(!this.user)return {state:'signin',company:{name,logo}};
+  const {currency,site,siteName,legalName,address,phone,taxNumber,customerAccount,supplierAccount,bankAccount,expiryDays}=this.company,mine=this.mine();return {state:'ready',company:{name,logo,currency,site,siteName,legalName,address,phone,taxNumber,customerAccount,supplierAccount,bankAccount,expiryDays},user:this.user,
+   sites:this.all('sites').filter(site=>mine.includes(site.code)).map(({code,name,region,active})=>({code,name,region,active})),
+   prefs:Object.fromEntries(this.rows('SELECT key,value FROM prefs WHERE user = ? ORDER BY key',this.user.id).map(row=>[row.key,JSON.parse(row.value)]))};
+ }
+ private setup(r:Json):Reply{
+  if(this.company)no('The company already exists',409);
+  const company=companyOf(object(r.company,'Company')),given=object(r.administrator,'Administrator');
+  this.set('INSERT INTO company VALUES (1, ?)',JSON.stringify(company));this.company=company;
+  for(const table of ['sites','categories'])for(const record of r[table]?this.lines(r[table]):[])this.saveRecord(table,{...record,active:true},true);
+  if(r.sites&&!this.record('sites',company.site))no('The first branch must be one of the branches');this.chart();
+  const id=this.write({username:given.username,name:given.name,role:ADMIN,permissions:[],active:true,password:given.password});
+  this.user=this.find(id);return {status:200,body:this.boot(),token:this.open(id)};
+ }
+ private signIn(r:Json):Reply{
+  const username=typeof r.username==='string'?r.username.trim().toLowerCase().slice(0,100):'',password=typeof r.password==='string'?r.password.slice(0,1000):'';
+  const failed=this.row('SELECT * FROM failures WHERE username = ?',username);
+  if(failed&&failed.until>this.now)return {status:429,body:{error:'Too many wrong passwords. Try again in 5 minutes.'}};
+  const found=this.row('SELECT * FROM users WHERE username = ?',username),right=matches(password,found?found.password:NOBODY);
+  if(!found||!right||!found.active){
+   const count=(failed&&!failed.until?Number(failed.count):0)+1;this.set('DELETE FROM failures WHERE until > 0 AND until <= ?',this.now);
+   this.set('INSERT INTO failures VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE SET count = excluded.count, until = excluded.until',username,count,count>=TRIES?this.now+LOCK_SECONDS:0);
+   return {status:401,body:{error:'The user name or password is wrong'}};
+  }
+  this.set('DELETE FROM failures WHERE username = ?',username);this.user=person(found);return {status:200,body:this.boot(),token:this.open(found.id,r.remember===true?REMEMBER_SECONDS:SESSION_SECONDS)};
+ }
+ private find(id:unknown):User{const found=Number.isInteger(id)?this.row('SELECT * FROM users WHERE id = ?',id):undefined;return found?person(found):no('This user does not exist',404)}
+ /** Adds a user, or changes the one with this id. An empty password keeps the present one. */
+ private write(given:Json,id?:number):number{
+  const username=words(given.username,'User name',32,true).toLowerCase(),name=words(given.name,'Full name',80,true),role=String(given.role);
+  if(!USERNAME.test(username))no('User name needs 3 to 32 letters, digits, dots, - or _');
+  if(!ROLES.includes(role))no('Choose a role from the list');
+  const permissions=JSON.stringify(permissionsOf(role,given.permissions)),active=flag(given.active)?1:0,same=this.row('SELECT id FROM users WHERE username = ?',username);
+  const wanted=given.sites===undefined?[this.company!.site]:given.sites,known=this.all('sites').map(site=>site.code);
+  if(role!==ADMIN&&(!Array.isArray(wanted)||!wanted.length||wanted.some(site=>!known.includes(site))))no('Choose at least one branch');
+  const sites=JSON.stringify(role===ADMIN?[]:known.filter(site=>wanted.includes(site)));
+  if(same&&same.id!==id)no(`User name ${username} is already taken`);
+  if(id===undefined)return Number(this.set('INSERT INTO users (username,name,role,permissions,sites,active,password) VALUES (?,?,?,?,?,?,?)',username,name,role,permissions,sites,active,newPassword(given.password)).lastInsertRowid);
+  this.set('UPDATE users SET username=?, name=?, role=?, permissions=?, sites=?, active=? WHERE id=?',username,name,role,permissions,sites,active,id);
+  if(given.password)this.set('UPDATE users SET password=? WHERE id=?',newPassword(given.password),id);
+  return id;
+ }
+ private saveUser(given:Json,token:string):Json{
+  if(given.id===undefined||given.id===null)return {user:this.find(this.write(given))};
+  const before=this.find(given.id),id=this.write(given,before.id),after=this.find(id);
+  if(id===this.user!.id&&(!after.active||after.role!==ADMIN))no('You cannot remove your own administrator access');
+  if(!after.active||given.password)this.set('DELETE FROM sessions WHERE user = ? AND token <> ?',id,digest(token));
+  return {user:after};
+ }
+ private changePassword(r:Json,token:string):Json{
+  const id=this.user!.id;if(typeof r.current!=='string'||!matches(r.current.slice(0,1000),this.row('SELECT password FROM users WHERE id = ?',id)!.password))no('The current password is wrong');
+  this.set('UPDATE users SET password=? WHERE id=?',newPassword(r.password),id);this.set('DELETE FROM sessions WHERE user = ? AND token <> ?',id,digest(token));return {};
+ }
+
+ /** How someone set up a screen, kept with their login. */
+ private prefer(r:Json):Json{
+  const value=JSON.stringify(r.value??null);if(!['ceo','sites'].includes(r.key)||[...value].length>LONG)no('This cannot be kept');this.keepPref(r.key,value);return {};
+ }
+ keepPref(key:string,value:string){this.set('INSERT INTO prefs VALUES (?, ?, ?) ON CONFLICT(user, key) DO UPDATE SET value = excluded.value',this.user!.id,key,value)}
+
+ // Company and common data
+ private saveCompany(given:Json):Json{
+  const company=companyOf(given);
+  if(company.currency!==this.company!.currency&&this.row('SELECT 1 FROM documents UNION SELECT 1 FROM entries LIMIT 1'))no('The currency cannot change once there are documents');
+  if(company.site!==this.company!.site&&!this.record('sites',company.site))no(`Branch ${company.site} does not exist`);
+  this.set('UPDATE company SET payload = ?',JSON.stringify(company));this.company=company;this.chart();return {company};
+ }
+ /** The accounts of the profile are always in the chart of accounts, and its branch among the branches. */
+ private chart(){
+  const {site,siteName}=this.company!;this.set('INSERT OR IGNORE INTO sites VALUES (?, ?)',site,JSON.stringify({code:site,name:siteName,active:true,region:[...siteName].slice(0,40).join(''),address:'',phone:''}));
+  for(const [key,name] of Object.entries(ACCOUNTS))if(this.company![key])this.set('INSERT OR IGNORE INTO accounts VALUES (?, ?)',this.company![key],JSON.stringify({code:this.company![key],name,active:true}));
+ }
+ all(table:string):Json[]{return this.rows(`SELECT payload FROM ${table} ORDER BY code`).map(row=>JSON.parse(row.payload))}
+ record(table:string,key:unknown):Json|null{return this.stored(`SELECT payload FROM ${table} WHERE code = ?`,String(key??''))}
+ private known(table:string,value:unknown):string{const key=code(value,TABLES[table]);if(!this.record(table,key))no(`${TABLES[table]} ${key} does not exist`);return key}
+ /** Rates with the day each one starts. */
+ private dated(given:unknown,high:bigint):Json[]{
+  const rates=this.lines(given).map((line,at)=>{
+   const rate=money(line.rate,`Line ${at+1} rate`);if(high&&(rate<ZERO||rate>high))no(`Line ${at+1}: rate must be 0 to ${high/UNIT}`);if(!high&&rate<=ZERO)no(`Line ${at+1}: rate must be above 0`);
+   return {from:dateOf(line.from,`Line ${at+1} start date`,true),rate:text(rate)};
+  }).sort((a,b)=>a.from<b.from?-1:a.from>b.from?1:0);
+  if(new Set(rates.map(line=>line.from)).size!==rates.length)no('Two rates have the same start date');return rates;
+ }
+ private optional(value:unknown,name:string):string{return words(value,name,20)?code(value,name):''}
+ private saveRecord(table:string,given:Json,isNew:boolean):Json{
+  const what=TABLES[table];let record:Json;
+  if(table==='rules'){
+   const rule=code(given.rule,'Tax rule'),level=code(given.level,'Tax level'),tax=code(given.tax,'Tax');if(!this.record('taxes',tax))no(`Tax ${tax} does not exist`);
+   record={code:`${rule}/${level}`,rule,level,tax,active:flag(given.active)};
+  }else{
+   const key=code(given.code,`${what} code`);if(table==='accounts'&&!ACCOUNT.test(key))no('Account code can have letters and digits only');
+   record={code:key,name:words(given.name,'Name',80,true),active:flag(given.active)};
+  }
+  const key=record.code,before=this.record(table,key);
+  if(isNew&&before)no(`${what} ${key} already exists`);if(!isNew&&!before)no(`${what} ${key} does not exist`,404);
+  if(table==='customers'||table==='suppliers')record={...record,phone:words(given.phone,'Phone',40),email:mail(given.email),address:words(given.address,'Address',300),taxNumber:words(given.taxNumber,'Tax number',40),taxRule:this.optional(given.taxRule,'Tax rule')};
+  if(table==='products'){
+   const price=money(given.price,'Price'),purchasePrice=money(given.purchasePrice||'0','Purchase price');if(price<ZERO||purchasePrice<ZERO)no('Price must be 0 or more');
+   const stock=flag(given.stock),brand=given.brand?this.known('brands',given.brand):'',box=words(given.boxUnit,'Box unit',10).toUpperCase(),expiry=stock&&flag(given.expiry),sub=words(given.subBrand,'Sub brand',80),boxPrice=given.boxPrice?money(given.boxPrice,'Box price'):null;
+   if(sub&&(!brand||!this.record('brands',brand)!.subBrands.includes(sub)))no(`Sub brand ${sub} does not belong to this brand`);if(boxPrice!==null&&boxPrice<ZERO)no('Price must be 0 or more');
+   const minimums:Json={};for(const [site,typed] of Object.entries(object(given.minimums||{},'Minimum stock')).sort(([a],[b])=>a<b?-1:1)){const least=money(typed||'0','Minimum stock');if(least<ZERO||!this.record('sites',site))no('Minimum stock must be 0 or more, for a branch that exists');if(least)minimums[site]=text(least)}
+   record={...record,category:this.known('categories',given.category),brand,subBrand:sub,unit:words(given.unit,'Unit',10,true).toUpperCase(),price:text(price),purchasePrice:text(purchasePrice),
+    boxUnit:box,boxSize:box?count(given.boxSize,'Units per box',2,100000):1,boxPrice:box&&boxPrice!==null?text(boxPrice):'',
+    taxLevel:this.optional(given.taxLevel,'Tax level'),stock,expiry,minimums:stock?minimums:{},negative:stock&&!expiry&&flag(given.negative)};
+   if(box&&box===record.unit)no('The box and the unit need different names');
+   if(before&&['stock','unit','expiry'].some(name=>before[name]!==record[name])&&this.row('SELECT 1 FROM movements WHERE product = ?',key))no('The unit, stock and expiry management cannot change once there are stock movements');
+  }
+  if(table==='taxes')record={...record,rates:this.dated(given.rates,HUNDRED)};
+  if(table==='currencies'){if(!CURRENCIES.has(key)||key===this.company!.currency)no('Choose another currency from the list');record={...record,rates:this.dated(given.rates,ZERO)}}
+  if(table==='categories'){if(!GROUPS.includes(given.group))no(`Choose ${GROUPS.join(' or ')}`);record={...record,group:given.group}}
+  if(table==='brands'){const names=Array.isArray(given.subBrands)?given.subBrands.map(name=>words(name,'Sub brand',80,true)):[];if(names.length>200||new Set(names).size!==names.length)no('Every sub brand must be different');record={...record,subBrands:names}}
+  if(table==='sites'){
+   if(!SHORT.test(key))no('Branch code can have 1 to 5 letters or digits');if(key===this.company!.site&&!record.active)no('The first branch stays active');
+   record={...record,region:words(given.region,'Region',40)||[...record.name].slice(0,40).join(''),address:words(given.address,'Address',300),phone:words(given.phone,'Phone',40)};
+  }
+  this.set(`INSERT INTO ${table} VALUES (?, ?) ON CONFLICT(code) DO UPDATE SET payload = excluded.payload`,key,JSON.stringify(record));return {record};
+ }
+ private active(table:string,value:unknown):Json{
+  const name=TABLES[table],key=code(value,name),found=this.record(table,key);
+  if(!found)return no(`${name} ${key} does not exist`);if(!found.active)no(`${name} ${key} is not active`);return found;
+ }
+ /** Tote crosses the tax rule of the customer or supplier with the tax level of the product, and takes the latest rate that has started. */
+ private taxFor(party:Json,product:Json,date:string):{tax:string;rate:string}{
+  if(!party.taxRule||!product.taxLevel)return {tax:'',rate:text(ZERO)};
+  const rule=this.record('rules',`${party.taxRule}/${product.taxLevel}`);if(!rule||!rule.active)return no(`No tax determination applies to rule ${party.taxRule} and level ${product.taxLevel}`);
+  const started=this.record('taxes',rule.tax)!.rates.filter((line:Json)=>line.from<=date).at(-1);if(!started)return no(`Tax ${rule.tax} has no rate on this date`);
+  return {tax:rule.tax,rate:started.rate};
+ }
+
+ // Documents
+ private kind(kind:unknown){return typeof kind==='string'&&Object.hasOwn(kinds,kind)?kinds[kind]:no('Unknown document type')}
+ private load(number:unknown,kind:string):Json{
+  const found=this.stored('SELECT payload FROM documents WHERE number = ? AND kind = ?',String(number??''),kind)||no(`This ${kinds[kind].title.toLowerCase()} does not exist`,404);
+  if(!this.mine().includes(found.site))no('You have no access to this branch',403);return found;
+ }
+ private every(kind:string):Json[]{return this.rows('SELECT payload FROM documents WHERE kind = ? ORDER BY id DESC',kind).map(row=>JSON.parse(row.payload))}
+ /** Those of the branches asked for. */
+ private near(kind:string,r:Json):Json[]{const sites=this.scope(r);return this.every(kind).filter(document=>sites.includes(document.site))}
+ /** The latest rate that has started. The document keeps it, so a later rate changes nothing that is there. */
+ private rateFor(currency:unknown,date:string):string{
+  if(currency===this.company!.currency)return text(UNIT);
+  const started=this.active('currencies',currency).rates.filter((line:Json)=>line.from<=date).at(-1);return started?started.rate:no(`Currency ${currency} has no rate on this date`);
+ }
+ named(document:Json):Json{
+  const side=sides[kinds[document.kind].side],shown:Json={...document,partyName:side&&document.party?this.record(side.parties,document.party)?.name||'':''};
+  if(shown.lines&&!this.can('margins.view'))shown.lines=shown.lines.map(({unitCost:_,...line}:Json)=>line); // What the goods cost is not for everyone
+  return shown;
+ }
+ private list(r:Json):Json{
+  this.need(`${this.kind(r.kind).key}.view`);
+  const from=dateOf(r.from,'Start date'),to=dateOf(r.to,'End date')||'9999-12-31',sites=this.scope(r),where=`FROM documents WHERE kind = ? AND date BETWEEN ? AND ? AND site IN (${marks(sites)})`;
+  return {total:this.row(`SELECT count(*) AS n ${where}`,r.kind,from,to,...sites)!.n,documents:this.rows(`SELECT payload ${where} ORDER BY id DESC LIMIT ?`,r.kind,from,to,...sites,LISTED).map(row=>this.named(JSON.parse(row.payload)))};
+ }
+ private number(kind:string,site:string):string{
+  let next=Number(this.row('SELECT next FROM counters WHERE kind = ?',`${kind}/${site}`)?.next??1),number='';
+  do{number=`${this.company!.prefixes[kind]}${site}${String(next).padStart(8,'0')}`;next++}while(this.row('SELECT 1 FROM documents WHERE number = ? UNION SELECT 1 FROM entries WHERE number = ?',number,number));
+  this.set('INSERT INTO counters VALUES (?, ?) ON CONFLICT(kind) DO UPDATE SET next = excluded.next',`${kind}/${site}`,next);return number;
+ }
+ private make(kind:string,site:string,party:string,r:Json,rest:Json):Json{
+  const document={kind,number:this.number(kind,site),site,party,date:day(r.date),reference:words(r.reference,'Reference',60),createdBy:this.user!.username,...rest};
+  this.set('INSERT INTO documents (number,kind,customer,site,date,payload) VALUES (?,?,?,?,?,?)',document.number,kind,party,site,document.date,JSON.stringify(document));this.log('Created',document);return this.named(document);
+ }
+ private change(document:Json){this.set('UPDATE documents SET customer = ?, date = ?, payload = ? WHERE number = ?',document.party,document.date,JSON.stringify(document),document.number)}
+ /** What happened, for the activity report and the alerts. */
+ private log(type:string,document:Json,person=''){
+  this.set('INSERT INTO events (time,date,site,type,kind,number,party,amount,currency,user,person) VALUES (?,?,?,?,?,?,?,?,?,?,?)',this.now,today(),document.site,type,document.kind,document.number,document.party,document.total||document.amount||'',document.currency||'',this.user!.username,person);
+ }
+ private lines(given:unknown):Json[]{return Array.isArray(given)&&given.length>0&&given.length<=200?given.map((line,at)=>object(line,`Line ${at+1}`)):no('Enter between 1 and 200 lines')}
+ private create(kind:string,r:Json):Json{
+  const {side:name,role}=kinds[kind],side=sides[name];
+  if(r.number&&role!=='first'&&role!=='order')no('This document cannot be changed');
+  switch(role){
+   case 'first':return this.first(kind,side,r);case 'order':return this.order(kind,side,r);case 'move':return this.move(kind,side,r);case 'back':return this.back(kind,side,r);
+   case 'bill':return this.bill(kind,side,r);case 'credit':return this.credit(kind,side,r);case 'pay':return this.pay(kind,side,r);
+  }
+  return this.adjust(kind,r);
+ }
+ /** The unit a line is counted in: the unit the stock is kept in, or a box of them. */
+ private packed(product:Json,line:Json,at:string):{pack:string;unit:string;size:number}{
+  const pack=line.pack||'unit';if(!['unit','box'].includes(pack)||pack==='box'&&!product.boxUnit)no(`${at}: ${product.code} is not sold in boxes`);
+  return {pack,unit:pack==='box'?product.boxUnit:product.unit,size:pack==='box'?product.boxSize:1};
+ }
+ /** Lines with products, quantities, prices and taxes, as typed. Selling below the price of the product takes the right to approve discounts. */
+ private typed(side:Json,party:Json,given:unknown,date:string,rate:string,agreed=false):Json[]{
+  const free=side.party==='Supplier'||agreed||this.can('discounts.validate');
+  return this.lines(given).map((line,index)=>{
+   const at=`Line ${index+1}`,product=this.active('products',line.product),sample=line.sample===true&&side.party==='Customer',quantity=money(line.quantity,`${at} quantity`),gross=sample?ZERO:money(line.grossPrice,`${at} price`),discount=sample?ZERO:money(line.discount||'0',`${at} discount`),packed=this.packed(product,line,at);
+   if(quantity<=ZERO||gross<ZERO||discount<ZERO||discount>HUNDRED)no(`${at}: quantity must be above 0, price 0 or more, discount 0 to 100`);
+   if(sample&&packed.pack==='box')no(`${at}: samples are given by the unit, not by the box`);
+   if(!free&&!sample){
+    const least=divide((packed.pack==='box'&&product.boxPrice?saved(product.boxPrice):saved(product.price)*BigInt(packed.size))*UNIT,saved(rate));
+    if(discount||gross<least)no(`${at}: the price of ${product.code} is ${text(least)}. Ask for a discount on the invoice, so that it can be approved.`);
+   }
+   pieces(packed,quantity,at);
+   return priced({product:product.code,description:product.name,...packed,sample,quantity:'',grossPrice:text(gross),discount:text(discount),netPrice:text(divide(gross*(HUNDRED-discount),HUNDRED)),amount:'',...this.taxFor(party,product,date),taxAmount:''},quantity);
+  });
+ }
+ /** Keeps a new document, or the changes to one that is there. */
+ private keep(kind:string,party:string,r:Json,rest:Json,start:Json,site=''):Json{
+  if(!r.number)return this.make(kind,site||this.place(r),party,r,{...rest,...start});
+  const document={...this.load(r.number,kind),party,date:day(r.date),reference:words(r.reference,'Reference',60),...rest,changedBy:this.user!.username};this.change(document);this.log('Changed',document);return this.named(document);
+ }
+ /** The currency of a quote or order, and its rate. A document keeps the rate it was made with, unless its own date or currency is changed. */
+ private pricedIn(r:Json,kind:string,date:string,source:Json|null=null):{currency:string;rate:string}{
+  const currency=source?.currency||r.currency||this.company!.currency,before=r.number?this.load(r.number,kind):null;
+  return {currency,rate:before&&before.currency===currency&&before.date===date?before.rate:this.rateFor(currency,date)};
+ }
+ // Quote, order, delivery, invoice, payment; and the same on the purchasing side.
+ private first(kind:string,side:Json,r:Json):Json{
+  if(r.number){const before=this.load(r.number,kind);if(before.order)no(`${kinds[kind].title} ${before.number} is already ordered by ${before.order}`)}
+  if(kind==='request'){
+   const lines=this.lines(r.lines).map((line,index)=>{const product=this.active('products',line.product),quantity=money(line.quantity,`Line ${index+1} quantity`);if(quantity<=ZERO)no(`Line ${index+1}: quantity must be above 0`);const packed=this.packed(product,line,`Line ${index+1}`);pieces(packed,quantity,`Line ${index+1}`);return {product:product.code,description:product.name,...packed,quantity:text(quantity)}});
+   return this.keep(kind,'',r,{lines},{order:''});
+  }
+  const party=this.active(side.parties,r.party),date=day(r.date),valid=dateOf(r.valid,'Validity date');if(valid&&valid<date)no('The validity date is before the quote date');
+  const moneyIn=this.pricedIn(r,kind,date),lines=this.typed(side,party,r.lines,date,moneyIn.rate);return this.keep(kind,party.code,r,{valid,...moneyIn,lines,...sums(lines)},{order:''});
+ }
+ /** A Normal order is delivered and its deliveries are invoiced. A Direct invoicing order is invoiced and not delivered. */
+ private order(kind:string,side:Json,r:Json):Json{
+  const name=kinds[kind].title,category=kind==='order'?r.category:NORMAL,source=r.first?this.load(r.first,side.first):null;if(category!==NORMAL&&category!==DIRECT)no('Choose the order category');
+  if(source?.order)no(`${kinds[side.first].title} ${source.number} is already ordered by ${source.order}`);
+  if(r.number){const before=this.load(r.number,kind);if(source)no('The order is there already');if(before.closed||this.follows(side,before.number))no(`${name} ${before.number} is closed or has other documents`)}
+  const party=this.active(side.parties,source?.party||r.party),follows=kind==='order'?source:null,date=day(r.date),moneyIn=this.pricedIn(r,kind,date,follows),lines=this.typed(side,party,follows?follows.lines:r.lines,date,moneyIn.rate,!!follows);
+  if(category===DIRECT)for(const line of lines)if(this.record('products',line.product)!.stock)no(`Product ${line.product} is managed in stock, so it needs a delivery and not direct invoicing`);
+  const order=this.keep(kind,party.code,r,{...moneyIn,category,lines:lines.map(line=>({...line,delivered:text(ZERO)})),...sums(lines)},{first:source?source.number:'',reduced:text(ZERO),paid:text(ZERO),bill:'',closed:false},source?.site||'');
+  if(lines.some(line=>line.sample))this.log('Samples',order);
+  if(source){source.order=order.number;this.change(source)}return order;
+ }
+ private follows(side:Json,order:string){return [side.move,side.pay,side.bill].some(kind=>this.every(kind).some(document=>document.order===order))}
+ /** Takes the wanted quantities from the lines of the document they come from. */
+ private taken(source:Json,given:unknown,done:'delivered'|'returned'|'credited'):{at:number;line:Json;quantity:bigint;given:Json}[]{
+  const seen=new Set<number>();
+  return this.lines(given).map(wanted=>{
+   const at=wanted.line,line=Number.isInteger(at)?source.lines[at-1]:undefined;if(at<1||!line||seen.has(at))return no('Unknown line');seen.add(at);
+   const quantity=money(wanted.quantity,`Line ${at} quantity`),left=saved(line.quantity)-saved(line[done]);
+   if(quantity<=ZERO)no(`Line ${at}: quantity must be above 0`);if(quantity>left)no(`Line ${at}: only ${text(left)} left`);pieces(line as any,quantity,`Line ${at}`);
+   add(line,done,quantity);return {at,line,quantity,given:wanted};
+  });
+ }
+ /** A delivery or a receipt. A receipt moves the stock at once, a delivery when it is validated. */
+ private move(kind:string,side:Json,r:Json):Json{
+  const order=this.load(r.order,side.order);if(order.category===DIRECT)no(`Order ${order.number} is for direct invoicing: it is invoiced, not delivered`);if(order.closed)no(`${kinds[side.order].title} ${order.number} is closed`);
+  const lines=this.taken(order,r.lines,'delivered').map(({at,line,quantity,given})=>{
+   const {product,description,pack,unit,size,sample}=line,made={line:at,product,description,pack,unit,size,sample,quantity:text(quantity),returned:text(ZERO),deducted:text(ZERO),lots:[] as Json[],unitCost:text(ZERO)};
+   return kind==='receipt'?{...made,lots:this.batch(this.record('products',product)!,given,quantity*BigInt(size),`Line ${at}`),unitCost:text(divide(own(saved(line.netPrice),order.rate),BigInt(size)))}:made;
+  });
+  this.change(order);const made=this.make(kind,order.site,order.party,r,{order:order.number,validated:kind==='receipt',bill:'',lines});return made.validated?this.moved(made,1):made;
+ }
+ /** Loaded again, because what a person is shown leaves out what they may not see. */
+ private moved(document:Json,way:1|-1):Json{this.shift(this.load(document.number,document.kind),way);return document}
+ private validate(number:unknown):Json{
+  const delivery=this.load(number,'delivery');if(delivery.validated)no(`Delivery ${delivery.number} is already validated`);
+  delivery.validated=true;delivery.validatedBy=this.user!.username;
+  this.send(delivery,delivery.lines.map(()=>''),true);this.log('Validated',delivery);return this.named(delivery);
+ }
+ /** Before the delivery is invoiced a return lowers what will be invoiced; after it, a credit memo is needed. */
+ private back(kind:string,side:Json,r:Json):Json{
+  const move=this.load(r.move,side.move),name=kinds[side.move].title;if(!move.validated)no(`${name} ${move.number} is not validated yet`);
+  const order=this.load(move.order,side.order),deducted=!move.bill,updated=flag(r.updateOrder);if(updated&&(!deducted||order.closed))no(`The order can only be updated while it is open and the ${name.toLowerCase()} is not invoiced`);
+  let value=ZERO;const lines=this.taken(move,r.lines,'returned').map(({at,line,quantity,given})=>{
+   const ordered=order.lines[line.line-1];if(deducted)add(line,'deducted',quantity);if(updated)add(ordered,'delivered',-quantity);value+=worth(ordered,quantity);
+   return {line:at,product:line.product,description:line.description,pack:line.pack,unit:line.unit,size:line.size,quantity:text(quantity),lots:this.again(line,quantity*BigInt(line.size)),unitCost:line.unitCost,reason:words(given.reason,`Line ${at} return reason`,200,true)};
+  });
+  if(deducted&&!updated)add(order,'reduced',value);
+  this.change(order);this.change(move);const made=this.make(kind,move.site,move.party,r,{move:move.number,order:order.number,deducted,updated,credit:'',lines});return this.moved(made,kind==='return'?1:-1);
+ }
+ /** Closes what is left on an order: it will not be delivered, nor paid. */
+ private close(kind:string,number:unknown):Json{
+  const order=this.load(number,kind),name=kinds[kind].title;if(order.closed)no(`${name} ${order.number} is already closed`);if(order.category===DIRECT)no('An order for direct invoicing is not closed');
+  let left=false;for(const line of order.lines){const quantity=saved(line.quantity)-saved(line.delivered);if(quantity>ZERO){left=true;add(order,'reduced',worth(line,quantity))}}
+  if(!left)no(`Nothing is left on ${order.number}`);order.closed=true;order.closedBy=this.user!.username;this.change(order);this.log('Closed',order);return this.named(order);
+ }
+ private balance(order:Json):bigint{return saved(order.total)-saved(order.reduced)-saved(order.paid)}
+ private pay(kind:string,side:Json,r:Json):Json{
+  const order=this.load(r.order,side.order),refund=flag(r.refund),amount=money(r.amount,'Amount'),balance=this.balance(order),most=refund?-balance:balance;
+  if(amount<=ZERO)no('Amount must be above 0');if(amount>most)no(refund?`Only ${text(most>ZERO?most:ZERO)} was paid too much`:`Amount is above the order balance of ${text(most>ZERO?most:ZERO)}`);
+  add(order,'paid',refund?-amount:amount);this.change(order);
+  return this.make(kind,order.site,order.party,r,{currency:order.currency,rate:order.rate,order:order.number,refund,amount:text(amount),posted:false,entry:''});
+ }
+ /** The lines of a delivery that are still to be invoiced, at the prices of its order. */
+ private billed(move:Json,order:Json):Json[]{
+  return move.lines.flatMap((line:Json,at:number)=>{const quantity=saved(line.quantity)-saved(line.deducted);return quantity>ZERO?[{...priced(order.lines[line.line-1],quantity),move:at+1,credited:text(ZERO),unitCost:line.unitCost}]:[]});
+ }
+ private bill(kind:string,side:Json,r:Json):Json{
+  const move=r.move?this.load(r.move,side.move):null,order=this.load(move?move.order:r.order,side.order),source=move||order,name=kinds[source.kind].title;
+  if(source.bill)no(`${name} ${source.number} is already invoiced by ${source.bill}`);
+  if(move&&!move.validated)no(`${name} ${move.number} is not validated yet`);
+  if(!move&&order.category!==DIRECT)no(`${name} ${order.number} is invoiced from its ${kinds[side.move].title.toLowerCase()}`);
+  const lines=move?this.billed(move,order):order.lines.map((line:Json)=>({...priced(line,saved(line.quantity)),move:0,credited:text(ZERO),unitCost:text(this.cost(this.record('products',line.product)!,order.site))}));if(!lines.length)no(`Everything on ${source.number} was returned`);
+  const invoice=this.make(kind,order.site,order.party,r,{currency:order.currency,rate:order.rate,order:order.number,move:move?move.number:'',lines,...sums(lines),posted:false,entry:''});
+  this.sold(this.load(invoice.number,kind));source.bill=invoice.number;this.change(source);return invoice;
+ }
+ /** A credit memo on a return, or on an invoice. */
+ private credit(kind:string,side:Json,r:Json):Json{
+  const back=r.back?this.load(r.back,side.back):null,name=kinds[side.back].title;
+  if(back?.credit)no(`${name} ${back.number} already has credit memo ${back.credit}`);if(back?.deducted)no(`${name} ${back.number} was taken off the invoice, so there is nothing to credit`);
+  const invoice=this.load(back?this.load(back.move,side.move).bill:r.bill,side.bill);this.settled(invoice);const order=this.load(invoice.order,side.order);
+  const wanted=back?back.lines.map((line:Json)=>({line:invoice.lines.findIndex((other:Json)=>other.move===line.line)+1,quantity:line.quantity})):r.lines;
+  const lines=this.taken(invoice,wanted,'credited').map(({at,line:{credited:_,move:__,...line},quantity})=>({...priced(line,quantity),line:at,unitCost:back?line.unitCost:text(ZERO)}));this.change(invoice);
+  const credit=this.make(kind,invoice.site,invoice.party,r,{currency:order.currency,rate:order.rate,order:order.number,back:back?back.number:'',bill:invoice.number,lines,...sums(lines),posted:false,entry:''});this.sold(this.load(credit.number,kind));
+  if(back){back.credit=credit.number;this.change(back)}add(order,'reduced',saved(credit.total));this.change(order);return credit;
+ }
+ // A discount on an invoice that is there: one person asks, another approves
+ private settled(invoice:Json){if(invoice.askedDiscount?.state==='Waiting')no(`Invoice ${invoice.number} has a discount that waits for approval`)}
+ private ask(r:Json):Json{
+  const invoice=this.load(r.number,'invoice'),percent=money(r.percent,'Discount');this.settled(invoice);
+  if(invoice.posted||invoice.lines.some((line:Json)=>saved(line.credited)))no(`Invoice ${invoice.number} is posted or credited: use a credit memo`);
+  if(invoice.askedDiscount?.state==='Approved')no(`Invoice ${invoice.number} already has a discount`);if(percent<=ZERO||percent>HUNDRED)no('The discount must be above 0 and at most 100');
+  invoice.askedDiscount={percent:text(percent),reason:words(r.reason,'Reason',200,true),by:this.user!.username,date:today(),state:'Waiting',decidedBy:'',note:'',value:text(ZERO)};
+  this.change(invoice);this.log('Discount asked',invoice);return this.named(invoice);
+ }
+ private decide(r:Json):Json{
+  const invoice=this.load(r.number,'invoice'),asked=invoice.askedDiscount;if(!asked||asked.state!=='Waiting')no(`Invoice ${invoice.number} has no discount that waits for approval`);
+  if(asked.by===this.user!.username&&this.user!.role!==ADMIN)no('Someone else must approve the discount you asked for',403);
+  const approved=flag(r.approve);Object.assign(asked,{state:approved?'Approved':'Refused',decidedBy:this.user!.username,note:words(r.note,'Note',200)});
+  if(approved){
+   const before=saved(invoice.total);invoice.lines=invoice.lines.map((line:Json)=>priced({...line,netPrice:text(divide(saved(line.netPrice)*(HUNDRED-saved(asked.percent)),HUNDRED))},saved(line.quantity)));Object.assign(invoice,sums(invoice.lines));
+   asked.value=text(before-saved(invoice.total));const order=this.load(invoice.order,'order');add(order,'reduced',saved(asked.value));this.change(order);this.sold(invoice);
+  }
+  this.change(invoice);this.log(approved?'Discount approved':'Discount refused',invoice,asked.by);return this.named(invoice);
+ }
+ /** The lines of an invoice or credit memo in the company's currency, for the figures. A credit memo without a return is money only. */
+ private sold(document:Json){
+  this.set('DELETE FROM sales WHERE number = ?',document.number);if(!['invoice','credit'].includes(document.kind))return;
+  const billed=document.kind==='invoice',way=BigInt(billed?1:document.back?-1:0);
+  document.lines.forEach((line:Json,at:number)=>{const quantity=saved(line.quantity)*BigInt(line.size)*way;
+   this.set('INSERT INTO sales VALUES (?,?,?,?,?,?,?,?,?,?)',document.number,at+1,document.kind,document.date,document.site,line.product,document.party,quantity,own(saved(line.amount),document.rate)*BigInt(billed?1:-1),divide(quantity*saved(line.unitCost),UNIT))});
+ }
+ /** Makes the accounting entry. After this the document stays as it is. */
+ private postDocument(kind:string,number:unknown):Json{
+  const document=this.load(number,kind),{role}=kinds[kind],side=sides[kinds[kind].side];if(document.posted)no(`${document.number} is already posted`);this.settled(document);
+  const net=role==='pay'?ZERO:own(saved(document.net),document.rate),tax=role==='pay'?ZERO:own(saved(document.tax),document.rate),paid=role==='pay'?own(saved(document.amount),document.rate):ZERO;
+  const account=(key:string)=>this.company![key]||no(`Enter the ${ACCOUNTS[key].toLowerCase()} in the company profile first`);
+  const minus=(side.party==='Supplier')!==(role==='credit'||document.refund===true),lines:[string,string,bigint][]=role==='pay'?[[account('bankAccount'),'',paid],[account(side.control),document.party,-paid]]
+   :[[account(side.control),document.party,net+tax],[account(side.trade),'',-net],...(tax?[[account(side.tax),'',-tax] as [string,string,bigint]]:[])];
+  document.posted=true;document.postedBy=this.user!.username;document.entry=role==='pay'?this.number('entry',document.site):document.number;
+  this.post(document.entry,document.date,`${document.refund?'Refund':kinds[kind].title} for ${document.order}${document.currency===this.company!.currency?'':` (${document.currency} at ${document.rate})`}`,document.number,document.site,lines.map(([account,party,amount])=>[account,party,minus?-amount:amount]));
+  this.change(document);this.log('Posted',document);return this.named(document);
+ }
+ /** Above 0 is a debit, below it a credit. */
+ private post(number:string,date:string,description:string,source:string,site:string,lines:[string,string,bigint][]){
+  if(lines.reduce((sum,line)=>sum+line[2],ZERO)!==ZERO)no('Debit and credit are not equal');
+  lines.filter(line=>line[2]!==ZERO).forEach(([account,party,amount],at)=>this.set('INSERT INTO entries (number,line,date,account,customer,debit,credit,currency,description,source,site) VALUES (?,?,?,?,?,?,?,?,?,?,?)',number,at+1,date,account,party,amount>ZERO?text(amount):'',amount<ZERO?text(-amount):'',this.company!.currency,description,source,site));
+ }
+ /** Takes back a document nothing else rests on. Its number is not used again. */
+ private remove(kind:string,number:unknown):Json{
+  const d=this.load(number,kind),{role,title}=kinds[kind],side=sides[kinds[kind].side],name=`${title} ${d.number}`;
+  if(d.posted)no(`${name} is posted and cannot be deleted`);
+  if(role==='first'){if(d.order)no(`${name} is ordered by ${d.order}`)}
+  else if(role==='order'){
+   if(this.follows(side,d.number))no(`${name} has other documents`);
+   if(d.first){const first=this.load(d.first,side.first);first.order='';this.change(first)}
+  }else{
+   const order=this.load(d.order,side.order);
+   if(role==='move'){
+    if(kind==='delivery'&&d.validated)no(`${name} is validated and cannot be deleted`);if(d.bill)no(`${name} is invoiced by ${d.bill}`);if(order.closed)no(`${kinds[side.order].title} ${order.number} is closed`);
+    if(this.every(side.back).some(back=>back.move===d.number))no(`${name} has a return`);
+    for(const line of d.lines)add(order.lines[line.line-1],'delivered',-saved(line.quantity));if(kind==='receipt')this.shift(d,-1);
+   }
+   if(role==='pay')add(order,'paid',d.refund?saved(d.amount):-saved(d.amount));
+   if(role==='back'){
+    const move=this.load(d.move,side.move);if(d.credit)no(`${name} has credit memo ${d.credit}`);if(d.deducted&&move.bill)no(`${kinds[side.move].title} ${move.number} is invoiced by ${move.bill}`);if(d.updated&&order.closed)no(`${kinds[side.order].title} ${order.number} is closed`);
+    for(const line of d.lines){
+     const from=move.lines[line.line-1],ordered=order.lines[from.line-1],quantity=saved(line.quantity);for(const lot of line.lots)add(from.lots.find((held:Json)=>held.lot===lot.lot),'returned',-saved(lot.quantity));add(from,'returned',-quantity);if(d.deducted)add(from,'deducted',-quantity);
+     if(d.updated){add(ordered,'delivered',quantity);if(saved(ordered.delivered)>saved(ordered.quantity))no(`The goods of ${name} were delivered again`)}else if(d.deducted)add(order,'reduced',-worth(ordered,quantity));
+    }
+    this.change(move);this.shift(d,kind==='return'?-1:1);
+   }
+   if(role==='bill'){
+    if(d.askedDiscount)add(order,'reduced',-saved(d.askedDiscount.value));
+    if(this.every(side.credit).some(credit=>credit.bill===d.number))no(`${name} has a credit memo`);
+    if(d.move){if(this.every(side.back).some(back=>back.move===d.move&&!back.deducted))no(`Goods on ${name} were returned`);const move=this.load(d.move,side.move);move.bill='';this.change(move)}else order.bill='';
+   }
+   if(role==='credit'){
+    const invoice=this.load(d.bill,side.bill);for(const line of d.lines)add(invoice.lines[line.line-1],'credited',-saved(line.quantity));this.change(invoice);
+    if(d.back){const back=this.load(d.back,side.back);back.credit='';this.change(back)}add(order,'reduced',-saved(d.total));
+   }
+   this.change(order);
+  }
+  this.set('DELETE FROM documents WHERE number = ?',d.number);this.set('DELETE FROM sales WHERE number = ?',d.number);this.log('Deleted',d);return {deleted:d.number};
+ }
+
+ // Stock
+ private onHand(product:string,site:string):bigint{return this.big('SELECT coalesce(sum(quantity), 0) AS n FROM stock WHERE product = ? AND site = ?',product,site)[0].n}
+ /** What one unit cost on average at this branch, or the purchase price of the product until something was received. */
+ cost(product:Json,site:string):bigint{const found=this.big('SELECT cost FROM costs WHERE product = ? AND site = ?',product.code,site)[0];return found?found.cost:saved(product.purchasePrice)}
+ /** The batch goods arrive in. Goods with an expiry date must have both. */
+ private batch(product:Json,given:Json,quantity:bigint,at:string):Json[]{
+  if(!product.stock)return [];if(!product.expiry)return [{lot:'',expiry:'',quantity:text(quantity),returned:text(ZERO)}];
+  const lot=words(given.lot,`${at} batch`,30,true).toUpperCase(),expiry=dateOf(given.expiry,`${at} expiry date`,true),same=this.row('SELECT expiry FROM stock WHERE product = ? AND lot = ? AND expiry <> ?',product.code,lot,expiry);
+  if(same)no(`${at}: batch ${lot} already has the expiry date ${same.expiry}`);return [{lot,expiry,quantity:text(quantity),returned:text(ZERO)}];
+ }
+ /** The batches goods leave from: what expires first goes first, and customers get nothing that has expired. */
+ private pick(product:Json,site:string,quantity:bigint,lot:string,sale:boolean):Json[]{
+  if(!product.stock)return [];if(!product.expiry)return [{lot:'',expiry:'',quantity:text(quantity),returned:text(ZERO)}];
+  const held=this.big("SELECT lot,expiry,quantity FROM stock WHERE product = ? AND site = ? AND quantity > 0 AND (? = '' OR lot = ?) ORDER BY expiry,lot",product.code,site,lot,lot),good=held.filter(row=>!sale||row.expiry>=today()),found:Json[]=[];let left=quantity;
+  for(const row of good){const part=left<row.quantity?left:row.quantity;if(part>ZERO){found.push({lot:row.lot,expiry:row.expiry,quantity:text(part),returned:text(ZERO)});left-=part}}
+  if(left>ZERO)no(`Product ${product.code}: only ${text(quantity-left)} ${product.unit} in stock at ${site}${good.length<held.length?' that has not expired':''}`);return found;
+ }
+ /** The batches goods come back to: those they went out of or came in with. */
+ private again(line:Json,quantity:bigint):Json[]{
+  const found:Json[]=[];let left=quantity;
+  for(const lot of line.lots){const free=saved(lot.quantity)-saved(lot.returned),part=left<free?left:free;if(part>ZERO){add(lot,'returned',part);found.push({lot:lot.lot,expiry:lot.expiry,quantity:text(part),returned:text(ZERO)});left-=part}}
+  return found;
+ }
+ /** Moves the goods of a document in (1) or out (-1), batch by batch, for the products that are managed in stock. */
+ private shift(document:Json,way:1|-1){document.lines.forEach((_:Json,index:number)=>this.shiftLine(document,index,way))}
+ /** Picks the batches of each line and takes them out before the next line picks, as lines can share a product. */
+ private send(document:Json,lots:string[],sale:boolean){
+  document.lines.forEach((line:Json,index:number)=>{
+   const product=this.record('products',line.product)!;line.lots=this.pick(product,document.site,saved(line.quantity)*BigInt(line.size),lots[index],sale);line.unitCost=text(this.cost(product,document.site));this.shiftLine(document,index,-1);
+  });
+  this.change(document);
+ }
+ private shiftLine(document:Json,index:number,way:1|-1){
+  const site=document.site,line=document.lines[index],product=this.record('products',line.product)!;
+  for(const lot of line.lots){
+   const quantity=saved(lot.quantity)*BigInt(way),before=this.onHand(product.code,site),held=this.big('SELECT quantity FROM stock WHERE product = ? AND site = ? AND lot = ?',product.code,site,lot.lot)[0]?.quantity??ZERO,after=held+quantity;
+   if(way<0&&after<ZERO&&!product.negative)no(`Product ${product.code}: only ${text(held)} ${product.unit} in stock at ${site}. This movement would make the stock negative.`);
+   if(document.kind==='receipt'||document.kind==='preturn'){ // The average moves with what is bought, and with what goes back to the supplier
+    const base=way>0&&before<ZERO?ZERO:before,value=base+quantity>ZERO?divide(base*this.cost(product,site)+quantity*saved(line.unitCost),base+quantity):ZERO;
+    if(value>ZERO)this.set('INSERT INTO costs VALUES (?, ?, ?) ON CONFLICT(product, site) DO UPDATE SET cost = excluded.cost',product.code,site,value);
+   }
+   this.set('INSERT INTO stock VALUES (?, ?, ?, ?, ?) ON CONFLICT(product, site, lot) DO UPDATE SET quantity = excluded.quantity, expiry = excluded.expiry',product.code,site,lot.lot,lot.expiry,after);
+   this.set('INSERT INTO movements (date,product,quantity,before,after,type,document,line,party,user,site,lot,expiry) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',document.date,product.code,text(quantity),text(before),text(before+quantity),kinds[document.kind].title,document.number,index+1,document.party,this.user!.username,site,lot.lot,lot.expiry);
+  }
+ }
+ /** A miscellaneous receipt or issue. */
+ private adjust(kind:string,r:Json):Json{
+  const wanted:string[]=[],description=words(r.description,'Description',200,true),site=this.place(r),lines=this.lines(r.lines).map((line,index)=>{
+   const at=`Line ${index+1}`,product=this.active('products',line.product),quantity=money(line.quantity,`${at} quantity`);if(!product.stock)no(`Product ${product.code} is not managed in stock`);if(quantity<=ZERO)no(`${at}: quantity must be above 0`);
+   const packed=this.packed(product,line,at),size=pieces(packed,quantity,at),lot=words(line.lot,`${at} batch`,30).toUpperCase();wanted.push(lot);
+   return {product:product.code,description:product.name,...packed,quantity:text(quantity),lots:kind==='stockin'?this.batch(product,line,size,at):[]};
+  });
+  const made=this.make(kind,site,'',r,{description,lines});if(kind==='stockin')return this.moved(made,1);const out=this.load(made.number,kind);this.send(out,wanted,false);return this.named(out);
+ }
+ private movements(r:Json):Json{
+  this.need('stock.view');const product=words(r.product,'Product',20).toUpperCase(),from=dateOf(r.from,'Start date'),to=dateOf(r.to,'End date')||'9999-12-31',sites=this.scope(r),where=`FROM movements WHERE (? = '' OR product = ?) AND date BETWEEN ? AND ? AND site IN (${marks(sites)})`,values=[product,product,from,to,...sites];
+  return {total:this.row(`SELECT count(*) AS n ${where}`,...values)!.n,movements:this.rows(`SELECT date,product,quantity,before,after,type,document,line,party,user,site,lot,expiry ${where} ORDER BY id DESC LIMIT ?`,...values,LISTED).map(row=>({...row}))};
+ }
+
+ // Accounting
+ private journal(r:Json):Json{
+  const date=day(r.date),description=words(r.description,'Description',200,true),lines=this.lines(r.lines).map((line,index):[string,string,bigint]=>{
+   const at=`Line ${index+1}`,account=this.active('accounts',line.account),debit=money(line.debit||'0',`${at} debit`),credit=money(line.credit||'0',`${at} credit`);
+   if(debit<ZERO||credit<ZERO||(debit===ZERO)===(credit===ZERO))no(`${at}: enter a debit or a credit above 0`);
+   const party=this.optional(line.party,'Customer or supplier');if(party&&!this.record('customers',party)&&!this.record('suppliers',party))no(`${at}: ${party} is not a customer or supplier`);return [account.code,party,debit-credit];
+  });
+  if(lines.length<2)no('A journal needs at least 2 lines');const site=this.place(r),number=this.number('entry',site);this.post(number,date,description,'',site,lines);return {number};
+ }
+ private range(r:Json,where:string,values:string[]):[string,string[]]{return [`FROM entries WHERE ${where} AND date BETWEEN ? AND ?`,[...values,dateOf(r.from,'Start date'),dateOf(r.to,'End date')||'9999-12-31']]}
+ private entries(r:Json):Json{
+  this.need('entries.view');const account=words(r.account,'Account',20).toUpperCase(),party=words(r.party,'Customer or supplier',20).toUpperCase(),sites=this.scope(r),only=`(? = '' OR account = ?) AND (? = '' OR customer = ?) AND site IN (${marks(sites)})`,same=[account,account,party,party,...sites],[where,values]=this.range(r,only,same);
+  const add=(rows:Json[])=>rows.reduce((sum,row)=>sum+saved(row.debit)-saved(row.credit),ZERO),from=dateOf(r.from,'Start date');
+  return {total:this.row(`SELECT count(*) AS n ${where}`,...values)!.n,opening:text(from?add(this.rows(`SELECT debit,credit FROM entries WHERE ${only} AND date < ?`,...same,from)):ZERO),closing:text(add(this.rows(`SELECT debit,credit FROM entries WHERE ${only} AND date <= ?`,...same,values.at(-1)))),
+   entries:this.rows(`SELECT number,line,date,account,customer AS party,debit,credit,currency,description,source,site ${where} ORDER BY id DESC LIMIT ?`,...values,LISTED).map(row=>({...row}))};
+ }
+ /** The balance of every account, or of every customer and supplier. */
+ private balances(r:Json):Json{
+  this.need('entries.view');const people=r.by==='party',from=dateOf(r.from,'Start date'),to=dateOf(r.to,'End date')||'9999-12-31',found=new Map<string,Json>(),sites=this.scope(r);
+  for(const row of this.rows(`SELECT date,account,customer AS party,debit,credit FROM entries WHERE date <= ? AND site IN (${marks(sites)}) ORDER BY account,customer`,to,...sites)){
+   if(people&&!row.party)continue;const key=people?`${row.party}\n${row.account}`:row.account,line=found.get(key)||{account:row.account,party:people?row.party:'',opening:text(ZERO),debit:text(ZERO),credit:text(ZERO),closing:text(ZERO)};found.set(key,line);
+   const amount=saved(row.debit)-saved(row.credit);add(line,'closing',amount);if(row.date<from)add(line,'opening',amount);else{add(line,'debit',saved(row.debit));add(line,'credit',saved(row.credit))}
+  }
+  return {balances:[...found.values()].map(line=>({...line,name:(people?this.record('customers',line.party)||this.record('suppliers',line.party):this.record('accounts',line.account))?.name||''}))};
+ }
+
+ /** What a new document can be made from, with no more than the person needs to make it. */
+ private choices(kind:string,r:Json):Json{
+  const {key,side:name,role}=this.kind(kind),side=sides[name];if(!this.can(`${key}.create`)&&!this.can(`${key}.modify`))this.need(`${key}.create`);
+  const brief=(d:Json,more:Json):Json=>{const {number,party,partyName,date,site}=this.named(d);return {number,party,partyName,date,site,...more}},products=this.all('products').filter(p=>p.active),mine=this.mine(),held:Record<string,Json>={};
+  for(const row of this.big('SELECT product,site,sum(quantity) AS n FROM stock GROUP BY product,site'))if(mine.includes(row.site))(held[row.product]??={})[row.site]=text(row.n);
+  const item=(p:Json,...more:string[]):Json=>Object.fromEntries(['code','name','unit','boxUnit','boxSize',...more].map(name=>[name,p[name]]));
+  if(role==='stock')return {products:products.filter(p=>p.stock).map(p=>({...item(p,'expiry'),held:held[p.code]||{}}))};
+  if(kind==='request')return {products:products.map(p=>item(p))};
+  if(role==='first'||role==='order'){
+   const now=today(),taxes=this.all('rules').filter(rule=>rule.active).map(rule=>({rule:rule.rule,level:rule.level,tax:rule.tax,rate:this.record('taxes',rule.tax)!.rates.filter((line:Json)=>line.from<=now).at(-1)?.rate||text(ZERO)}));
+   return {parties:this.all(side.parties).filter(p=>p.active).map(p=>({code:p.code,name:p.name,taxRule:p.taxRule})),products:products.map(p=>({...item(p,'taxLevel','stock'),price:p[side.price],boxPrice:side.price==='price'?p.boxPrice:'',held:held[p.code]||{}})),taxes,
+    currencies:this.all('currencies').filter(c=>c.active).map(c=>({code:c.code,rates:c.rates})),
+    from:role==='order'?this.near(side.first,r).filter(d=>!d.order).map(d=>brief(d,{lines:d.lines,...(d.total?{total:d.total,currency:d.currency,rate:d.rate}:{})})):[]};
+  }
+  const open=(d:Json,done:string)=>d.lines.map((line:Json,at:number)=>({line:at+1,product:line.product,description:line.description,unit:line.unit,left:text(saved(line.quantity)-saved(line[done])),...(kind==='receipt'?{expiry:this.record('products',line.product)!.expiry}:{})})).filter((line:Json)=>saved(line.left)>ZERO);
+  let from:Json[]=[];
+  if(role==='pay')from=this.near(side.order,r).filter(d=>this.balance(d)!==ZERO).map(d=>{const balance=this.balance(d);return brief(d,{total:d.total,refund:balance<ZERO,left:text(balance<ZERO?-balance:balance),currency:d.currency})});
+  if(role==='bill')from=[...this.near(side.move,r).filter(d=>d.validated&&!d.bill).map(d=>brief(d,{role:'move',order:d.order,currency:this.load(d.order,side.order).currency,...sums(this.billed(d,this.load(d.order,side.order)))})).filter(d=>saved(d.total)>ZERO),...this.near(side.order,r).filter(d=>d.category===DIRECT&&!d.bill).map(d=>brief(d,{role:'order',order:d.number,currency:d.currency,net:d.net,tax:d.tax,total:d.total}))];
+  if(role==='credit')from=[...this.near(side.back,r).filter(d=>!d.deducted&&!d.credit).map(d=>brief(d,{role:'back',lines:[]})),...this.near(side.bill,r).map(d=>brief(d,{role:'bill',lines:open(d,'credited')})).filter(d=>d.lines.length)];
+  if(role==='move')from=this.near(side.order,r).filter(d=>d.category===NORMAL&&!d.closed).map(d=>brief(d,{lines:open(d,'delivered')})).filter(d=>d.lines.length);
+  if(role==='back')from=this.near(side.move,r).filter(d=>d.validated).map(d=>brief(d,{order:d.order,invoiced:!!d.bill,lines:open(d,'returned')})).filter(d=>d.lines.length);
+  return {from};
+ }
+}
+const NORMAL='Normal',DIRECT='Direct invoicing';
+const add=(record:Json,key:string,amount:bigint)=>{record[key]=text(saved(record[key])+amount)};
+/** A line for this quantity. Its tax is worked out and rounded on the line, which is this app's own choice. */
+const priced=({delivered:_,...line}:Json,quantity:bigint):Json=>{const amount=divide(saved(line.netPrice)*quantity,UNIT);return {...line,quantity:text(quantity),amount:text(amount),taxAmount:text(divide(amount*saved(line.rate),HUNDRED))}};
+const sums=(lines:Json[])=>{const sum=(key:string)=>lines.reduce((all,line)=>all+saved(line[key]),ZERO),net=sum('amount'),tax=sum('taxAmount');return {net:text(net),tax:text(tax),total:text(net+tax)}};
+const worth=(line:Json,quantity:bigint)=>saved(sums([priced(line,quantity)]).total);
+/** A quantity of boxes or units, in the units the stock is kept in. */
+const pieces=(line:{size:number;unit:string},quantity:bigint,at:string)=>{const size=BigInt(line.size);if(line.size>1&&quantity*size%UNIT)no(`${at}: ${text(quantity)} ${line.unit} is not a whole number of units`);return quantity*size};
+/** An amount in the company's currency, at the rate its document keeps. */
+const own=(amount:bigint,rate:string)=>divide(amount*saved(rate),UNIT);
+const person=(row:Json):User=>({id:row.id,username:row.username,name:row.name,role:row.role,permissions:JSON.parse(row.permissions),sites:JSON.parse(row.sites),active:!!row.active});
+/** A date written as 2026-01-31. */
+export function dateOf(value:unknown,name:string,required=false):string{
+ const clean=words(value,name,10,required);if(clean&&!(/^\d{4}-\d{2}-\d{2}$/.test(clean)&&clean>='1900'&&!Number.isNaN(Date.parse(clean))&&new Date(clean+'T00:00:00Z').toISOString().startsWith(clean)))no(`${name} is not a date`);return clean;
+}
+/** The date of a document: today unless another is typed, and never later. */
+const day=(value:unknown)=>{const found=dateOf(value,'Date')||today();if(found>today())no('The date cannot be later than today');return found};
+export const today=()=>new Date().toLocaleDateString('sv-SE');

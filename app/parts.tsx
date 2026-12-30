@@ -1,0 +1,61 @@
+'use client';
+import {createContext,useContext,useEffect,useId,useRef,useState,type ReactNode} from 'react';
+import ToteCrumbs from './ToteCrumbs';
+import {ArrowDown,ArrowDownToLine,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronsDownUp,ChevronsUpDown,ChevronUp,Home,LogOut,Plus,Printer,RefreshCw,Save,Trash2,Triangle,Upload,X} from './ToteIcons';
+import ToteInformationMessage from './ToteInformationMessage';
+
+export type Button={label:string;run:()=>void;off?:boolean;main?:boolean;/** Asked before it is done, for what cannot be undone. */ask?:string};
+type Run=(()=>void)|false|undefined;
+export type Rail=Partial<Record<'New'|'Save'|'Create'|'Delete'|'Cancel'|'Refresh'|'Print'|'Export',Run>>;
+const ICONS={New:Plus,Save,Create:Check,Delete:Trash2,Cancel:X,Refresh:RefreshCw,Print:Printer,Export:Upload},TILES=['New','Save','Create','Delete','Cancel'];
+type Closed={closed:string[];toggle:(title:string)=>void};
+const Sections=createContext<Closed>({closed:[],toggle:()=>{}});
+const place=(title:string)=>'section-'+title.replace(/\W+/g,'-');
+/** The frame of a screen as in Tote: path, record arrows, title, buttons, tabs, sections, the actions on the right and the records on the left. */
+export function Page({crumbs,title,buttons=[],arrows,tabs,rail,sidebar,error,notice,onClose,children}:{crumbs?:string[];title:string;buttons?:Button[];/** To the first, previous, next and last record. */arrows?:Run[];/** The titles of the sections. */tabs?:string[];rail?:Rail;sidebar?:ReactNode;error?:string;notice?:string;onClose?:()=>void;children:ReactNode}){
+ const [closed,setClosed]=useState<string[]>([]),[tab,setTab]=useState(0),[asked,setAsked]=useState<Button|null>(null),main=useRef<HTMLElement>(null);
+ useEffect(()=>{if(error)main.current?.scrollTo({top:0})},[error]);
+ const toggle=(name:string)=>setClosed(all=>all.includes(name)?all.filter(other=>other!==name):[...all,name]),show=(at:number)=>{setTab(at);if(!at){main.current?.scrollTo({top:0});return}const name=tabs![at-1];setClosed(all=>all.filter(other=>other!==name));document.getElementById(place(name))?.scrollIntoView({block:'start'})};
+ const entries=Object.entries(rail||{}) as [keyof typeof ICONS,Run][],press=(button:Button)=>button.ask?setAsked(button):button.run();
+ const draw=([name,run]:[keyof typeof ICONS,Run])=>{const Icon=ICONS[name];return <button type="button" key={name} className={'sx-icon'+(TILES.includes(name)?' sx-tile':'')} aria-label={name} title={name} disabled={!run} onClick={run?()=>press({label:name,run,ask:name==='Delete'?'This cannot be undone. Delete it?':undefined}):undefined}><Icon size={16}/></button>};
+ const tools=entries.filter(([name])=>!TILES.includes(name));
+ return <Sections.Provider value={{closed,toggle}}><div className="sf cw">{sidebar}<div className="sx-page">{crumbs&&<ToteCrumbs crumbs={crumbs}/>}
+  <div className="sx-title">{arrows&&<div className="sx-arrows">{[ArrowUpToLine,ArrowUp,ArrowDown,ArrowDownToLine].map((Icon,at)=><button type="button" key={at} aria-label={['First record','Previous record','Next record','Last record'][at]} disabled={!arrows[at]} onClick={arrows[at]||undefined}><Icon size={16}/></button>)}</div>}<h1 title={title}>{title}</h1><div className="sx-actions">{buttons.map(button=><button type="button" key={button.label} className={'sx-pill'+(button.main?' cw-main':'')} disabled={button.off} onClick={()=>press(button)}>{button.label}</button>)}{onClose&&<button type="button" className="sx-close" aria-label="Close page" onClick={onClose}><LogOut size={20}/></button>}</div></div>
+  {tabs&&<div className="sx-tabs"><button type="button" className="sx-home" aria-label="All sections" aria-current={tab===0||undefined} onClick={()=>show(0)}><Home/></button>{tabs.map((name,at)=><button type="button" key={name} aria-current={tab===at+1||undefined} onClick={()=>show(at+1)}>{name}</button>)}<span className="sx-tab-tools"><button type="button" className="sx-icon" aria-label="Expand all" title="Expand all" onClick={()=>setClosed([])}><ChevronsUpDown/></button><button type="button" className="sx-icon" aria-label="Collapse all sections" title="Collapse all sections" onClick={()=>setClosed(tabs)}><ChevronsDownUp/></button></span></div>}
+  <div className="sx-body"><main ref={main} className="sx-main">{error&&<Message bad>{error}</Message>}{notice&&<Message>{notice}</Message>}{children}</main>
+   {entries.length>0&&<aside className="sx-rail" aria-label="Actions">{entries.filter(([name])=>TILES.includes(name)).map(draw)}{tools.length>0&&tools.length<entries.length&&<hr/>}{tools.map(draw)}</aside>}</div></div>
+  {asked&&<ToteInformationMessage title={asked.label} message={asked.ask!} ask={asked.label} onClose={reason=>{setAsked(null);if(reason==='ok')asked.run()}}/>}</div></Sections.Provider>
+}
+export const Message=({bad,children}:{bad?:boolean;children:ReactNode})=><p className={'sf-message'+(bad?' cw-bad':'')} role={bad?'alert':'status'}><span>{children}</span></p>;
+export function Section({title,home,note,children}:{title:string;/** The first part of a record, with the house. */home?:boolean;note?:string;children:ReactNode}){
+ const {closed,toggle}=useContext(Sections),shut=closed.includes(title);
+ return <section className="sf-section" id={place(title)}><header className="sf-head">{home&&<Home/>}<h2 title={title}>{title}</h2><span className="sf-head-tools"><button type="button" className="sx-icon" aria-label={(shut?'Expand ':'Collapse ')+title} aria-expanded={!shut} onClick={()=>toggle(title)}>{shut?<ChevronDown/>:<ChevronUp/>}</button></span></header>{!shut&&<>{note&&<p className="cw-note">{note}</p>}{children}</>}</section>
+}
+export const Group=({title,children}:{title:string;children:ReactNode})=><div className="sf-group" role="group" aria-label={title}><h3 title={title}>{title}</h3>{children}</div>;
+/** Another record, to open with a click. */
+export const Jump=({label,value,run,width=240}:{label:string;value:string;run?:()=>void;width?:number})=>value?<div className="sf-field sf-readonly" style={size(width)}><Head label={label}/><span className="sf-box cw-jump">{run?<button type="button" title={value} onClick={run}>{value}</button>:<span title={value}>{value}</span>}</span></div>:null;
+export const Fields=({children}:{children:ReactNode})=><div className="sf-fields">{children}</div>;
+type Common={label:string;width?:number;required?:boolean;help?:string};
+const Head=({label,required}:Common)=><span className="sf-label"><span title={label}>{label}</span>{required&&<b aria-hidden="true">*</b>}</span>;
+const Help=({help}:{help?:string})=>help?<small className="cw-help">{help}</small>:null;
+const size=(width=240)=>({'--w':width+'px'} as React.CSSProperties);
+export function Text({value,onChange,type='text',placeholder,number,complete='off',limit,...rest}:Common&{value:string;onChange?:(value:string)=>void;type?:string;placeholder?:string;number?:boolean;complete?:string;limit?:number}){
+ return <label className={'sf-field'+(number?' sf-number':'')+(onChange?'':' sf-readonly')} style={size(rest.width)}><Head {...rest}/><span className="sf-box"><input type={type==='date'&&!onChange?'text':type} value={type==='date'&&!onChange?value.split('-').reverse().join('/'):value} title={type==='password'?undefined:value||undefined} readOnly={!onChange} required={rest.required} maxLength={limit} placeholder={placeholder} autoComplete={complete} inputMode={number?'decimal':undefined} onChange={event=>onChange?.(event.target.value)}/></span><Help help={rest.help}/></label>
+}
+export function Memo({value,onChange,limit,...rest}:Common&{value:string;onChange:(value:string)=>void;limit?:number}){
+ return <label className="sf-field sf-memo cw-memo" style={size(rest.width??504)}><Head {...rest}/><textarea value={value} maxLength={limit} onChange={event=>onChange(event.target.value)}/><Help help={rest.help}/></label>
+}
+export function Choice({value,onChange,options,empty='',bare,must,...rest}:Common&{value:string;onChange:(value:string)=>void;options:[string,string][];empty?:string;bare?:boolean;/** Without an empty choice. */must?:boolean}){
+ const box=<span className="sf-box"><select aria-label={rest.label} value={value} title={options.find(option=>option[0]===value)?.[1]} required={rest.required} onChange={event=>onChange(event.target.value)}>{!must&&<option value="">{empty}</option>}{options.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select><i><Triangle style={{transform:'rotate(180deg)'}}/></i></span>;
+ return bare?box:<label className="sf-field" style={size(rest.width)}><Head {...rest}/>{box}<Help help={rest.help}/></label>
+}
+export function Tick({label,checked,onChange,help,off}:{label:string;checked:boolean;off?:boolean;onChange:(value:boolean)=>void;help?:string}){
+ const id=useId();return <div className="cw-tick"><input id={id} type="checkbox" checked={checked} disabled={off} onChange={event=>onChange(event.target.checked)}/><label htmlFor={id}>{label}{help&&<small>{help}</small>}</label></div>
+}
+export type Column<T>={label:string;right?:boolean;show:(row:T,at:number)=>ReactNode;/** Its text on hover, when it may be cut. */title?:(row:T)=>string};
+/** A table that scrolls inside its own box, with numbered lines. */
+export function Table<T>({label,columns,rows,empty,onRemove}:{label:string;columns:Column<T>[];rows:T[];empty:string;onRemove?:(at:number)=>void}){
+ if(!rows.length)return <p className="cw-note">{empty}</p>;
+ return <><div className="sx-tools cw-count"><span className="sx-results" role="status">{rows.length} {rows.length===1?'Result':'Results'}</span></div><div className="sx-grid" tabIndex={0} role="region" aria-label={label}><table><thead><tr><th className="cw-index" aria-label="Line"/>{columns.map(column=><th key={column.label} className={column.right?'sx-number':undefined}>{column.label}</th>)}{onRemove&&<th aria-label="Remove"/>}</tr></thead>
+  <tbody>{rows.map((row,at)=><tr key={at}><td className="cw-index">{at+1}</td>{columns.map(column=><td key={column.label} className={column.right?'sx-number':undefined} title={column.title?.(row)}>{column.show(row,at)}</td>)}{onRemove&&<td><button type="button" className="cw-remove" aria-label={`Remove line ${at+1}`} disabled={rows.length===1} onClick={()=>onRemove(at)}><X size={12}/></button></td>}</tr>)}</tbody></table></div></>
+}

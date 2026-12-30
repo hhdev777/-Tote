@@ -1,0 +1,421 @@
+{
+ "functions": [
+  {
+   "key": "quotes",
+   "label": "Quotes",
+   "actions": [
+    "view",
+    "create",
+    "modify",
+    "delete"
+   ]
+  },
+  {
+   "key": "orders",
+   "label": "Orders",
+   "actions": [
+    "view",
+    "create",
+    "modify",
+    "delete"
+   ]
+  },
+  {
+   "key": "deliveries",
+   "label": "Deliveries",
+   "actions": [
+    "view",
+    "create",
+    "delete",
+    "validate"
+   ]
+  },
+  {
+   "key": "returns",
+   "label": "Customer returns",
+   "actions": [
+    "view",
+    "create",
+    "delete"
+   ]
+  },
+  {
+   "key": "invoices",
+   "label": "Invoices",
+   "actions": [
+    "view",
+    "create",
+    "post",
+    "delete"
+   ]
+  },
+  {
+   "key": "discounts",
+   "label": "Invoice discounts",
+   "actions": [
+    "view",
+    "create",
+    "validate"
+   ]
+  },
+  {
+   "key": "credits",
+   "label": "Credit memos",
+   "actions": [
+    "view",
+    "create",
+    "post",
+    "delete"
+   ]
+  },
+  {
+   "key": "payments",
+   "label": "Customer payments",
+   "actions": [
+    "view",
+    "create",
+    "post",
+    "delete"
+   ]
+  },
+  {
+   "key": "requests",
+   "label": "Purchase requests",
+   "actions": [
+    "view",
+    "create",
+    "modify",
+    "delete"
+   ]
+  },
+  {
+   "key": "porders",
+   "label": "Purchase orders",
+   "actions": [
+    "view",
+    "create",
+    "modify",
+    "delete"
+   ]
+  },
+  {
+   "key": "receipts",
+   "label": "Purchase receipts",
+   "actions": [
+    "view",
+    "create",
+    "delete"
+   ]
+  },
+  {
+   "key": "preturns",
+   "label": "Purchase returns",
+   "actions": [
+    "view",
+    "create",
+    "delete"
+   ]
+  },
+  {
+   "key": "pinvoices",
+   "label": "Purchase invoices",
+   "actions": [
+    "view",
+    "create",
+    "post",
+    "delete"
+   ]
+  },
+  {
+   "key": "pcredits",
+   "label": "Purchase credit memos",
+   "actions": [
+    "view",
+    "create",
+    "post",
+    "delete"
+   ]
+  },
+  {
+   "key": "ppayments",
+   "label": "Supplier payments",
+   "actions": [
+    "view",
+    "create",
+    "post",
+    "delete"
+   ]
+  },
+  {
+   "key": "stock",
+   "label": "Stock",
+   "actions": [
+    "view",
+    "create"
+   ]
+  },
+  {
+   "key": "entries",
+   "label": "Journals and balances",
+   "actions": [
+    "view",
+    "create"
+   ]
+  },
+  {
+   "key": "customers",
+   "label": "Customers",
+   "actions": [
+    "view",
+    "create",
+    "modify"
+   ]
+  },
+  {
+   "key": "suppliers",
+   "label": "Suppliers",
+   "actions": [
+    "view",
+    "create",
+    "modify"
+   ]
+  },
+  {
+   "key": "products",
+   "label": "Products",
+   "actions": [
+    "view",
+    "create",
+    "modify"
+   ]
+  },
+  {
+   "key": "taxes",
+   "label": "Taxes",
+   "actions": [
+    "view",
+    "create",
+    "modify"
+   ]
+  },
+  {
+   "key": "accounts",
+   "label": "Chart of accounts",
+   "actions": [
+    "view",
+    "create",
+    "modify"
+   ]
+  },
+  {
+   "key": "currencies",
+   "label": "Conversion rates",
+   "actions": [
+    "view",
+    "create",
+    "modify"
+   ]
+  },
+  {
+   "key": "statements",
+   "label": "Customer statements",
+   "actions": [
+    "view"
+   ]
+  },
+  {
+   "key": "margins",
+   "label": "Costs and margins",
+   "actions": [
+    "view"
+   ]
+  },
+  {
+   "key": "ceo",
+   "label": "CEO table",
+   "actions": [
+    "view"
+   ]
+  },
+  {
+   "key": "activity",
+   "label": "Company activity",
+   "actions": [
+    "view"
+   ]
+  }
+ ],
+ "roles": {
+  "Administrator": [],
+  "Branch admin": [
+   "quotes.view",
+   "quotes.create",
+   "quotes.modify",
+   "quotes.delete",
+   "orders.view",
+   "orders.create",
+   "orders.modify",
+   "orders.delete",
+   "deliveries.view",
+   "deliveries.create",
+   "deliveries.delete",
+   "deliveries.validate",
+   "returns.view",
+   "returns.create",
+   "returns.delete",
+   "invoices.view",
+   "invoices.create",
+   "invoices.post",
+   "invoices.delete",
+   "discounts.view",
+   "discounts.create",
+   "discounts.validate",
+   "credits.view",
+   "credits.create",
+   "credits.post",
+   "credits.delete",
+   "payments.view",
+   "payments.create",
+   "payments.post",
+   "payments.delete",
+   "requests.view",
+   "requests.create",
+   "requests.modify",
+   "requests.delete",
+   "porders.view",
+   "porders.create",
+   "porders.modify",
+   "porders.delete",
+   "receipts.view",
+   "receipts.create",
+   "receipts.delete",
+   "preturns.view",
+   "preturns.create",
+   "preturns.delete",
+   "pinvoices.view",
+   "pinvoices.create",
+   "pinvoices.post",
+   "pinvoices.delete",
+   "pcredits.view",
+   "pcredits.create",
+   "pcredits.post",
+   "pcredits.delete",
+   "ppayments.view",
+   "ppayments.create",
+   "ppayments.post",
+   "ppayments.delete",
+   "stock.view",
+   "stock.create",
+   "entries.view",
+   "entries.create",
+   "customers.view",
+   "customers.create",
+   "customers.modify",
+   "suppliers.view",
+   "suppliers.create",
+   "suppliers.modify",
+   "products.view",
+   "products.create",
+   "products.modify",
+   "taxes.view",
+   "accounts.view",
+   "currencies.view",
+   "statements.view",
+   "margins.view",
+   "ceo.view",
+   "activity.view"
+  ],
+  "Sales": [
+   "quotes.view",
+   "quotes.create",
+   "quotes.modify",
+   "orders.view",
+   "orders.create",
+   "orders.modify",
+   "invoices.view",
+   "discounts.view",
+   "discounts.create",
+   "stock.view",
+   "customers.view",
+   "customers.create",
+   "customers.modify",
+   "products.view",
+   "statements.view"
+  ],
+  "Accounts": [
+   "quotes.view",
+   "orders.view",
+   "deliveries.view",
+   "returns.view",
+   "invoices.view",
+   "invoices.create",
+   "invoices.post",
+   "discounts.view",
+   "credits.view",
+   "credits.create",
+   "credits.post",
+   "payments.view",
+   "payments.post",
+   "porders.view",
+   "receipts.view",
+   "preturns.view",
+   "pinvoices.view",
+   "pinvoices.create",
+   "pinvoices.post",
+   "pcredits.view",
+   "pcredits.create",
+   "pcredits.post",
+   "ppayments.view",
+   "ppayments.create",
+   "ppayments.post",
+   "stock.view",
+   "entries.view",
+   "entries.create",
+   "customers.view",
+   "suppliers.view",
+   "products.view",
+   "taxes.view",
+   "accounts.view",
+   "accounts.create",
+   "accounts.modify",
+   "currencies.view",
+   "currencies.create",
+   "currencies.modify",
+   "statements.view",
+   "margins.view"
+  ],
+  "Warehouse": [
+   "deliveries.view",
+   "deliveries.create",
+   "deliveries.validate",
+   "returns.view",
+   "receipts.view",
+   "receipts.create",
+   "preturns.view",
+   "stock.view",
+   "products.view"
+  ],
+  "Cashier": [
+   "orders.view",
+   "invoices.view",
+   "payments.view",
+   "payments.create",
+   "customers.view",
+   "statements.view"
+  ],
+  "Purchasing": [
+   "requests.view",
+   "requests.create",
+   "requests.modify",
+   "porders.view",
+   "porders.create",
+   "porders.modify",
+   "receipts.view",
+   "stock.view",
+   "suppliers.view",
+   "suppliers.create",
+   "suppliers.modify",
+   "products.view"
+  ]
+ }
+}

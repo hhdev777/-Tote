@@ -1,0 +1,25 @@
+{
+  "name": "tote",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "PAGES=1 next build && next build",
+    "typecheck": "tsc --noEmit",
+    "start": "next start --hostname 127.0.0.1 --port 3401",
+    "start:python": "python3 -m port.web",
+    "test": "node scripts/check-flow.mjs",
+    "test:pages": "node scripts/check-pages.mjs",
+    "backup": "node scripts/backup.mjs"
+  },
+  "dependencies": {
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0"
+  }
+}

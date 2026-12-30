@@ -1,0 +1,674 @@
+[
+ {
+  "id": "m100",
+  "label": "Reports",
+  "groups": [
+   {
+    "id": "g113",
+    "label": "Management",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f111",
+       "label": "CEO table",
+       "code": "CEO",
+       "needs": "ceo.view"
+      },
+      {
+       "kind": "link",
+       "id": "f112",
+       "label": "Margins",
+       "code": "MARGINS",
+       "needs": "margins.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g116",
+    "label": "Daily",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f114",
+       "label": "Invoices per day",
+       "code": "DAILY",
+       "needs": "invoices.view"
+      },
+      {
+       "kind": "link",
+       "id": "f115",
+       "label": "Company activity",
+       "code": "ACTIVITY",
+       "needs": "activity.view"
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "m1",
+  "label": "Sales",
+  "groups": [
+   {
+    "id": "g2",
+    "label": "Quotes",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f3",
+       "label": "Quotes",
+       "code": "QUOTES",
+       "needs": "quotes.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g4",
+    "label": "Orders",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f5",
+       "label": "Orders",
+       "code": "ORDERS",
+       "needs": "orders.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g6",
+    "label": "Deliveries",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f7",
+       "label": "Deliveries",
+       "code": "DELIVERIES",
+       "needs": "deliveries.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g8",
+    "label": "Invoices",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f9",
+       "label": "Invoices",
+       "code": "INVOICES",
+       "needs": "invoices.view"
+      },
+      {
+       "kind": "link",
+       "id": "f10",
+       "label": "Credit memos",
+       "code": "CREDITS",
+       "needs": "credits.view"
+      },
+      {
+       "kind": "link",
+       "id": "f101",
+       "label": "Invoice discounts",
+       "code": "DISCOUNTS",
+       "needs": "discounts.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g11",
+    "label": "Returns",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f12",
+       "label": "Customer returns",
+       "code": "RETURNS",
+       "needs": "returns.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g13",
+    "label": "Inquiries",
+    "columns": [
+     [
+      {
+       "kind": "block",
+       "id": "b14",
+       "label": "Orders",
+       "children": [
+        {
+         "kind": "link",
+         "id": "f15",
+         "label": "List of orders",
+         "code": "ORDER_LIST",
+         "needs": "orders.view"
+        },
+        {
+         "kind": "link",
+         "id": "f16",
+         "label": "Order lines",
+         "code": "ORDER_LINES",
+         "needs": "orders.view"
+        }
+       ]
+      },
+      {
+       "kind": "block",
+       "id": "b17",
+       "label": "Returns",
+       "children": [
+        {
+         "kind": "link",
+         "id": "f18",
+         "label": "List of returns",
+         "code": "RETURN_LIST",
+         "needs": "returns.view"
+        },
+        {
+         "kind": "link",
+         "id": "f19",
+         "label": "Return lines",
+         "code": "RETURN_LINES",
+         "needs": "returns.view"
+        }
+       ]
+      }
+     ],
+     [
+      {
+       "kind": "block",
+       "id": "b20",
+       "label": "Deliveries",
+       "children": [
+        {
+         "kind": "link",
+         "id": "f21",
+         "label": "Delivery list",
+         "code": "DELIVERY_LIST",
+         "needs": "deliveries.view"
+        }
+       ]
+      },
+      {
+       "kind": "block",
+       "id": "b22",
+       "label": "Invoices",
+       "children": [
+        {
+         "kind": "link",
+         "id": "f23",
+         "label": "List of invoices",
+         "code": "INVOICE_LIST",
+         "needs": "invoices.view"
+        },
+        {
+         "kind": "link",
+         "id": "f24",
+         "label": "Invoice lines",
+         "code": "INVOICE_LINES",
+         "needs": "invoices.view"
+        }
+       ]
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "m25",
+  "label": "Purchasing",
+  "groups": [
+   {
+    "id": "g26",
+    "label": "Purchase requests",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f27",
+       "label": "Purchase requests",
+       "code": "REQUESTS",
+       "needs": "requests.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g28",
+    "label": "Orders",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f29",
+       "label": "Purchase orders",
+       "code": "PURCHASE_ORDERS",
+       "needs": "porders.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g30",
+    "label": "Receipts",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f31",
+       "label": "Purchase receipts",
+       "code": "RECEIPTS",
+       "needs": "receipts.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g32",
+    "label": "Purchase returns",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f33",
+       "label": "Purchase returns",
+       "code": "PURCHASE_RETURNS",
+       "needs": "preturns.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g34",
+    "label": "Invoices",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f35",
+       "label": "Purchase invoices",
+       "code": "PURCHASE_INVOICES",
+       "needs": "pinvoices.view"
+      },
+      {
+       "kind": "link",
+       "id": "f36",
+       "label": "Purchase credit memos",
+       "code": "PURCHASE_CREDITS",
+       "needs": "pcredits.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g37",
+    "label": "Purchase inquiries",
+    "columns": [
+     [
+      {
+       "kind": "block",
+       "id": "b38",
+       "label": "Orders",
+       "children": [
+        {
+         "kind": "link",
+         "id": "f39",
+         "label": "List of purchase orders",
+         "code": "PURCHASE_ORDER_LIST",
+         "needs": "porders.view"
+        },
+        {
+         "kind": "link",
+         "id": "f40",
+         "label": "Purchase order lines",
+         "code": "PURCHASE_ORDER_LINES",
+         "needs": "porders.view"
+        }
+       ]
+      }
+     ],
+     [
+      {
+       "kind": "block",
+       "id": "b41",
+       "label": "Receipts",
+       "children": [
+        {
+         "kind": "link",
+         "id": "f42",
+         "label": "List of receipts",
+         "code": "RECEIPT_LIST",
+         "needs": "receipts.view"
+        }
+       ]
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "m43",
+  "label": "Stock",
+  "groups": [
+   {
+    "id": "g44",
+    "label": "Movements",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f45",
+       "label": "Miscellaneous receipts",
+       "code": "STOCK_IN",
+       "needs": "stock.view"
+      },
+      {
+       "kind": "link",
+       "id": "f46",
+       "label": "Miscellaneous issues",
+       "code": "STOCK_OUT",
+       "needs": "stock.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g47",
+    "label": "Stock inquiries",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f48",
+       "label": "Stock by product",
+       "code": "STOCK",
+       "needs": "stock.view"
+      },
+      {
+       "kind": "link",
+       "id": "f49",
+       "label": "Stock transactions",
+       "code": "MOVEMENTS",
+       "needs": "stock.view"
+      },
+      {
+       "kind": "link",
+       "id": "f102",
+       "label": "Expiry dates",
+       "code": "EXPIRY",
+       "needs": "stock.view"
+      },
+      {
+       "kind": "link",
+       "id": "f103",
+       "label": "Minimum stock",
+       "code": "MINIMUM",
+       "needs": "stock.view"
+      },
+      {
+       "kind": "link",
+       "id": "f104",
+       "label": "Fast-moving and dormant items",
+       "code": "SPEED",
+       "needs": "stock.view"
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "m50",
+  "label": "A/P-A/R accounting",
+  "groups": [
+   {
+    "id": "g51",
+    "label": "Payments",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f52",
+       "label": "Customer payments",
+       "code": "PAYMENTS",
+       "needs": "payments.view"
+      },
+      {
+       "kind": "link",
+       "id": "f53",
+       "label": "Supplier payments",
+       "code": "SUPPLIER_PAYMENTS",
+       "needs": "ppayments.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g54",
+    "label": "Inquiries",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f55",
+       "label": "BP balances",
+       "code": "PARTY_BALANCES",
+       "needs": "entries.view"
+      },
+      {
+       "kind": "link",
+       "id": "f105",
+       "label": "Customer statement",
+       "code": "STATEMENT",
+       "needs": "statements.view"
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "m56",
+  "label": "Financials",
+  "groups": [
+   {
+    "id": "g57",
+    "label": "Journals",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f58",
+       "label": "Journal entry",
+       "code": "JOURNAL",
+       "needs": "entries.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g59",
+    "label": "Account inquiries",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f60",
+       "label": "Account inquiry",
+       "code": "ACCOUNT_INQUIRY",
+       "needs": "entries.view"
+      },
+      {
+       "kind": "link",
+       "id": "f61",
+       "label": "Balance inquiry",
+       "code": "BALANCES",
+       "needs": "entries.view"
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "m62",
+  "label": "Common data",
+  "groups": [
+   {
+    "id": "g63",
+    "label": "BPs",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f64",
+       "label": "Customers",
+       "code": "CUSTOMERS",
+       "needs": "customers.view"
+      },
+      {
+       "kind": "link",
+       "id": "f65",
+       "label": "Suppliers",
+       "code": "SUPPLIERS",
+       "needs": "suppliers.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g66",
+    "label": "Products",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f67",
+       "label": "Products",
+       "code": "PRODUCTS",
+       "needs": "products.view"
+      },
+      {
+       "kind": "link",
+       "id": "f106",
+       "label": "Item list",
+       "code": "ITEM_LIST",
+       "needs": "products.view"
+      },
+      {
+       "kind": "link",
+       "id": "f107",
+       "label": "Categories",
+       "code": "CATEGORIES",
+       "needs": "products.view"
+      },
+      {
+       "kind": "link",
+       "id": "f108",
+       "label": "Brands and sub brands",
+       "code": "BRANDS",
+       "needs": "products.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g68",
+    "label": "Common tables",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f69",
+       "label": "Tax rates",
+       "code": "TAXES",
+       "needs": "taxes.view"
+      },
+      {
+       "kind": "link",
+       "id": "f70",
+       "label": "Tax determination",
+       "code": "TAX_RULES",
+       "needs": "taxes.view"
+      },
+      {
+       "kind": "link",
+       "id": "f71",
+       "label": "Chart of accounts",
+       "code": "ACCOUNTS",
+       "needs": "accounts.view"
+      },
+      {
+       "kind": "link",
+       "id": "f109",
+       "label": "Conversion rates",
+       "code": "CURRENCIES",
+       "needs": "currencies.view"
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "m72",
+  "label": "Setup",
+  "groups": [
+   {
+    "id": "g73",
+    "label": "Company",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f74",
+       "label": "Company profile",
+       "code": "COMPANY",
+       "needs": "admin"
+      },
+      {
+       "kind": "link",
+       "id": "f110",
+       "label": "Branches and warehouses",
+       "code": "BRANCHES",
+       "needs": "admin"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g75",
+    "label": "Users",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f76",
+       "label": "Users and access",
+       "code": "USERS",
+       "needs": "admin"
+      }
+     ]
+    ]
+   }
+  ]
+ }
+]

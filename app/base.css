@@ -1,0 +1,12 @@
+@font-face{font-family:OpenSans;src:url('/assets/OpenSans-Regular.woff2')}
+@font-face{font-family:OpenSans;src:url('/assets/OpenSans-Bold.woff2');font-weight:600 800}
+*{box-sizing:border-box}
+body{margin:0;color:#000000e6;background:#f2f5f6;font:14px OpenSans,Arial,sans-serif}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer;border:0;background:none;color:inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:disabled{opacity:.45;cursor:default}
+button:hover{background:#e6ebed}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #ffbc19;outline-offset:2px}
+input,select{min-width:0;border:1px solid #ccd6db;border-radius:4px;background:white;height:27px;padding:2px 8px;color:#000000e6}
+input:read-only:not([type=checkbox]){background:#fff;border-color:#66849459;color:#666}
+button svg{flex-shrink:0}

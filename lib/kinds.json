@@ -1,0 +1,157 @@
+{
+ "kinds": {
+  "quote": {
+   "key": "quotes",
+   "title": "Quote",
+   "side": "sale",
+   "role": "first",
+   "example": "QUO"
+  },
+  "order": {
+   "key": "orders",
+   "title": "Order",
+   "side": "sale",
+   "role": "order",
+   "example": "ORD"
+  },
+  "delivery": {
+   "key": "deliveries",
+   "title": "Delivery",
+   "side": "sale",
+   "role": "move",
+   "example": "DEL"
+  },
+  "return": {
+   "key": "returns",
+   "title": "Return",
+   "side": "sale",
+   "role": "back",
+   "example": "RET"
+  },
+  "invoice": {
+   "key": "invoices",
+   "title": "Invoice",
+   "side": "sale",
+   "role": "bill",
+   "example": "INV"
+  },
+  "credit": {
+   "key": "credits",
+   "title": "Credit memo",
+   "side": "sale",
+   "role": "credit",
+   "example": "CRM"
+  },
+  "payment": {
+   "key": "payments",
+   "title": "Customer payment",
+   "side": "sale",
+   "role": "pay",
+   "example": "PAY"
+  },
+  "request": {
+   "key": "requests",
+   "title": "Purchase request",
+   "side": "purchase",
+   "role": "first",
+   "example": "PRQ"
+  },
+  "porder": {
+   "key": "porders",
+   "title": "Purchase order",
+   "side": "purchase",
+   "role": "order",
+   "example": "POR"
+  },
+  "receipt": {
+   "key": "receipts",
+   "title": "Receipt",
+   "side": "purchase",
+   "role": "move",
+   "example": "REC"
+  },
+  "preturn": {
+   "key": "preturns",
+   "title": "Purchase return",
+   "side": "purchase",
+   "role": "back",
+   "example": "PRT"
+  },
+  "pinvoice": {
+   "key": "pinvoices",
+   "title": "Purchase invoice",
+   "side": "purchase",
+   "role": "bill",
+   "example": "PIN"
+  },
+  "pcredit": {
+   "key": "pcredits",
+   "title": "Purchase credit memo",
+   "side": "purchase",
+   "role": "credit",
+   "example": "PCM"
+  },
+  "ppayment": {
+   "key": "ppayments",
+   "title": "Supplier payment",
+   "side": "purchase",
+   "role": "pay",
+   "example": "SPY"
+  },
+  "stockin": {
+   "key": "stock",
+   "title": "Miscellaneous receipt",
+   "side": "",
+   "role": "stock",
+   "example": "SIN"
+  },
+  "stockout": {
+   "key": "stock",
+   "title": "Miscellaneous issue",
+   "side": "",
+   "role": "stock",
+   "example": "SOU"
+  }
+ },
+ "sides": {
+  "sale": {
+   "first": "quote",
+   "order": "order",
+   "move": "delivery",
+   "back": "return",
+   "bill": "invoice",
+   "credit": "credit",
+   "pay": "payment",
+   "parties": "customers",
+   "party": "Customer",
+   "control": "customerAccount",
+   "trade": "salesAccount",
+   "tax": "taxCollected",
+   "price": "price"
+  },
+  "purchase": {
+   "first": "request",
+   "order": "porder",
+   "move": "receipt",
+   "back": "preturn",
+   "bill": "pinvoice",
+   "credit": "pcredit",
+   "pay": "ppayment",
+   "parties": "suppliers",
+   "party": "Supplier",
+   "control": "supplierAccount",
+   "trade": "purchaseAccount",
+   "tax": "taxDeductible",
+   "price": "purchasePrice"
+  }
+ },
+ "accounts": {
+  "customerAccount": "Customer account",
+  "supplierAccount": "Supplier account",
+  "salesAccount": "Sales account",
+  "purchaseAccount": "Purchases account",
+  "bankAccount": "Bank account",
+  "taxCollected": "Tax collected account",
+  "taxDeductible": "Tax deductible account"
+ }
+}

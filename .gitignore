@@ -1,0 +1,10 @@
+node_modules/
+.next/
+ui-build/
+.env*
+*.sqlite*
+*.tsbuildinfo
+next-env.d.ts
+__pycache__/
+.DS_Store
+.claude/settings.local.json

@@ -1,0 +1,31 @@
+// Starts both versions on throwaway databases, for the checks. The real database is never touched.
+import {spawn} from 'node:child_process';
+import {randomBytes} from 'node:crypto';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+const root=new URL('..',import.meta.url).pathname,running=[],folder=mkdtempSync(join(tmpdir(),'tote-check-'));
+export const secret=()=>randomBytes(12).toString('hex');
+export async function start(version,port,name){
+ const path=join(folder,name+'.sqlite'),env={...process.env,TOTE_DB:path,PORT:String(port)};
+ const busy=await fetch(`http://127.0.0.1:${port}/`).then(()=>true,()=>false);if(busy)throw new Error(`Port ${port} is in use`);
+ running.push(version==='python'?spawn('python3',['-m','port.web'],{cwd:root,env,stdio:['ignore','ignore','inherit']}):spawn(process.execPath,['node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port',String(port)],{cwd:root,env,stdio:['ignore','ignore','inherit']}));
+ for(let i=0;i<100;i++){if(await fetch(`http://127.0.0.1:${port}/`).then(r=>r.ok,()=>false))return new Client(port,path);await new Promise(done=>setTimeout(done,100))}
+ throw new Error(`${version} did not start`);
+}
+export function stop(){for(const child of running)child.kill();rmSync(folder,{recursive:true,force:true})}
+export class Client{
+ constructor(port,path,cookie=''){this.port=port;this.path=path;this.cookie=cookie}
+ /** The same version and database, for someone else. */
+ other(cookie=''){return new Client(this.port,this.path,cookie)}
+ async send(action,rest={},headers={}){
+  const origin=`http://127.0.0.1:${this.port}`,response=await fetch(origin+'/api',{method:'POST',headers:{'Content-Type':'application/json',Origin:origin,Cookie:this.cookie,...headers},body:typeof rest==='string'?rest:JSON.stringify({...rest,action})}),set=response.headers.get('set-cookie');
+  if(set)this.cookie=set.split(';')[0];
+  return {status:response.status,body:await response.json(),set};
+ }
+}
+export const company=(more={})=>({name:'Test company',legalName:'Test company legal',logo:'',address:'',phone:'',email:'',registrationNumber:'',taxNumber:'',country:'LB',currency:'USD',fiscalYearStart:'01/01',site:'T1',siteName:'Test site',
+ prefixes:{quote:'Q',order:'O',delivery:'D',return:'R',invoice:'I',credit:'C',payment:'P',request:'PQ',porder:'PO',receipt:'PR',preturn:'PB',pinvoice:'PI',pcredit:'PC',ppayment:'PP',stockin:'SI',stockout:'SO',entry:'E'},
+ customerAccount:'',supplierAccount:'',salesAccount:'',purchaseAccount:'',bankAccount:'',taxCollected:'',taxDeductible:'',...more});
+export const accounts={customerAccount:'A100',supplierAccount:'A150',salesAccount:'A200',purchaseAccount:'A250',bankAccount:'A300',taxCollected:'A400',taxDeductible:'A450'};

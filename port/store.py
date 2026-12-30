@@ -1,0 +1,1466 @@
+"""The whole business logic: company, people, permissions, customers, products and the sales documents.
+
+lib/store.ts is the same code in TypeScript, on the same database file: change both together (scripts/check-flow.mjs compares them).
+"""
+from base64 import b64decode
+from datetime import date
+import hashlib
+import hmac
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+import time
+import unicodedata
+
+ROOT = Path(__file__).resolve().parents[1]
+ACCESS = json.loads((ROOT / "lib/permissions.json").read_text("utf-8"))
+LISTS = json.loads((ROOT / "lib/lists.json").read_text("utf-8"))
+GROUPS = json.loads((ROOT / "lib/profile.json").read_text("utf-8"))["groups"]
+
+ADMIN = "Administrator"
+SESSION_SECONDS = 12 * 60 * 60
+# For someone who ticks Remember me. The number of days is this app's own choice.
+REMEMBER_SECONDS = 30 * 24 * 60 * 60
+TRIES, LOCK_SECONDS = 5, 5 * 60
+PERMISSIONS = [f"{f['key']}.{a}" for f in ACCESS["functions"] for a in f["actions"]]
+ROLES = list(ACCESS["roles"])
+COUNTRIES, CURRENCIES = {c[0] for c in LISTS["countries"]}, {c[0] for c in LISTS["currencies"]}
+CODE, USERNAME, ACCOUNT = r"[A-Z0-9][A-Z0-9_-]{0,19}", r"[a-z0-9][a-z0-9._-]{2,31}", r"[A-Z0-9]{1,20}"
+NUMBER = r"-?[0-9]{1,15}(\.[0-9]{1,8})?"
+SHORT = r"[A-Z0-9]{1,5}"
+FLOW = json.loads((ROOT / "lib/kinds.json").read_text("utf-8"))
+KINDS, SIDES, ACCOUNTS = FLOW["kinds"], FLOW["sides"], FLOW["accounts"]
+PREFIXES = [*((key, kind["title"]) for key, kind in KINDS.items()), ("entry", "Journal entry")]
+TABLES = {"customers": "Customer", "suppliers": "Supplier", "products": "Product", "taxes": "Tax", "rules": "Tax determination", "accounts": "Account",
+          "categories": "Category", "brands": "Brand", "currencies": "Currency", "sites": "Branch"}
+LONG = 4000  # What a person's own choices on a screen may take
+LISTED = 500
+
+
+class Refused(Exception):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
+
+
+def database_path():
+    return Path(os.environ.get("TOTE_DB") or Path.home() / "Library/Application Support/tote/tote.sqlite")
+
+
+# Amounts are whole ten-thousandths, rounded half away from zero.
+UNIT = 10000
+HUNDRED = 100 * UNIT
+
+
+def divide(top, bottom):
+    result = (abs(top) * 2 + bottom) // (2 * bottom)
+    return -result if top < 0 else result
+
+
+def money(value, name):
+    if not isinstance(value, str) or not re.fullmatch(NUMBER, value):
+        raise Refused(f"{name} must be a number")
+    whole, _, part = value.replace("-", "").partition(".")
+    scale = 10 ** len(part)
+    size = divide((int(whole) * scale + int(part or "0")) * UNIT, scale)
+    return -size if value.startswith("-") else size
+
+
+def text(amount):
+    return f"{'-' if amount < 0 else ''}{abs(amount) // UNIT}.{abs(amount) % UNIT:04d}"
+
+
+def saved(value):
+    return money(value or "0", "Amount")
+
+
+def words(value, name, limit, required=False):
+    if value is None:
+        value = ""
+    if not isinstance(value, str):
+        raise Refused(f"{name} must be text")
+    clean = value.strip()
+    if required and not clean:
+        raise Refused(f"{name} is required")
+    if len(clean) > limit:
+        raise Refused(f"{name} can have at most {limit} characters")
+    return clean
+
+
+def mail(value):
+    clean = words(value, "Email", 120)
+    if clean and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", clean):
+        raise Refused("Email is not valid")
+    return clean
+
+
+def code(value, name):
+    clean = words(value, name, 20, True).upper()
+    if not re.fullmatch(CODE, clean):
+        raise Refused(f"{name} can have letters, digits, - and _ only")
+    return clean
+
+
+def obj(value, name):
+    if not isinstance(value, dict):
+        raise Refused(f"{name} is missing")
+    return value
+
+
+def count(value, name, low, high):
+    clean = str(value).strip() if isinstance(value, str) or whole(value) else ""
+    if not re.fullmatch(r"[0-9]{1,9}", clean) or not low <= int(clean) <= high:
+        raise Refused(f"{name} must be a whole number from {low} to {high}")
+    return int(clean)
+
+
+def whole(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def dump(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def scrypt(password, salt):
+    return hashlib.scrypt(unicodedata.normalize("NFC", password).encode("utf-8", "replace"), salt=salt, n=32768, r=8, p=3, maxmem=64 * 1024 * 1024, dklen=32)
+
+
+def hash_password(password):
+    salt = secrets.token_bytes(16)
+    return f"scrypt${salt.hex()}${scrypt(password, salt).hex()}"
+
+
+def matches(password, stored):
+    _, salt, wanted = stored.split("$")
+    return hmac.compare_digest(scrypt(password, bytes.fromhex(salt)), bytes.fromhex(wanted))
+
+
+NOBODY = f"scrypt${'0' * 32}${'0' * 64}"  # Checked for an unknown name, so it takes as long as a known one
+
+
+def new_password(value):
+    if not isinstance(value, str) or len(value) < 10:
+        raise Refused("The password needs at least 10 characters")
+    if len(value) > 200:
+        raise Refused("The password can have at most 200 characters")
+    return hash_password(value)
+
+
+def logo_of(value):
+    if value is None or value == "":
+        return ""
+    wrong = "The logo must be a PNG, JPEG or WebP picture of at most 300 KB"
+    found = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})", value) if isinstance(value, str) and len(value) <= 420000 else None
+    if not found:
+        raise Refused(wrong)
+    try:
+        data = b64decode(found[2] + "=" * (-len(found[2]) % 4))
+    except ValueError:
+        raise Refused(wrong) from None
+    right = {"png": data.startswith(b"\x89PNG\r\n\x1a\n"), "jpeg": data.startswith(b"\xff\xd8\xff"),
+             "webp": data.startswith(b"RIFF") and data[8:12] == b"WEBP"}[found[1]]
+    if not right or len(data) > 300 * 1024:
+        raise Refused(wrong)
+    return value
+
+
+def company_of(given):
+    country, currency = words(given.get("country"), "Country", 2, True), words(given.get("currency"), "Currency", 3, True)
+    start = words(given.get("fiscalYearStart"), "Fiscal year start", 5, True)
+    if country not in COUNTRIES:
+        raise Refused("Choose a country from the list")
+    if currency not in CURRENCIES:
+        raise Refused("Choose a currency from the list")
+    day, month = map(int, start.split("/")) if re.fullmatch(r"[0-9]{2}/[0-9]{2}", start) else (0, 0)
+    if not 1 <= month <= 12 or not 1 <= day <= (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[month - 1]:
+        raise Refused("Fiscal year start must be a day and month, such as DD/MM")
+    site = words(given.get("site"), "Site code", 5, True).upper()
+    if not re.fullmatch(SHORT, site):
+        raise Refused("Site code can have 1 to 5 letters or digits")
+    prefixes, wanted = {}, obj(given.get("prefixes"), "Number prefixes")
+    for key, name in PREFIXES:
+        prefixes[key] = words(wanted.get(key), f"{name} prefix", 5, True).upper()
+        if not re.fullmatch(SHORT, prefixes[key]):
+            raise Refused(f"{name} prefix can have 1 to 5 letters or digits")
+    if len(set(prefixes.values())) != len(PREFIXES):
+        raise Refused("Every number prefix must be different")
+
+    def account(key, name):
+        clean = words(given.get(key), name, 20).upper()
+        if clean and not re.fullmatch(ACCOUNT, clean):
+            raise Refused(f"{name} can have letters and digits only")
+        return clean
+
+    return {
+        "name": words(given.get("name"), "Company name", 80, True), "legalName": words(given.get("legalName"), "Legal name", 120, True),
+        "logo": logo_of(given.get("logo")), "address": words(given.get("address"), "Address", 300), "phone": words(given.get("phone"), "Phone", 40),
+        "email": mail(given.get("email")), "registrationNumber": words(given.get("registrationNumber"), "Registration number", 40),
+        "taxNumber": words(given.get("taxNumber"), "Tax number", 40), "country": country, "currency": currency, "fiscalYearStart": start, "site": site,
+        "siteName": words(given.get("siteName"), "Site name", 80, True), "prefixes": prefixes, "expiryDays": count(given.get("expiryDays") or "90", "Days of warning before expiry", 1, 3650),
+        **{key: account(key, name) for key, name in ACCOUNTS.items()},
+    }
+
+
+def permissions_of(role, given):
+    if role == ADMIN:
+        return []
+    if not isinstance(given, list) or any(not isinstance(p, str) or p not in PERMISSIONS for p in given):
+        raise Refused("Unknown permission")
+    wanted = {*given, *(p.split(".")[0] + ".view" for p in given)}  # What someone may make they may also see
+    return [p for p in PERMISSIONS if p in wanted]
+
+
+def person(row):
+    return {"id": row["id"], "username": row["username"], "name": row["name"], "role": row["role"],
+            "permissions": json.loads(row["permissions"]), "sites": json.loads(row["sites"]), "active": bool(row["active"])}
+
+
+NORMAL, DIRECT = "Normal", "Direct invoicing"
+
+
+def add(record, key, amount):
+    record[key] = text(saved(record[key]) + amount)
+
+
+def priced(line, quantity):
+    """A line for this quantity. Its tax is worked out and rounded on the line, which is this app's own choice."""
+    amount = divide(saved(line["netPrice"]) * quantity, UNIT)
+    return {**{key: value for key, value in line.items() if key != "delivered"}, "quantity": text(quantity), "amount": text(amount), "taxAmount": text(divide(amount * saved(line["rate"]), HUNDRED))}
+
+
+def sums(lines):
+    net, tax = (sum(saved(line[key]) for line in lines) for key in ("amount", "taxAmount"))
+    return {"net": text(net), "tax": text(tax), "total": text(net + tax)}
+
+
+def worth(line, quantity):
+    return saved(sums([priced(line, quantity)])["total"])
+
+
+def pieces(line, quantity, at="Line"):
+    """A quantity of boxes or units, in the units the stock is kept in."""
+    size = line["size"]
+    if size > 1 and quantity * size % UNIT:
+        raise Refused(f"{at}: {text(quantity)} {line['unit']} is not a whole number of units")
+    return quantity * size
+
+
+def own(amount, rate):
+    """An amount in the company's currency, at the rate its document keeps."""
+    return divide(amount * saved(rate), UNIT)
+
+
+def date_of(value, name, required=False):
+    """A date written as 2026-01-31."""
+    clean = words(value, name, 10, required)
+    try:
+        if clean and not (re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", clean) and clean >= "1900" and date.fromisoformat(clean)):
+            raise ValueError
+    except ValueError:
+        raise Refused(f"{name} is not a date") from None
+    return clean
+
+
+def day(value):
+    """The date of a document: today unless another is typed, and never later."""
+    found = date_of(value, "Date") or today()
+    if found > today():
+        raise Refused("The date cannot be later than today")
+    return found
+
+
+def today():
+    return date.today().isoformat()
+
+
+HOLDERS = {"rules": "taxes", "categories": "products", "brands": "products"}  # Tables that share a permission
+
+
+def marks(values):
+    return ",".join("?" * len(values)) or "NULL"
+
+
+class Store:
+    def __init__(self, path=None):
+        self.path = Path(path or database_path())
+
+    def handle(self, request, token=""):
+        """Carry out one request and give (status, body, token). Everything it changes is kept, or nothing."""
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        try:
+            db.execute("PRAGMA journal_mode=WAL")
+            for table in (
+                "company (id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL)",
+                "users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL, role TEXT NOT NULL, permissions TEXT NOT NULL, sites TEXT NOT NULL, active INTEGER NOT NULL, password TEXT NOT NULL)",
+                "sessions (token TEXT PRIMARY KEY, user INTEGER NOT NULL, expires INTEGER NOT NULL)",
+                "failures (username TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL)",
+                *(f"{name} (code TEXT PRIMARY KEY, payload TEXT NOT NULL)" for name in TABLES),
+                "movements (id INTEGER PRIMARY KEY, date TEXT NOT NULL, product TEXT NOT NULL, quantity TEXT NOT NULL, before TEXT NOT NULL, after TEXT NOT NULL, type TEXT NOT NULL, document TEXT NOT NULL, line INTEGER NOT NULL, party TEXT NOT NULL, user TEXT NOT NULL, site TEXT NOT NULL, lot TEXT NOT NULL, expiry TEXT NOT NULL)",
+                "stock (product TEXT NOT NULL, site TEXT NOT NULL, lot TEXT NOT NULL, expiry TEXT NOT NULL, quantity INTEGER NOT NULL, PRIMARY KEY (product, site, lot))",
+                "costs (product TEXT NOT NULL, site TEXT NOT NULL, cost INTEGER NOT NULL, PRIMARY KEY (product, site))",
+                "sales (number TEXT NOT NULL, line INTEGER NOT NULL, kind TEXT NOT NULL, date TEXT NOT NULL, site TEXT NOT NULL, product TEXT NOT NULL, customer TEXT NOT NULL, quantity INTEGER NOT NULL, net INTEGER NOT NULL, cost INTEGER NOT NULL, PRIMARY KEY (number, line))",
+                "events (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, date TEXT NOT NULL, site TEXT NOT NULL, type TEXT NOT NULL, kind TEXT NOT NULL, number TEXT NOT NULL, party TEXT NOT NULL, amount TEXT NOT NULL, currency TEXT NOT NULL, user TEXT NOT NULL, person TEXT NOT NULL)",
+                "prefs (user INTEGER NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (user, key))",
+                "counters (kind TEXT PRIMARY KEY, next INTEGER NOT NULL)",
+                "documents (id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, customer TEXT NOT NULL, site TEXT NOT NULL, date TEXT NOT NULL, payload TEXT NOT NULL)",
+                "entries (id INTEGER PRIMARY KEY, number TEXT NOT NULL, line INTEGER NOT NULL, date TEXT NOT NULL, account TEXT NOT NULL, customer TEXT NOT NULL, debit TEXT NOT NULL, credit TEXT NOT NULL, currency TEXT NOT NULL, description TEXT NOT NULL, source TEXT NOT NULL, site TEXT NOT NULL, UNIQUE (number, line))",
+            ):
+                db.execute(f"CREATE TABLE IF NOT EXISTS {table}")
+            db.execute("CREATE INDEX IF NOT EXISTS sales_date ON sales (date)")
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                reply = Request(db, int(time.time())).run(obj(request, "Request"), token)
+                db.execute("COMMIT")
+                return reply
+            except Refused as error:
+                db.execute("ROLLBACK")
+                return error.status, {"error": str(error)}, None
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        finally:
+            db.close()
+
+
+class Request:
+    def __init__(self, db, now):
+        self.db, self.now, self.user = db, now, None
+        self.company = self.stored("SELECT payload FROM company")
+
+    def row(self, sql, *values):
+        return self.db.execute(sql, values).fetchone()
+
+    def rows(self, sql, *values):
+        return self.db.execute(sql, values).fetchall()
+
+    def stored(self, sql, *values):
+        found = self.row(sql, *values)
+        return json.loads(found["payload"]) if found else None
+
+    def run(self, r, token):
+        action = r.get("action")
+        if token:
+            self.user = self.signed_in(token)
+        if action == "boot":
+            return 200, self.boot(), None
+        if action == "setup":
+            return self.setup(r)
+        if not self.company:
+            raise Refused("Create the company first", 409)
+        if action == "signin":
+            return self.sign_in(r)
+        if action == "signout":
+            self.db.execute("DELETE FROM sessions WHERE token = ?", (digest(token),))
+            return 200, {}, ""
+        if not self.user:
+            raise Refused("Sign in first", 401)
+        return 200, self.work(action, r, token), None
+
+    def work(self, action, r, token):
+        if action == "password.change":
+            return self.change_password(r, token)
+        if action == "company.get":
+            self.admin()
+            return {"company": self.company}
+        if action == "company.save":
+            self.admin()
+            return self.save_company(obj(r.get("company"), "Company"))
+        if action == "users.list":
+            self.admin()
+            return {"users": [person(row) for row in self.rows("SELECT * FROM users ORDER BY id")]}
+        if action == "users.save":
+            self.admin()
+            return self.save_user(obj(r.get("user"), "User"), token)
+        if action == "documents.list":
+            return self.list(r)
+        if action == "documents.get":
+            self.need(f"{self.kind(r.get('kind'))['key']}.view")
+            return {"document": self.named(self.load(r.get("number"), r["kind"]))}
+        if action == "choices":
+            return self.choices(r.get("kind"), r)
+        if action == "create":
+            self.need(f"{self.kind(r.get('kind'))['key']}.{'modify' if r.get('number') else 'create'}")
+            return {"document": self.create(r["kind"], r)}
+        if action == "validate":
+            self.need("deliveries.validate")
+            return {"document": self.validate(r.get("number"))}
+        if action == "close":
+            kind = self.kind(r.get("kind"))
+            if kind["role"] != "order":
+                raise Refused("Only an order can be closed")
+            self.need(f"{kind['key']}.modify")
+            return {"document": self.close(r["kind"], r.get("number"))}
+        if action == "post":
+            self.need(f"{self.kind(r.get('kind'))['key']}.post")
+            return {"document": self.post_document(r["kind"], r.get("number"))}
+        if action == "delete":
+            self.need(f"{self.kind(r.get('kind'))['key']}.delete")
+            return self.remove(r["kind"], r.get("number"))
+        if action in ("discount.ask", "discount.decide"):
+            self.need(f"discounts.{'create' if action == 'discount.ask' else 'validate'}")
+            return {"document": self.ask(r) if action == "discount.ask" else self.decide(r)}
+        if action == "prefs.save":
+            return self.prefer(r)
+        if action in REPORTS:
+            return REPORTS[action](self, r)
+        if action in ("movements.list", "entries.list", "balances"):
+            return {"movements.list": self.movements, "entries.list": self.entries, "balances": self.balances}[action](r)
+        if action == "journal":
+            self.need("entries.create")
+            return self.journal(r)
+        table, _, verb = action.partition(".") if isinstance(action, str) else ("", "", "")
+        if table in TABLES and verb in ("list", "save"):
+            if table == "sites":
+                self.admin()
+            else:
+                self.need(f"{HOLDERS.get(table, table)}.{'view' if verb == 'list' else 'create' if r.get('isNew') is True else 'modify'}")
+            return {table: self.all(table)} if verb == "list" else self.save_record(table, obj(r.get("record"), TABLES[table]), r.get("isNew") is True)
+        raise Refused("Unknown action", 404)
+
+    # Branches
+    def mine(self):
+        """The branches this person may work in."""
+        every = [site["code"] for site in self.all("sites")]
+        return every if self.user["role"] == ADMIN else [site for site in every if site in self.user["sites"]]
+
+    def scope(self, r):
+        """The branches asked for, or all of one's own."""
+        wanted, mine = r.get("sites"), self.mine()
+        if wanted is None or wanted == []:
+            return mine
+        if not isinstance(wanted, list) or any(site not in mine for site in wanted):
+            raise Refused("You have no access to this branch", 403)
+        return [site for site in mine if site in wanted]
+
+    def place(self, r):
+        """The branch of a new document."""
+        mine, wanted = self.mine(), r.get("site")
+        if not wanted:
+            wanted = self.company["site"] if self.company["site"] in mine else mine[0] if mine else ""
+        if wanted not in mine:
+            raise Refused("You have no access to this branch", 403)
+        if not self.record("sites", wanted)["active"]:
+            raise Refused(f"Branch {wanted} is not active")
+        return wanted
+
+    # People
+    def can(self, permission):
+        return bool(self.user) and (self.user["role"] == ADMIN or permission in self.user["permissions"])
+
+    def need(self, permission):
+        if permission not in PERMISSIONS:
+            raise Refused("This is not possible here")
+        if not self.can(permission):
+            raise Refused("You are not authorised to do this. Ask an administrator for access.", 403)
+
+    def admin(self):
+        if self.user["role"] != ADMIN:
+            raise Refused("Only an administrator can do this", 403)
+
+    def signed_in(self, token):
+        found = self.row("SELECT users.* FROM sessions JOIN users ON users.id = sessions.user WHERE token = ? AND expires > ? AND active = 1", digest(token), self.now)
+        return person(found) if found else None
+
+    def open(self, user, seconds=SESSION_SECONDS):
+        self.db.execute("DELETE FROM sessions WHERE expires <= ?", (self.now,))
+        token = secrets.token_hex(32)
+        self.db.execute("INSERT INTO sessions VALUES (?, ?, ?)", (digest(token), user, self.now + seconds))
+        return token
+
+    def boot(self):
+        if not self.company:
+            return {"state": "setup"}
+        part = lambda *keys: {key: self.company[key] for key in keys}
+        if not self.user:
+            return {"state": "signin", "company": part("name", "logo")}
+        return {"state": "ready", "company": part("name", "logo", "currency", "site", "siteName", "legalName", "address", "phone", "taxNumber", "customerAccount", "supplierAccount", "bankAccount", "expiryDays"), "user": self.user,
+                "sites": [{key: site[key] for key in ("code", "name", "region", "active")} for site in self.all("sites") if site["code"] in self.mine()],
+                "prefs": {row["key"]: json.loads(row["value"]) for row in self.rows("SELECT key,value FROM prefs WHERE user = ? ORDER BY key", self.user["id"])}}
+
+    def setup(self, r):
+        if self.company:
+            raise Refused("The company already exists", 409)
+        company, given = company_of(obj(r.get("company"), "Company")), obj(r.get("administrator"), "Administrator")
+        self.db.execute("INSERT INTO company VALUES (1, ?)", (dump(company),))
+        self.company = company
+        for table in ("sites", "categories"):
+            for given_record in self.lines(r[table]) if r.get(table) else []:
+                self.save_record(table, {**given_record, "active": True}, True)
+        if r.get("sites") and not self.record("sites", company["site"]):
+            raise Refused("The first branch must be one of the branches")
+        self.chart()
+        user = self.write({"username": given.get("username"), "name": given.get("name"), "role": ADMIN, "permissions": [], "active": True, "password": given.get("password")})
+        self.user = self.find(user)
+        return 200, self.boot(), self.open(user)
+
+    def sign_in(self, r):
+        username = r["username"].strip().lower()[:100] if isinstance(r.get("username"), str) else ""
+        password = r["password"][:1000] if isinstance(r.get("password"), str) else ""
+        failed = self.row("SELECT * FROM failures WHERE username = ?", username)
+        if failed and failed["until"] > self.now:
+            return 429, {"error": "Too many wrong passwords. Try again in 5 minutes."}, None
+        found = self.row("SELECT * FROM users WHERE username = ?", username)
+        right = matches(password, found["password"] if found else NOBODY)
+        if not found or not right or not found["active"]:
+            count = (failed["count"] if failed and not failed["until"] else 0) + 1
+            self.db.execute("DELETE FROM failures WHERE until > 0 AND until <= ?", (self.now,))
+            self.db.execute("INSERT INTO failures VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE SET count = excluded.count, until = excluded.until",
+                            (username, count, self.now + LOCK_SECONDS if count >= TRIES else 0))
+            return 401, {"error": "The user name or password is wrong"}, None
+        self.db.execute("DELETE FROM failures WHERE username = ?", (username,))
+        self.user = person(found)
+        return 200, self.boot(), self.open(found["id"], REMEMBER_SECONDS if r.get("remember") is True else SESSION_SECONDS)
+
+    def find(self, user):
+        found = self.row("SELECT * FROM users WHERE id = ?", user) if whole(user) else None
+        if not found:
+            raise Refused("This user does not exist", 404)
+        return person(found)
+
+    def write(self, given, user=None):
+        """Adds a user, or changes the one with this id. An empty password keeps the present one."""
+        username, name, role = words(given.get("username"), "User name", 32, True).lower(), words(given.get("name"), "Full name", 80, True), given.get("role")
+        if not re.fullmatch(USERNAME, username):
+            raise Refused("User name needs 3 to 32 letters, digits, dots, - or _")
+        if role not in ROLES:
+            raise Refused("Choose a role from the list")
+        permissions, active = dump(permissions_of(role, given.get("permissions"))), int(given.get("active") is True)
+        sites, known = given.get("sites", [self.company["site"]]), [site["code"] for site in self.all("sites")]
+        if role != ADMIN and (not isinstance(sites, list) or not sites or any(site not in known for site in sites)):
+            raise Refused("Choose at least one branch")
+        sites = dump([] if role == ADMIN else [site for site in known if site in sites])
+        same = self.row("SELECT id FROM users WHERE username = ?", username)
+        if same and same["id"] != user:
+            raise Refused(f"User name {username} is already taken")
+        if user is None:
+            return self.db.execute("INSERT INTO users (username,name,role,permissions,sites,active,password) VALUES (?,?,?,?,?,?,?)",
+                                   (username, name, role, permissions, sites, active, new_password(given.get("password")))).lastrowid
+        self.db.execute("UPDATE users SET username=?, name=?, role=?, permissions=?, sites=?, active=? WHERE id=?", (username, name, role, permissions, sites, active, user))
+        if given.get("password"):
+            self.db.execute("UPDATE users SET password=? WHERE id=?", (new_password(given["password"]), user))
+        return user
+
+    def save_user(self, given, token):
+        if given.get("id") is None:
+            return {"user": self.find(self.write(given))}
+        user = self.write(given, self.find(given["id"])["id"])
+        after = self.find(user)
+        if user == self.user["id"] and (not after["active"] or after["role"] != ADMIN):
+            raise Refused("You cannot remove your own administrator access")
+        if not after["active"] or given.get("password"):
+            self.db.execute("DELETE FROM sessions WHERE user = ? AND token <> ?", (user, digest(token)))
+        return {"user": after}
+
+    def change_password(self, r, token):
+        user, current = self.user["id"], r.get("current")
+        if not isinstance(current, str) or not matches(current[:1000], self.row("SELECT password FROM users WHERE id = ?", user)["password"]):
+            raise Refused("The current password is wrong")
+        self.db.execute("UPDATE users SET password=? WHERE id=?", (new_password(r.get("password")), user))
+        self.db.execute("DELETE FROM sessions WHERE user = ? AND token <> ?", (user, digest(token)))
+        return {}
+
+    def prefer(self, r):
+        """How someone set up a screen, kept with their login."""
+        key, value = r.get("key"), dump(r.get("value"))
+        if key not in ("ceo", "sites") or len(value) > LONG:
+            raise Refused("This cannot be kept")
+        self.keep_pref(key, value)
+        return {}
+
+    def keep_pref(self, key, value):
+        self.db.execute("INSERT INTO prefs VALUES (?, ?, ?) ON CONFLICT(user, key) DO UPDATE SET value = excluded.value", (self.user["id"], key, value))
+
+    # Company and common data
+    def save_company(self, given):
+        company = company_of(given)
+        if company["currency"] != self.company["currency"] and self.row("SELECT 1 FROM documents UNION SELECT 1 FROM entries LIMIT 1"):
+            raise Refused("The currency cannot change once there are documents")
+        if company["site"] != self.company["site"] and not self.record("sites", company["site"]):
+            raise Refused(f"Branch {company['site']} does not exist")
+        self.db.execute("UPDATE company SET payload = ?", (dump(company),))
+        self.company = company
+        self.chart()
+        return {"company": company}
+
+    def chart(self):
+        """The accounts of the profile are always in the chart of accounts, and its branch among the branches."""
+        self.db.execute("INSERT OR IGNORE INTO sites VALUES (?, ?)", (self.company["site"], dump({"code": self.company["site"], "name": self.company["siteName"], "active": True, "region": self.company["siteName"][:40], "address": "", "phone": ""})))
+        for key, name in ACCOUNTS.items():
+            if self.company[key]:
+                self.db.execute("INSERT OR IGNORE INTO accounts VALUES (?, ?)", (self.company[key], dump({"code": self.company[key], "name": name, "active": True})))
+
+    def all(self, table):
+        return [json.loads(row["payload"]) for row in self.rows(f"SELECT payload FROM {table} ORDER BY code")]
+
+    def record(self, table, key):
+        return self.stored(f"SELECT payload FROM {table} WHERE code = ?", str(key if key is not None else ""))
+
+    def known(self, table, value):
+        key = code(value, TABLES[table])
+        if not self.record(table, key):
+            raise Refused(f"{TABLES[table]} {key} does not exist")
+        return key
+
+    def dated(self, given, high):
+        """Rates with the day each one starts."""
+        rates = []
+        for at, line in enumerate(self.lines(given), 1):
+            rate = money(line.get("rate"), f"Line {at} rate")
+            if high and (rate < 0 or rate > high):
+                raise Refused(f"Line {at}: rate must be 0 to {high // UNIT}")
+            if not high and rate <= 0:
+                raise Refused(f"Line {at}: rate must be above 0")
+            rates.append({"from": date_of(line.get("from"), f"Line {at} start date", True), "rate": text(rate)})
+        rates.sort(key=lambda line: line["from"])
+        if len({line["from"] for line in rates}) != len(rates):
+            raise Refused("Two rates have the same start date")
+        return rates
+
+    def optional(self, value, name):
+        return code(value, name) if words(value, name, 20) else ""
+
+    def save_record(self, table, given, is_new):
+        what = TABLES[table]
+        if table == "rules":
+            rule, level, tax = code(given.get("rule"), "Tax rule"), code(given.get("level"), "Tax level"), code(given.get("tax"), "Tax")
+            if not self.record("taxes", tax):
+                raise Refused(f"Tax {tax} does not exist")
+            record = {"code": f"{rule}/{level}", "rule": rule, "level": level, "tax": tax, "active": given.get("active") is True}
+        else:
+            key = code(given.get("code"), f"{what} code")
+            if table == "accounts" and not re.fullmatch(ACCOUNT, key):
+                raise Refused("Account code can have letters and digits only")
+            record = {"code": key, "name": words(given.get("name"), "Name", 80, True), "active": given.get("active") is True}
+        key = record["code"]
+        before = self.record(table, key)
+        if is_new and before:
+            raise Refused(f"{what} {key} already exists")
+        if not is_new and not before:
+            raise Refused(f"{what} {key} does not exist", 404)
+        if table in ("customers", "suppliers"):
+            record |= {"phone": words(given.get("phone"), "Phone", 40), "email": mail(given.get("email")), "address": words(given.get("address"), "Address", 300),
+                       "taxNumber": words(given.get("taxNumber"), "Tax number", 40), "taxRule": self.optional(given.get("taxRule"), "Tax rule")}
+        if table == "products":
+            price, purchase = money(given.get("price"), "Price"), money(given.get("purchasePrice") or "0", "Purchase price")
+            if price < 0 or purchase < 0:
+                raise Refused("Price must be 0 or more")
+            stock, brand, box = given.get("stock") is True, self.known("brands", given["brand"]) if given.get("brand") else "", words(given.get("boxUnit"), "Box unit", 10).upper()
+            expiry, sub, box_price = stock and given.get("expiry") is True, words(given.get("subBrand"), "Sub brand", 80), money(given["boxPrice"], "Box price") if given.get("boxPrice") else None
+            if sub and (not brand or sub not in self.record("brands", brand)["subBrands"]):
+                raise Refused(f"Sub brand {sub} does not belong to this brand")
+            if box_price is not None and box_price < 0:
+                raise Refused("Price must be 0 or more")
+            minimums = {}
+            for site, least in sorted(obj(given.get("minimums") or {}, "Minimum stock").items()):
+                least = money(least or "0", "Minimum stock")
+                if least < 0 or not self.record("sites", site):
+                    raise Refused("Minimum stock must be 0 or more, for a branch that exists")
+                if least:
+                    minimums[site] = text(least)
+            record |= {"category": self.known("categories", given.get("category")), "brand": brand, "subBrand": sub, "unit": words(given.get("unit"), "Unit", 10, True).upper(), "price": text(price), "purchasePrice": text(purchase),
+                       "boxUnit": box, "boxSize": count(given.get("boxSize"), "Units per box", 2, 100000) if box else 1, "boxPrice": text(box_price) if box and box_price is not None else "",
+                       "taxLevel": self.optional(given.get("taxLevel"), "Tax level"), "stock": stock, "expiry": expiry, "minimums": minimums if stock else {}, "negative": stock and not expiry and given.get("negative") is True}
+            if box and box == record["unit"]:
+                raise Refused("The box and the unit need different names")
+            if before and any(before[name] != record[name] for name in ("stock", "unit", "expiry")) and self.row("SELECT 1 FROM movements WHERE product = ?", key):
+                raise Refused("The unit, stock and expiry management cannot change once there are stock movements")
+        if table == "taxes":
+            record["rates"] = self.dated(given.get("rates"), HUNDRED)
+        if table == "currencies":
+            if key not in CURRENCIES or key == self.company["currency"]:
+                raise Refused("Choose another currency from the list")
+            record["rates"] = self.dated(given.get("rates"), 0)
+        if table == "categories":
+            if given.get("group") not in GROUPS:
+                raise Refused(f"Choose {' or '.join(GROUPS)}")
+            record["group"] = given["group"]
+        if table == "brands":
+            names = [words(name, "Sub brand", 80, True) for name in given.get("subBrands") or []] if isinstance(given.get("subBrands") or [], list) else []
+            if len(names) > 200 or len(set(names)) != len(names):
+                raise Refused("Every sub brand must be different")
+            record["subBrands"] = names
+        if table == "sites":
+            if not re.fullmatch(SHORT, key):
+                raise Refused("Branch code can have 1 to 5 letters or digits")
+            if key == self.company["site"] and not record["active"]:
+                raise Refused("The first branch stays active")
+            record |= {"region": words(given.get("region"), "Region", 40) or record["name"][:40], "address": words(given.get("address"), "Address", 300), "phone": words(given.get("phone"), "Phone", 40)}
+        self.db.execute(f"INSERT INTO {table} VALUES (?, ?) ON CONFLICT(code) DO UPDATE SET payload = excluded.payload", (key, dump(record)))
+        return {"record": record}
+
+    def active(self, table, value):
+        name = TABLES[table]
+        key = code(value, name)
+        found = self.record(table, key)
+        if not found:
+            raise Refused(f"{name} {key} does not exist")
+        if not found["active"]:
+            raise Refused(f"{name} {key} is not active")
+        return found
+
+    def tax_for(self, party, product, date):
+        """Tote crosses the tax rule of the customer or supplier with the tax level of the product, and takes the latest rate that has started."""
+        if not party["taxRule"] or not product["taxLevel"]:
+            return {"tax": "", "rate": text(0)}
+        rule = self.record("rules", f"{party['taxRule']}/{product['taxLevel']}")
+        if not rule or not rule["active"]:
+            raise Refused(f"No tax determination applies to rule {party['taxRule']} and level {product['taxLevel']}")
+        started = [line for line in self.record("taxes", rule["tax"])["rates"] if line["from"] <= date]
+        if not started:
+            raise Refused(f"Tax {rule['tax']} has no rate on this date")
+        return {"tax": rule["tax"], "rate": started[-1]["rate"]}
+
+    # Documents
+    def kind(self, kind):
+        if not isinstance(kind, str) or kind not in KINDS:
+            raise Refused("Unknown document type")
+        return KINDS[kind]
+
+    def load(self, number, kind):
+        found = self.stored("SELECT payload FROM documents WHERE number = ? AND kind = ?", str(number if number is not None else ""), kind)
+        if not found:
+            raise Refused(f"This {KINDS[kind]['title'].lower()} does not exist", 404)
+        if found["site"] not in self.mine():
+            raise Refused("You have no access to this branch", 403)
+        return found
+
+    def every(self, kind):
+        return [json.loads(row["payload"]) for row in self.rows("SELECT payload FROM documents WHERE kind = ? ORDER BY id DESC", kind)]
+
+    def near(self, kind, r):
+        """Those of the branches asked for."""
+        sites = self.scope(r)
+        return [document for document in self.every(kind) if document["site"] in sites]
+
+    def rate_for(self, currency, date):
+        """The latest rate that has started. The document keeps it, so a later rate changes nothing that is there."""
+        if currency == self.company["currency"]:
+            return text(UNIT)
+        started = [line for line in self.active("currencies", currency)["rates"] if line["from"] <= date]
+        if not started:
+            raise Refused(f"Currency {currency} has no rate on this date")
+        return started[-1]["rate"]
+
+    def named(self, document):
+        side = SIDES.get(KINDS[document["kind"]]["side"])
+        found = self.record(side["parties"], document["party"]) if side and document["party"] else None
+        document = {**document, "partyName": found["name"] if found else ""}
+        if document.get("lines") and not self.can("margins.view"):  # What the goods cost is not for everyone
+            document["lines"] = [{key: value for key, value in line.items() if key != "unitCost"} for line in document["lines"]]
+        return document
+
+    def list(self, r):
+        self.need(f"{self.kind(r.get('kind'))['key']}.view")
+        start, end = date_of(r.get("from"), "Start date"), date_of(r.get("to"), "End date") or "9999-12-31"
+        sites = self.scope(r)
+        where, values = f"FROM documents WHERE kind = ? AND date BETWEEN ? AND ? AND site IN ({marks(sites)})", (r["kind"], start, end, *sites)
+        return {"total": self.row(f"SELECT count(*) AS n {where}", *values)["n"],
+                "documents": [self.named(json.loads(row["payload"])) for row in self.rows(f"SELECT payload {where} ORDER BY id DESC LIMIT ?", *values, LISTED)]}
+
+    def number(self, kind, site):
+        counter = self.row("SELECT next FROM counters WHERE kind = ?", f"{kind}/{site}")
+        after = counter["next"] if counter else 1
+        while True:
+            number = f"{self.company['prefixes'][kind]}{site}{after:08d}"
+            after += 1
+            if not self.row("SELECT 1 FROM documents WHERE number = ? UNION SELECT 1 FROM entries WHERE number = ?", number, number):
+                break
+        self.db.execute("INSERT INTO counters VALUES (?, ?) ON CONFLICT(kind) DO UPDATE SET next = excluded.next", (f"{kind}/{site}", after))
+        return number
+
+    def make(self, kind, site, party, r, rest):
+        document = {"kind": kind, "number": self.number(kind, site), "site": site, "party": party, "date": day(r.get("date")),
+                    "reference": words(r.get("reference"), "Reference", 60), "createdBy": self.user["username"], **rest}
+        self.db.execute("INSERT INTO documents (number,kind,customer,site,date,payload) VALUES (?,?,?,?,?,?)", (document["number"], kind, party, site, document["date"], dump(document)))
+        self.log("Created", document)
+        return self.named(document)
+
+    def change(self, document):
+        self.db.execute("UPDATE documents SET customer = ?, date = ?, payload = ? WHERE number = ?", (document["party"], document["date"], dump(document), document["number"]))
+
+    def log(self, type, document, person=""):
+        """What happened, for the activity report and the alerts."""
+        self.db.execute("INSERT INTO events (time,date,site,type,kind,number,party,amount,currency,user,person) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        (self.now, today(), document["site"], type, document["kind"], document["number"], document["party"], document.get("total") or document.get("amount") or "", document.get("currency") or "", self.user["username"], person))
+
+    def lines(self, given):
+        if not isinstance(given, list) or not 0 < len(given) <= 200:
+            raise Refused("Enter between 1 and 200 lines")
+        return [obj(line, f"Line {at}") for at, line in enumerate(given, 1)]
+
+    def create(self, kind, r):
+        role = KINDS[kind]["role"]
+        if r.get("number") and role not in ("first", "order"):
+            raise Refused("This document cannot be changed")
+        if role == "stock":
+            return self.adjust(kind, r)
+        make = {"first": self.first, "order": self.order, "move": self.move, "back": self.back, "bill": self.bill, "credit": self.credit, "pay": self.pay}[role]
+        return make(kind, SIDES[KINDS[kind]["side"]], r)
+
+    def packed(self, product, line, at):
+        """The unit a line is counted in: the unit the stock is kept in, or a box of them."""
+        pack = line.get("pack") or "unit"
+        if pack not in ("unit", "box") or pack == "box" and not product["boxUnit"]:
+            raise Refused(f"{at}: {product['code']} is not sold in boxes")
+        return {"pack": pack, "unit": product["boxUnit"] if pack == "box" else product["unit"], "size": product["boxSize"] if pack == "box" else 1}
+
+    def typed(self, side, party, given, date, rate, agreed=False):
+        """Lines with products, quantities, prices and taxes, as typed. Selling below the price of the product takes the right to approve discounts."""
+        found, free = [], side["party"] == "Supplier" or agreed or self.can("discounts.validate")
+        for index, line in enumerate(self.lines(given), 1):
+            at, product, sample = f"Line {index}", self.active("products", line.get("product")), line.get("sample") is True and side["party"] == "Customer"
+            quantity, gross = money(line.get("quantity"), f"{at} quantity"), 0 if sample else money(line.get("grossPrice"), f"{at} price")
+            discount, packed = 0 if sample else money(line.get("discount") or "0", f"{at} discount"), self.packed(product, line, at)
+            if quantity <= 0 or gross < 0 or discount < 0 or discount > HUNDRED:
+                raise Refused(f"{at}: quantity must be above 0, price 0 or more, discount 0 to 100")
+            if sample and packed["pack"] == "box":
+                raise Refused(f"{at}: samples are given by the unit, not by the box")
+            if not free and not sample:
+                least = divide((saved(product["boxPrice"]) if packed["pack"] == "box" and product["boxPrice"] else saved(product["price"]) * packed["size"]) * UNIT, saved(rate))
+                if discount or gross < least:
+                    raise Refused(f"{at}: the price of {product['code']} is {text(least)}. Ask for a discount on the invoice, so that it can be approved.")
+            pieces(packed, quantity, at)
+            found.append(priced({"product": product["code"], "description": product["name"], **packed, "sample": sample, "grossPrice": text(gross), "discount": text(discount),
+                                 "netPrice": text(divide(gross * (HUNDRED - discount), HUNDRED)), **self.tax_for(party, product, date)}, quantity))
+        return found
+
+    def keep(self, kind, party, r, rest, start, site=""):
+        """Keeps a new document, or the changes to one that is there."""
+        if not r.get("number"):
+            return self.make(kind, site or self.place(r), party, r, {**rest, **start})
+        document = {**self.load(r["number"], kind), "party": party, "date": day(r.get("date")), "reference": words(r.get("reference"), "Reference", 60),
+                    **rest, "changedBy": self.user["username"]}
+        self.change(document)
+        self.log("Changed", document)
+        return self.named(document)
+
+    def priced_in(self, r, kind, date, source=None):
+        """The currency of a quote or order, and its rate. A document keeps the rate it was made with, unless its own date or currency is changed."""
+        currency = source["currency"] if source and source.get("currency") else r.get("currency") or self.company["currency"]
+        before = self.load(r["number"], kind) if r.get("number") else None
+        if before and before["currency"] == currency and before["date"] == date:
+            return {"currency": currency, "rate": before["rate"]}
+        return {"currency": currency, "rate": self.rate_for(currency, date)}
+
+    # Quote, order, delivery, invoice, payment; and the same on the purchasing side.
+    def first(self, kind, side, r):
+        if r.get("number"):
+            before = self.load(r["number"], kind)
+            if before["order"]:
+                raise Refused(f"{KINDS[kind]['title']} {before['number']} is already ordered by {before['order']}")
+        if kind == "request":
+            lines = []
+            for index, line in enumerate(self.lines(r.get("lines")), 1):
+                product, quantity = self.active("products", line.get("product")), money(line.get("quantity"), f"Line {index} quantity")
+                if quantity <= 0:
+                    raise Refused(f"Line {index}: quantity must be above 0")
+                packed = self.packed(product, line, f"Line {index}")
+                pieces(packed, quantity, f"Line {index}")
+                lines.append({"product": product["code"], "description": product["name"], **packed, "quantity": text(quantity)})
+            return self.keep(kind, "", r, {"lines": lines}, {"order": ""})
+        party, date, valid = self.active(side["parties"], r.get("party")), day(r.get("date")), date_of(r.get("valid"), "Validity date")
+        if valid and valid < date:
+            raise Refused("The validity date is before the quote date")
+        money_in = self.priced_in(r, kind, date)
+        lines = self.typed(side, party, r.get("lines"), date, money_in["rate"])
+        return self.keep(kind, party["code"], r, {"valid": valid, **money_in, "lines": lines, **sums(lines)}, {"order": ""})
+
+    def order(self, kind, side, r):
+        """A Normal order is delivered and its deliveries are invoiced. A Direct invoicing order is invoiced and not delivered."""
+        name, category = KINDS[kind]["title"], r.get("category") if kind == "order" else NORMAL
+        source = self.load(r["first"], side["first"]) if r.get("first") else None
+        if category not in (NORMAL, DIRECT):
+            raise Refused("Choose the order category")
+        if source and source["order"]:
+            raise Refused(f"{KINDS[side['first']]['title']} {source['number']} is already ordered by {source['order']}")
+        if r.get("number"):
+            before = self.load(r["number"], kind)
+            if source:
+                raise Refused("The order is there already")
+            if before["closed"] or self.follows(side, before["number"]):
+                raise Refused(f"{name} {before['number']} is closed or has other documents")
+        party = self.active(side["parties"], source["party"] if source and source["party"] else r.get("party"))
+        follows, date = source if source and kind == "order" else None, day(r.get("date"))
+        money_in = self.priced_in(r, kind, date, follows)
+        lines = self.typed(side, party, follows["lines"] if follows else r.get("lines"), date, money_in["rate"], bool(follows))
+        if category == DIRECT:
+            for line in lines:
+                if self.record("products", line["product"])["stock"]:
+                    raise Refused(f"Product {line['product']} is managed in stock, so it needs a delivery and not direct invoicing")
+        order = self.keep(kind, party["code"], r, {**money_in, "category": category, "lines": [{**line, "delivered": text(0)} for line in lines], **sums(lines)},
+                          {"first": source["number"] if source else "", "reduced": text(0), "paid": text(0), "bill": "", "closed": False}, source["site"] if source else "")
+        if any(line["sample"] for line in lines):
+            self.log("Samples", order)
+        if source:
+            source["order"] = order["number"]
+            self.change(source)
+        return order
+
+    def follows(self, side, order):
+        return any(document["order"] == order for role in ("move", "pay", "bill") for document in self.every(side[role]))
+
+    def taken(self, source, given, done):
+        """Takes the wanted quantities from the lines of the document they come from."""
+        seen, found = set(), []
+        for wanted in self.lines(given):
+            at = wanted.get("line")
+            if not whole(at) or not 1 <= at <= len(source["lines"]) or at in seen:
+                raise Refused("Unknown line")
+            seen.add(at)
+            line = source["lines"][at - 1]
+            quantity, left = money(wanted.get("quantity"), f"Line {at} quantity"), saved(line["quantity"]) - saved(line[done])
+            if quantity <= 0:
+                raise Refused(f"Line {at}: quantity must be above 0")
+            if quantity > left:
+                raise Refused(f"Line {at}: only {text(left)} left")
+            pieces(line, quantity, f"Line {at}")
+            add(line, done, quantity)
+            found.append((at, line, quantity, wanted))
+        return found
+
+    def move(self, kind, side, r):
+        """A delivery or a receipt. A receipt moves the stock at once, a delivery when it is validated."""
+        order = self.load(r.get("order"), side["order"])
+        if order["category"] == DIRECT:
+            raise Refused(f"Order {order['number']} is for direct invoicing: it is invoiced, not delivered")
+        if order["closed"]:
+            raise Refused(f"{KINDS[side['order']]['title']} {order['number']} is closed")
+        lines = []
+        for at, line, quantity, given in self.taken(order, r.get("lines"), "delivered"):
+            made = {"line": at, "product": line["product"], "description": line["description"], "pack": line["pack"], "unit": line["unit"], "size": line["size"], "sample": line["sample"],
+                    "quantity": text(quantity), "returned": text(0), "deducted": text(0), "lots": [], "unitCost": text(0)}
+            if kind == "receipt":
+                product = self.record("products", line["product"])
+                made |= {"lots": self.batch(product, given, quantity * line["size"], f"Line {at}"), "unitCost": text(divide(own(saved(line["netPrice"]), order["rate"]), line["size"]))}
+            lines.append(made)
+        self.change(order)
+        if kind == "receipt":
+            return self.moved(self.make(kind, order["site"], order["party"], r, {"order": order["number"], "validated": True, "bill": "", "lines": lines}), 1)
+        return self.make(kind, order["site"], order["party"], r, {"order": order["number"], "validated": False, "bill": "", "lines": lines})
+
+    def moved(self, document, way):
+        """Loaded again, because what a person is shown leaves out what they may not see."""
+        self.shift(self.load(document["number"], document["kind"]), way)
+        return document
+
+    def validate(self, number):
+        delivery = self.load(number, "delivery")
+        if delivery["validated"]:
+            raise Refused(f"Delivery {delivery['number']} is already validated")
+        delivery |= {"validated": True, "validatedBy": self.user["username"]}
+        self.send(delivery, [""] * len(delivery["lines"]), True)
+        self.log("Validated", delivery)
+        return self.named(delivery)
+
+    def back(self, kind, side, r):
+        """Before the delivery is invoiced a return lowers what will be invoiced; after it, a credit memo is needed."""
+        move, name = self.load(r.get("move"), side["move"]), KINDS[side["move"]]["title"]
+        if not move["validated"]:
+            raise Refused(f"{name} {move['number']} is not validated yet")
+        order, deducted, updated = self.load(move["order"], side["order"]), not move["bill"], r.get("updateOrder") is True
+        if updated and (not deducted or order["closed"]):
+            raise Refused(f"The order can only be updated while it is open and the {name.lower()} is not invoiced")
+        value, lines = 0, []
+        for at, line, quantity, given in self.taken(move, r.get("lines"), "returned"):
+            ordered = order["lines"][line["line"] - 1]
+            if deducted:
+                add(line, "deducted", quantity)
+            if updated:
+                add(ordered, "delivered", -quantity)
+            value += worth(ordered, quantity)
+            lines.append({"line": at, "product": line["product"], "description": line["description"], "pack": line["pack"], "unit": line["unit"], "size": line["size"], "quantity": text(quantity), "lots": self.again(line, quantity * line["size"]),
+                          "unitCost": line["unitCost"], "reason": words(given.get("reason"), f"Line {at} return reason", 200, True)})
+        if deducted and not updated:
+            add(order, "reduced", value)
+        self.change(order)
+        self.change(move)
+        made = self.make(kind, move["site"], move["party"], r, {"move": move["number"], "order": order["number"], "deducted": deducted, "updated": updated, "credit": "", "lines": lines})
+        return self.moved(made, 1 if kind == "return" else -1)
+
+    def close(self, kind, number):
+        """Closes what is left on an order: it will not be delivered, nor paid."""
+        order, name, left = self.load(number, kind), KINDS[kind]["title"], False
+        if order["closed"]:
+            raise Refused(f"{name} {order['number']} is already closed")
+        if order["category"] == DIRECT:
+            raise Refused("An order for direct invoicing is not closed")
+        for line in order["lines"]:
+            quantity = saved(line["quantity"]) - saved(line["delivered"])
+            if quantity > 0:
+                left = True
+                add(order, "reduced", worth(line, quantity))
+        if not left:
+            raise Refused(f"Nothing is left on {order['number']}")
+        order |= {"closed": True, "closedBy": self.user["username"]}
+        self.change(order)
+        self.log("Closed", order)
+        return self.named(order)
+
+    def balance(self, order):
+        return saved(order["total"]) - saved(order["reduced"]) - saved(order["paid"])
+
+    def pay(self, kind, side, r):
+        order, refund, amount = self.load(r.get("order"), side["order"]), r.get("refund") is True, money(r.get("amount"), "Amount")
+        most = -self.balance(order) if refund else self.balance(order)
+        if amount <= 0:
+            raise Refused("Amount must be above 0")
+        if amount > most:
+            raise Refused(f"Only {text(max(0, most))} was paid too much" if refund else f"Amount is above the order balance of {text(max(0, most))}")
+        add(order, "paid", -amount if refund else amount)
+        self.change(order)
+        return self.make(kind, order["site"], order["party"], r, {"currency": order["currency"], "rate": order["rate"], "order": order["number"], "refund": refund, "amount": text(amount), "posted": False, "entry": ""})
+
+    def billed(self, move, order):
+        """The lines of a delivery that are still to be invoiced, at the prices of its order."""
+        found = []
+        for at, line in enumerate(move["lines"], 1):
+            quantity = saved(line["quantity"]) - saved(line["deducted"])
+            if quantity > 0:
+                found.append({**priced(order["lines"][line["line"] - 1], quantity), "move": at, "credited": text(0), "unitCost": line["unitCost"]})
+        return found
+
+    def bill(self, kind, side, r):
+        move = self.load(r["move"], side["move"]) if r.get("move") else None
+        order = self.load(move["order"] if move else r.get("order"), side["order"])
+        source = move or order
+        name = KINDS[source["kind"]]["title"]
+        if source["bill"]:
+            raise Refused(f"{name} {source['number']} is already invoiced by {source['bill']}")
+        if move and not move["validated"]:
+            raise Refused(f"{name} {move['number']} is not validated yet")
+        if not move and order["category"] != DIRECT:
+            raise Refused(f"{name} {order['number']} is invoiced from its {KINDS[side['move']]['title'].lower()}")
+        lines = self.billed(move, order) if move else [{**priced(line, saved(line["quantity"])), "move": 0, "credited": text(0), "unitCost": text(self.cost(self.record("products", line["product"]), order["site"]))} for line in order["lines"]]
+        if not lines:
+            raise Refused(f"Everything on {source['number']} was returned")
+        invoice = self.make(kind, order["site"], order["party"], r, {"currency": order["currency"], "rate": order["rate"], "order": order["number"], "move": move["number"] if move else "", "lines": lines, **sums(lines), "posted": False, "entry": ""})
+        self.sold(self.load(invoice["number"], kind))
+        source["bill"] = invoice["number"]
+        self.change(source)
+        return invoice
+
+    def credit(self, kind, side, r):
+        """A credit memo on a return, or on an invoice."""
+        back, name = self.load(r["back"], side["back"]) if r.get("back") else None, KINDS[side["back"]]["title"]
+        if back and back["credit"]:
+            raise Refused(f"{name} {back['number']} already has credit memo {back['credit']}")
+        if back and back["deducted"]:
+            raise Refused(f"{name} {back['number']} was taken off the invoice, so there is nothing to credit")
+        invoice = self.load(self.load(back["move"], side["move"])["bill"] if back else r.get("bill"), side["bill"])
+        self.settled(invoice)
+        order = self.load(invoice["order"], side["order"])
+        place = {line["move"]: at for at, line in enumerate(invoice["lines"], 1)}
+        wanted = [{"line": place.get(line["line"], 0), "quantity": line["quantity"]} for line in back["lines"]] if back else r.get("lines")
+        lines = [{**priced({key: value for key, value in line.items() if key not in ("credited", "move")}, quantity), "line": at, "unitCost": line["unitCost"] if back else text(0)} for at, line, quantity, _ in self.taken(invoice, wanted, "credited")]
+        self.change(invoice)
+        credit = self.make(kind, invoice["site"], invoice["party"], r, {"currency": order["currency"], "rate": order["rate"], "order": order["number"], "back": back["number"] if back else "", "bill": invoice["number"],
+                                                       "lines": lines, **sums(lines), "posted": False, "entry": ""})
+        self.sold(self.load(credit["number"], kind))
+        if back:
+            back["credit"] = credit["number"]
+            self.change(back)
+        add(order, "reduced", saved(credit["total"]))
+        self.change(order)
+        return credit
+
+    # A discount on an invoice that is there: one person asks, another approves
+    def settled(self, invoice):
+        if (invoice.get("askedDiscount") or {}).get("state") == "Waiting":
+            raise Refused(f"Invoice {invoice['number']} has a discount that waits for approval")
+
+    def ask(self, r):
+        invoice, percent = self.load(r.get("number"), "invoice"), money(r.get("percent"), "Discount")
+        self.settled(invoice)
+        if invoice["posted"] or any(saved(line["credited"]) for line in invoice["lines"]):
+            raise Refused(f"Invoice {invoice['number']} is posted or credited: use a credit memo")
+        if (invoice.get("askedDiscount") or {}).get("state") == "Approved":
+            raise Refused(f"Invoice {invoice['number']} already has a discount")
+        if percent <= 0 or percent > HUNDRED:
+            raise Refused("The discount must be above 0 and at most 100")
+        invoice["askedDiscount"] = {"percent": text(percent), "reason": words(r.get("reason"), "Reason", 200, True), "by": self.user["username"], "date": today(), "state": "Waiting", "decidedBy": "", "note": "", "value": text(0)}
+        self.change(invoice)
+        self.log("Discount asked", invoice)
+        return self.named(invoice)
+
+    def decide(self, r):
+        invoice = self.load(r.get("number"), "invoice")
+        asked = invoice.get("askedDiscount")
+        if not asked or asked["state"] != "Waiting":
+            raise Refused(f"Invoice {invoice['number']} has no discount that waits for approval")
+        if asked["by"] == self.user["username"] and self.user["role"] != ADMIN:
+            raise Refused("Someone else must approve the discount you asked for", 403)
+        approved = r.get("approve") is True
+        asked |= {"state": "Approved" if approved else "Refused", "decidedBy": self.user["username"], "note": words(r.get("note"), "Note", 200)}
+        if approved:
+            before, lines = saved(invoice["total"]), []
+            for line in invoice["lines"]:
+                line["netPrice"] = text(divide(saved(line["netPrice"]) * (HUNDRED - saved(asked["percent"])), HUNDRED))
+                lines.append(priced(line, saved(line["quantity"])))
+            invoice |= {"lines": lines, **sums(lines)}
+            asked["value"] = text(before - saved(invoice["total"]))
+            order = self.load(invoice["order"], "order")
+            add(order, "reduced", saved(asked["value"]))
+            self.change(order)
+            self.sold(invoice)
+        self.change(invoice)
+        self.log("Discount approved" if approved else "Discount refused", invoice, asked["by"])
+        return self.named(invoice)
+
+    def sold(self, document):
+        """The lines of an invoice or credit memo in the company's currency, for the figures. A credit memo without a return is money only."""
+        self.db.execute("DELETE FROM sales WHERE number = ?", (document["number"],))
+        if document["kind"] not in ("invoice", "credit"):
+            return
+        way = 1 if document["kind"] == "invoice" else -1 if document["back"] else 0
+        for at, line in enumerate(document["lines"], 1):
+            quantity = saved(line["quantity"]) * line["size"] * way
+            self.db.execute("INSERT INTO sales VALUES (?,?,?,?,?,?,?,?,?,?)", (document["number"], at, document["kind"], document["date"], document["site"], line["product"], document["party"], quantity,
+                            own(saved(line["amount"]), document["rate"]) * (1 if document["kind"] == "invoice" else -1), divide(quantity * saved(line["unitCost"]), UNIT)))
+
+    def post_document(self, kind, number):
+        """Makes the accounting entry. After this the document stays as it is."""
+        document, role, side = self.load(number, kind), KINDS[kind]["role"], SIDES[KINDS[kind]["side"]]
+        if document["posted"]:
+            raise Refused(f"{document['number']} is already posted")
+        self.settled(document)
+
+        def account(key):
+            if not self.company[key]:
+                raise Refused(f"Enter the {ACCOUNTS[key].lower()} in the company profile first")
+            return self.company[key]
+
+        minus = (side["party"] == "Supplier") != (role == "credit" or document.get("refund") is True)
+        if role == "pay":
+            amount = own(saved(document["amount"]), document["rate"])
+            lines = [(account("bankAccount"), "", amount), (account(side["control"]), document["party"], -amount)]
+        else:
+            net, tax = (own(saved(document[key]), document["rate"]) for key in ("net", "tax"))
+            lines = [(account(side["control"]), document["party"], net + tax), (account(side["trade"]), "", -net)]
+            if tax:
+                lines.append((account(side["tax"]), "", -tax))
+        document |= {"posted": True, "postedBy": self.user["username"], "entry": self.number("entry", document["site"]) if role == "pay" else document["number"]}
+        self.post(document["entry"], document["date"], f"{'Refund' if document.get('refund') else KINDS[kind]['title']} for {document['order']}{'' if document['currency'] == self.company['currency'] else f" ({document['currency']} at {document['rate']})"}", document["number"], document["site"],
+                  [(code, party, -amount if minus else amount) for code, party, amount in lines])
+        self.change(document)
+        self.log("Posted", document)
+        return self.named(document)
+
+    def post(self, number, date, description, source, site, lines):
+        """Above 0 is a debit, below it a credit."""
+        if sum(amount for _, _, amount in lines):
+            raise Refused("Debit and credit are not equal")
+        for at, (account, party, amount) in enumerate((line for line in lines if line[2]), 1):
+            self.db.execute("INSERT INTO entries (number,line,date,account,customer,debit,credit,currency,description,source,site) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                            (number, at, date, account, party, text(amount) if amount > 0 else "", text(-amount) if amount < 0 else "", self.company["currency"], description, source, site))
+
+    def remove(self, kind, number):
+        """Takes back a document nothing else rests on. Its number is not used again."""
+        d, role, side = self.load(number, kind), KINDS[kind]["role"], SIDES[KINDS[kind]["side"]]
+        name, title = f"{KINDS[kind]['title']} {d['number']}", lambda role: KINDS[side[role]]["title"]
+        if d.get("posted"):
+            raise Refused(f"{name} is posted and cannot be deleted")
+        if role == "first":
+            if d["order"]:
+                raise Refused(f"{name} is ordered by {d['order']}")
+        elif role == "order":
+            if self.follows(side, d["number"]):
+                raise Refused(f"{name} has other documents")
+            if d["first"]:
+                first = self.load(d["first"], side["first"])
+                first["order"] = ""
+                self.change(first)
+        else:
+            order = self.load(d["order"], side["order"])
+            if role == "move":
+                if kind == "delivery" and d["validated"]:
+                    raise Refused(f"{name} is validated and cannot be deleted")
+                if d["bill"]:
+                    raise Refused(f"{name} is invoiced by {d['bill']}")
+                if order["closed"]:
+                    raise Refused(f"{title('order')} {order['number']} is closed")
+                if any(back["move"] == d["number"] for back in self.every(side["back"])):
+                    raise Refused(f"{name} has a return")
+                for line in d["lines"]:
+                    add(order["lines"][line["line"] - 1], "delivered", -saved(line["quantity"]))
+                if kind == "receipt":
+                    self.shift(d, -1)
+            if role == "pay":
+                add(order, "paid", saved(d["amount"]) if d["refund"] else -saved(d["amount"]))
+            if role == "back":
+                move = self.load(d["move"], side["move"])
+                if d["credit"]:
+                    raise Refused(f"{name} has credit memo {d['credit']}")
+                if d["deducted"] and move["bill"]:
+                    raise Refused(f"{title('move')} {move['number']} is invoiced by {move['bill']}")
+                if d["updated"] and order["closed"]:
+                    raise Refused(f"{title('order')} {order['number']} is closed")
+                for line in d["lines"]:
+                    source = move["lines"][line["line"] - 1]
+                    for lot in line["lots"]:
+                        add(next(held for held in source["lots"] if held["lot"] == lot["lot"]), "returned", -saved(lot["quantity"]))
+                    ordered, quantity = order["lines"][source["line"] - 1], saved(line["quantity"])
+                    add(source, "returned", -quantity)
+                    if d["deducted"]:
+                        add(source, "deducted", -quantity)
+                    if d["updated"]:
+                        add(ordered, "delivered", quantity)
+                        if saved(ordered["delivered"]) > saved(ordered["quantity"]):
+                            raise Refused(f"The goods of {name} were delivered again")
+                    elif d["deducted"]:
+                        add(order, "reduced", -worth(ordered, quantity))
+                self.change(move)
+                self.shift(d, -1 if kind == "return" else 1)
+            if role == "bill":
+                if d.get("askedDiscount"):
+                    add(order, "reduced", -saved(d["askedDiscount"]["value"]))
+                if any(credit["bill"] == d["number"] for credit in self.every(side["credit"])):
+                    raise Refused(f"{name} has a credit memo")
+                if d["move"]:
+                    if any(back["move"] == d["move"] and not back["deducted"] for back in self.every(side["back"])):
+                        raise Refused(f"Goods on {name} were returned")
+                    move = self.load(d["move"], side["move"])
+                    move["bill"] = ""
+                    self.change(move)
+                else:
+                    order["bill"] = ""
+            if role == "credit":
+                invoice = self.load(d["bill"], side["bill"])
+                for line in d["lines"]:
+                    add(invoice["lines"][line["line"] - 1], "credited", -saved(line["quantity"]))
+                self.change(invoice)
+                if d["back"]:
+                    back = self.load(d["back"], side["back"])
+                    back["credit"] = ""
+                    self.change(back)
+                add(order, "reduced", -saved(d["total"]))
+            self.change(order)
+        self.db.execute("DELETE FROM documents WHERE number = ?", (d["number"],))
+        self.db.execute("DELETE FROM sales WHERE number = ?", (d["number"],))
+        self.log("Deleted", d)
+        return {"deleted": d["number"]}
+
+    # Stock
+    def on_hand(self, product, site):
+        return self.row("SELECT coalesce(sum(quantity), 0) AS n FROM stock WHERE product = ? AND site = ?", product, site)["n"]
+
+    def cost(self, product, site):
+        """What one unit cost on average at this branch, or the purchase price of the product until something was received."""
+        found = self.row("SELECT cost FROM costs WHERE product = ? AND site = ?", product["code"], site)
+        return found["cost"] if found else saved(product["purchasePrice"])
+
+    def batch(self, product, given, quantity, at):
+        """The batch goods arrive in. Goods with an expiry date must have both."""
+        if not product["stock"]:
+            return []
+        if not product["expiry"]:
+            return [{"lot": "", "expiry": "", "quantity": text(quantity), "returned": text(0)}]
+        lot, expiry = words(given.get("lot"), f"{at} batch", 30, True).upper(), date_of(given.get("expiry"), f"{at} expiry date", True)
+        same = self.row("SELECT expiry FROM stock WHERE product = ? AND lot = ? AND expiry <> ?", product["code"], lot, expiry)
+        if same:
+            raise Refused(f"{at}: batch {lot} already has the expiry date {same['expiry']}")
+        return [{"lot": lot, "expiry": expiry, "quantity": text(quantity), "returned": text(0)}]
+
+    def pick(self, product, site, quantity, lot, sale):
+        """The batches goods leave from: what expires first goes first, and customers get nothing that has expired."""
+        if not product["stock"]:
+            return []
+        if not product["expiry"]:
+            return [{"lot": "", "expiry": "", "quantity": text(quantity), "returned": text(0)}]
+        held = self.rows("SELECT lot,expiry,quantity FROM stock WHERE product = ? AND site = ? AND quantity > 0 AND (? = '' OR lot = ?) ORDER BY expiry,lot", product["code"], site, lot, lot)
+        good, left, found = [row for row in held if not sale or row["expiry"] >= today()], quantity, []
+        for row in good:
+            part = min(left, row["quantity"])
+            if part > 0:
+                found.append({"lot": row["lot"], "expiry": row["expiry"], "quantity": text(part), "returned": text(0)})
+                left -= part
+        if left > 0:
+            raise Refused(f"Product {product['code']}: only {text(quantity - left)} {product['unit']} in stock at {site}{' that has not expired' if len(good) < len(held) else ''}")
+        return found
+
+    def again(self, line, quantity):
+        """The batches goods come back to: those they went out of or came in with."""
+        found, left = [], quantity
+        for lot in line["lots"]:
+            part = min(left, saved(lot["quantity"]) - saved(lot["returned"]))
+            if part > 0:
+                add(lot, "returned", part)
+                found.append({"lot": lot["lot"], "expiry": lot["expiry"], "quantity": text(part), "returned": text(0)})
+                left -= part
+        return found
+
+    def shift(self, document, way):
+        """Moves the goods of a document in (1) or out (-1), batch by batch, for the products that are managed in stock."""
+        for index in range(len(document["lines"])):
+            self.shift_line(document, index, way)
+
+    def send(self, document, lots, sale):
+        """Picks the batches of each line and takes them out before the next line picks, as lines can share a product."""
+        for index, line in enumerate(document["lines"]):
+            product = self.record("products", line["product"])
+            line |= {"lots": self.pick(product, document["site"], saved(line["quantity"]) * line["size"], lots[index], sale), "unitCost": text(self.cost(product, document["site"]))}
+            self.shift_line(document, index, -1)
+        self.change(document)
+
+    def shift_line(self, document, at, way):
+        site, line, index = document["site"], document["lines"][at], at + 1
+        product = self.record("products", line["product"])
+        for lot in line["lots"]:
+            quantity, before = saved(lot["quantity"]) * way, self.on_hand(product["code"], site)
+            held = self.row("SELECT quantity FROM stock WHERE product = ? AND site = ? AND lot = ?", product["code"], site, lot["lot"])
+            after = (held["quantity"] if held else 0) + quantity
+            if way < 0 and after < 0 and not product["negative"]:
+                raise Refused(f"Product {product['code']}: only {text(held['quantity'] if held else 0)} {product['unit']} in stock at {site}. This movement would make the stock negative.")
+            if document["kind"] in ("receipt", "preturn"):  # The average moves with what is bought, and with what goes back to the supplier
+                base = max(before, 0) if way > 0 else before
+                value = divide(base * self.cost(product, site) + quantity * saved(line["unitCost"]), base + quantity) if base + quantity > 0 else 0
+                if value > 0:
+                    self.db.execute("INSERT INTO costs VALUES (?, ?, ?) ON CONFLICT(product, site) DO UPDATE SET cost = excluded.cost", (product["code"], site, value))
+            self.db.execute("INSERT INTO stock VALUES (?, ?, ?, ?, ?) ON CONFLICT(product, site, lot) DO UPDATE SET quantity = excluded.quantity, expiry = excluded.expiry", (product["code"], site, lot["lot"], lot["expiry"], after))
+            self.db.execute("INSERT INTO movements (date,product,quantity,before,after,type,document,line,party,user,site,lot,expiry) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            (document["date"], product["code"], text(quantity), text(before), text(before + quantity), KINDS[document["kind"]]["title"], document["number"], index, document["party"], self.user["username"], site, lot["lot"], lot["expiry"]))
+
+    def adjust(self, kind, r):
+        """A miscellaneous receipt or issue."""
+        description, lines, wanted, site = words(r.get("description"), "Description", 200, True), [], [], self.place(r)
+        for index, line in enumerate(self.lines(r.get("lines")), 1):
+            at, product, quantity = f"Line {index}", self.active("products", line.get("product")), money(line.get("quantity"), f"Line {index} quantity")
+            if not product["stock"]:
+                raise Refused(f"Product {product['code']} is not managed in stock")
+            if quantity <= 0:
+                raise Refused(f"{at}: quantity must be above 0")
+            packed = self.packed(product, line, at)
+            size = pieces(packed, quantity, at)
+            wanted.append(words(line.get("lot"), f"{at} batch", 30).upper())
+            lines.append({"product": product["code"], "description": product["name"], **packed, "quantity": text(quantity), "lots": self.batch(product, line, size, at) if kind == "stockin" else []})
+        made = self.make(kind, site, "", r, {"description": description, "lines": lines})
+        if kind == "stockin":
+            return self.moved(made, 1)
+        self.send(made := self.load(made["number"], kind), wanted, False)
+        return self.named(made)
+
+    def movements(self, r):
+        self.need("stock.view")
+        product, start, end = words(r.get("product"), "Product", 20).upper(), date_of(r.get("from"), "Start date"), date_of(r.get("to"), "End date") or "9999-12-31"
+        sites = self.scope(r)
+        where, values = f"FROM movements WHERE (? = '' OR product = ?) AND date BETWEEN ? AND ? AND site IN ({marks(sites)})", (product, product, start, end, *sites)
+        return {"total": self.row(f"SELECT count(*) AS n {where}", *values)["n"],
+                "movements": [dict(row) for row in self.rows(f"SELECT date,product,quantity,before,after,type,document,line,party,user,site,lot,expiry {where} ORDER BY id DESC LIMIT ?", *values, LISTED)]}
+
+    # Accounting
+    def journal(self, r):
+        date, description, lines = day(r.get("date")), words(r.get("description"), "Description", 200, True), []
+        for index, line in enumerate(self.lines(r.get("lines")), 1):
+            at, account = f"Line {index}", self.active("accounts", line.get("account"))
+            debit, credit = money(line.get("debit") or "0", f"{at} debit"), money(line.get("credit") or "0", f"{at} credit")
+            if debit < 0 or credit < 0 or (debit == 0) == (credit == 0):
+                raise Refused(f"{at}: enter a debit or a credit above 0")
+            party = self.optional(line.get("party"), "Customer or supplier")
+            if party and not self.record("customers", party) and not self.record("suppliers", party):
+                raise Refused(f"{at}: {party} is not a customer or supplier")
+            lines.append((account["code"], party, debit - credit))
+        if len(lines) < 2:
+            raise Refused("A journal needs at least 2 lines")
+        site = self.place(r)
+        number = self.number("entry", site)
+        self.post(number, date, description, "", site, lines)
+        return {"number": number}
+
+    def entries(self, r):
+        self.need("entries.view")
+        account, party = words(r.get("account"), "Account", 20).upper(), words(r.get("party"), "Customer or supplier", 20).upper()
+        sites = self.scope(r)
+        only, same = f"(? = '' OR account = ?) AND (? = '' OR customer = ?) AND site IN ({marks(sites)})", (account, account, party, party, *sites)
+        start, end = date_of(r.get("from"), "Start date"), date_of(r.get("to"), "End date") or "9999-12-31"
+        where, values = f"FROM entries WHERE {only} AND date BETWEEN ? AND ?", (*same, start, end)
+        total = lambda compare, date: sum(saved(row["debit"]) - saved(row["credit"]) for row in self.rows(f"SELECT debit,credit FROM entries WHERE {only} AND date {compare} ?", *same, date))
+        return {"total": self.row(f"SELECT count(*) AS n {where}", *values)["n"], "opening": text(total("<", start) if start else 0), "closing": text(total("<=", end)),
+                "entries": [dict(row) for row in self.rows(f"SELECT number,line,date,account,customer AS party,debit,credit,currency,description,source,site {where} ORDER BY id DESC LIMIT ?", *values, LISTED)]}
+
+    def balances(self, r):
+        """The balance of every account, or of every customer and supplier."""
+        self.need("entries.view")
+        people, start, end, found = r.get("by") == "party", date_of(r.get("from"), "Start date"), date_of(r.get("to"), "End date") or "9999-12-31", {}
+        sites = self.scope(r)
+        for row in self.rows(f"SELECT date,account,customer AS party,debit,credit FROM entries WHERE date <= ? AND site IN ({marks(sites)}) ORDER BY account,customer", end, *sites):
+            if people and not row["party"]:
+                continue
+            line = found.setdefault((row["party"], row["account"]) if people else row["account"],
+                                    {"account": row["account"], "party": row["party"] if people else "", "opening": text(0), "debit": text(0), "credit": text(0), "closing": text(0)})
+            amount = saved(row["debit"]) - saved(row["credit"])
+            add(line, "closing", amount)
+            if row["date"] < start:
+                add(line, "opening", amount)
+            else:
+                add(line, "debit", saved(row["debit"]))
+                add(line, "credit", saved(row["credit"]))
+        for line in found.values():
+            named = (self.record("customers", line["party"]) or self.record("suppliers", line["party"])) if people else self.record("accounts", line["account"])
+            line["name"] = named["name"] if named else ""
+        return {"balances": list(found.values())}
+
+    def choices(self, kind, r):
+        """What a new document can be made from, with no more than the person needs to make it."""
+        found = self.kind(kind)
+        key, side, role = found["key"], SIDES.get(found["side"]), found["role"]
+        if not self.can(f"{key}.create") and not self.can(f"{key}.modify"):
+            self.need(f"{key}.create")
+
+        def brief(document, **more):
+            named = self.named(document)
+            return {**{name: named[name] for name in ("number", "party", "partyName", "date", "site")}, **more}
+
+        products, mine, held = [p for p in self.all("products") if p["active"]], self.mine(), {}
+        for row in self.rows("SELECT product,site,sum(quantity) AS n FROM stock GROUP BY product,site"):
+            if row["site"] in mine:
+                held.setdefault(row["product"], {})[row["site"]] = text(row["n"])
+
+        def item(p, *more):
+            return {name: p[name] for name in ("code", "name", "unit", "boxUnit", "boxSize", *more)}
+
+        if role == "stock":
+            return {"products": [{**item(p, "expiry"), "held": held.get(p["code"], {})} for p in products if p["stock"]]}
+        if kind == "request":
+            return {"products": [item(p) for p in products]}
+        if role in ("first", "order"):
+            now, taxes = today(), []
+            for rule in self.all("rules"):
+                if rule["active"]:
+                    rates = [line["rate"] for line in self.record("taxes", rule["tax"])["rates"] if line["from"] <= now]
+                    taxes.append({"rule": rule["rule"], "level": rule["level"], "tax": rule["tax"], "rate": rates[-1] if rates else text(0)})
+            return {"parties": [{"code": p["code"], "name": p["name"], "taxRule": p["taxRule"]} for p in self.all(side["parties"]) if p["active"]],
+                    "products": [{**item(p, "taxLevel", "stock"), "price": p[side["price"]], "boxPrice": p["boxPrice"] if side["price"] == "price" else "", "held": held.get(p["code"], {})} for p in products], "taxes": taxes,
+                    "currencies": [{"code": c["code"], "rates": c["rates"]} for c in self.all("currencies") if c["active"]],
+                    "from": [brief(d, lines=d["lines"], **({"total": d["total"], "currency": d["currency"], "rate": d["rate"]} if d.get("total") else {})) for d in self.near(side["first"], r) if not d["order"]] if role == "order" else []}
+
+        def left(document, done):
+            return [{"line": at, "product": line["product"], "description": line["description"], "unit": line["unit"], "left": text(saved(line["quantity"]) - saved(line[done])),
+                     **({"expiry": self.record("products", line["product"])["expiry"]} if kind == "receipt" else {})}
+                    for at, line in enumerate(document["lines"], 1) if saved(line["quantity"]) > saved(line[done])]
+
+        if role == "pay":
+            return {"from": [brief(d, total=d["total"], refund=self.balance(d) < 0, left=text(abs(self.balance(d))), currency=d["currency"]) for d in self.near(side["order"], r) if self.balance(d)]}
+        if role == "bill":
+            moved = [brief(d, role="move", order=d["order"], currency=self.load(d["order"], side["order"])["currency"], **sums(self.billed(d, self.load(d["order"], side["order"])))) for d in self.near(side["move"], r) if d["validated"] and not d["bill"]]
+            return {"from": [d for d in moved if saved(d["total"]) > 0] +
+                            [brief(d, role="order", order=d["number"], currency=d["currency"], net=d["net"], tax=d["tax"], total=d["total"]) for d in self.near(side["order"], r) if d["category"] == DIRECT and not d["bill"]]}
+        if role == "credit":
+            return {"from": [brief(d, role="back", lines=[]) for d in self.near(side["back"], r) if not d["deducted"] and not d["credit"]] +
+                            [d for d in (brief(d, role="bill", lines=left(d, "credited")) for d in self.near(side["bill"], r)) if d["lines"]]}
+        if role == "move":
+            given = [brief(d, lines=left(d, "delivered")) for d in self.near(side["order"], r) if d["category"] == NORMAL and not d["closed"]]
+        else:
+            given = [brief(d, order=d["order"], invoiced=bool(d["bill"]), lines=left(d, "returned")) for d in self.near(side["move"], r) if d["validated"]]
+        return {"from": [d for d in given if d["lines"]]}
+
+
+from port.reports import REPORTS  # noqa: E402  They use what is above
