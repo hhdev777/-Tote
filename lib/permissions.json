@@ -155,11 +155,37 @@
    ]
   },
   {
+   "key": "transfers",
+   "label": "Stock transfers",
+   "actions": [
+    "view",
+    "create"
+   ]
+  },
+  {
+   "key": "counts",
+   "label": "Stock counts",
+   "actions": [
+    "view",
+    "create",
+    "modify",
+    "validate"
+   ]
+  },
+  {
    "key": "entries",
    "label": "Journals and balances",
    "actions": [
     "view",
     "create"
+   ]
+  },
+  {
+   "key": "periods",
+   "label": "Period closing",
+   "actions": [
+    "view",
+    "validate"
    ]
   },
   {
@@ -190,6 +216,15 @@
    ]
   },
   {
+   "key": "prices",
+   "label": "Price lists",
+   "actions": [
+    "view",
+    "create",
+    "modify"
+   ]
+  },
+  {
    "key": "taxes",
    "label": "Taxes",
    "actions": [
@@ -210,6 +245,15 @@
   {
    "key": "currencies",
    "label": "Conversion rates",
+   "actions": [
+    "view",
+    "create",
+    "modify"
+   ]
+  },
+  {
+   "key": "credit",
+   "label": "Customer credit and payment terms",
    "actions": [
     "view",
     "create",
@@ -306,8 +350,15 @@
    "ppayments.delete",
    "stock.view",
    "stock.create",
+   "transfers.view",
+   "transfers.create",
+   "counts.view",
+   "counts.create",
+   "counts.modify",
+   "counts.validate",
    "entries.view",
    "entries.create",
+   "periods.view",
    "customers.view",
    "customers.create",
    "customers.modify",
@@ -317,9 +368,15 @@
    "products.view",
    "products.create",
    "products.modify",
+   "prices.view",
+   "prices.create",
+   "prices.modify",
    "taxes.view",
    "accounts.view",
    "currencies.view",
+   "credit.view",
+   "credit.create",
+   "credit.modify",
    "statements.view",
    "margins.view",
    "ceo.view",
@@ -336,10 +393,13 @@
    "discounts.view",
    "discounts.create",
    "stock.view",
+   "transfers.view",
    "customers.view",
    "customers.create",
    "customers.modify",
    "products.view",
+   "prices.view",
+   "credit.view",
    "statements.view"
   ],
   "Accounts": [
@@ -369,11 +429,16 @@
    "ppayments.create",
    "ppayments.post",
    "stock.view",
+   "transfers.view",
+   "counts.view",
    "entries.view",
    "entries.create",
+   "periods.view",
+   "periods.validate",
    "customers.view",
    "suppliers.view",
    "products.view",
+   "prices.view",
    "taxes.view",
    "accounts.view",
    "accounts.create",
@@ -381,6 +446,9 @@
    "currencies.view",
    "currencies.create",
    "currencies.modify",
+   "credit.view",
+   "credit.create",
+   "credit.modify",
    "statements.view",
    "margins.view"
   ],
@@ -393,6 +461,11 @@
    "receipts.create",
    "preturns.view",
    "stock.view",
+   "transfers.view",
+   "transfers.create",
+   "counts.view",
+   "counts.create",
+   "counts.modify",
    "products.view"
   ],
   "Cashier": [

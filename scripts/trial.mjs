@@ -35,6 +35,19 @@ const GOODS=[['RICE-5','Long rice 5 kg','RICE',0,0,9500,7600,4,18,200,3],['RICE-
 const BRANDS=[['SUNFIELD','Sunfield','Sunfield Gold','Sunfield Family'],['PALMORA','Palmora','Palmora Pure'],['ZESTI','Zesti','Zesti Light','Zesti Kids'],['LUMI','Lumi','Lumi Day','Lumi Night'],['CROWNLY','Crownly','Crownly Care']];
 const CATEGORIES=[['RICE','Rice and grains','Grocery'],['OIL','Cooking oil','Grocery'],['DRINK','Drinks','Grocery'],['SKIN','Skin care','Non-Grocery'],['HAIR','Hair care','Non-Grocery']],MONTHS=14;
 
+/** Payment terms, customer credit, price lists, a transfer, two stock counts and closed periods. */
+async function more(admin){
+ const save=(table,record,isNew=true)=>admin.do(table+'.save',{record:{active:true,...record},isNew}),make=async(kind,rest)=>(await admin.do('create',{kind,...rest})).document;
+ for(const [code,name,days,months,end] of [['DAYS7','7 days','7','0',false],['DAYS30','30 days','30','0',false],['EOM1','End of the next month','0','1',true]])await save('terms',{code,name,days,months,end});
+ for(const customer of (await admin.do('customers.list')).customers){const kind=customer.code.slice(-1);await save('customers',{...customer,...(kind==='4'?{terms:'DAYS30',credit:'Controlled',limit:'5000000'}:kind==='3'?{terms:'DAYS7',credit:'Controlled',limit:'300000'}:{terms:kind==='1'?'EOM1':''})},false)}
+ for(const supplier of (await admin.do('suppliers.list')).suppliers)await save('suppliers',{...supplier,terms:'DAYS30'},false);
+ await save('prices',{code:'QUANTITY',name:'Prices by quantity',customer:'',from:ago(0),to:'',lines:[{product:'RICE-5',pack:'unit',minimum:'50',price:'9200'},{product:'RICE-5',pack:'unit',minimum:'200',price:'8950'},{product:'COLA-50',pack:'box',minimum:'10',price:'13800'}]});
+ await save('prices',{code:'WHOLESALE-LAG',name:'Sample Wholesale Lagos',customer:'C-LAG4',from:ago(0),to:'',lines:[{product:'OIL-1',pack:'unit',minimum:'',price:'2700'},{product:'SOAP-3',pack:'unit',minimum:'',price:'1400'}]});
+ await make('transfer',{site:'LAG',to:'ABJ',description:'More soap for Abuja',lines:[{product:'SOAP-3',pack:'box',quantity:'1'},{product:'COLA-50',pack:'unit',quantity:'20'}]});
+ const done=await make('count',{site:'ABJ',category:'SKIN',description:'Skin care, monthly count'});await admin.do('create',{kind:'count',number:done.number,lines:done.lines.map((line,at)=>({line:at+1,counted:String(Math.max(0,Number(line.stock)-(at?0:2)))}))});await admin.do('validate',{kind:'count',number:done.number});
+ await make('count',{site:'PHC',category:'HAIR',description:'Hair care, still being counted'});
+ for(const period of (await admin.do('periods.list')).periods.reverse())if(period.to<ago(75)&&!period.waiting)await admin.do('periods.close',{to:period.to});
+}
 async function fill(){
  const admin=new Person(),secrets={},secret=name=>secrets[name]=randomBytes(6).toString('hex'),save=(table,record)=>admin.do(table+'.save',{record:{active:true,...record},isNew:true}),sites=profile.sites.map(one=>one.code);
  const prefixes=Object.fromEntries([...Object.entries(flow.kinds).map(([key,kind])=>[key,kind.example]),['entry','ENT']]);
@@ -82,6 +95,7 @@ async function fill(){
  const sales=new Person();await sales.do('signin',{username:'lagos.sales',password:secrets['lagos.sales']});const open=(await admin.do('documents.list',{kind:'invoice'})).documents.filter(one=>!one.posted);
  await sales.do('discount.ask',{number:open.find(one=>one.site==='LAG').number,percent:'5',reason:'Regular customer'});await admin.do('discount.ask',{number:open.find(one=>one.site==='ABJ').number,percent:'3',reason:'Late delivery'});
  const dollars=await make('order',{party:'C-LAG4',site:'LAG',category:'Normal',currency:'USD',lines:[line('RICE-5',20,6.8)]});await make('payment',{order:dollars.number,amount:'50'});
+ await more(admin);
  writeFileSync(join(folder,'sign-in.txt'),`Trial company, sample data only: http://127.0.0.1:${PORT}\n\n${Object.entries(secrets).map(([name,secret])=>`${name.padEnd(18)}${secret}`).join('\n')}\n`,{mode:0o600});
 }
 if(!existsSync(path)){

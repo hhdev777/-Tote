@@ -111,6 +111,22 @@
    "side": "",
    "role": "stock",
    "example": "SOU"
+  },
+  "transfer": {
+   "key": "transfers",
+   "title": "Stock transfer",
+   "side": "",
+   "role": "stock",
+   "example": "TRF",
+   "later": true
+  },
+  "count": {
+   "key": "counts",
+   "title": "Stock count",
+   "side": "",
+   "role": "count",
+   "example": "CNT",
+   "later": true
   }
  },
  "sides": {
@@ -153,5 +169,14 @@
   "bankAccount": "Bank account",
   "taxCollected": "Tax collected account",
   "taxDeductible": "Tax deductible account"
+ },
+ "types": {
+  "customerAccount": "Asset",
+  "supplierAccount": "Liability",
+  "salesAccount": "Income",
+  "purchaseAccount": "Expense",
+  "bankAccount": "Asset",
+  "taxCollected": "Liability",
+  "taxDeductible": "Asset"
  }
 }

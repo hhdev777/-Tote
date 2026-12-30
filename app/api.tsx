@@ -7,14 +7,14 @@ export type Boot={state:'setup'|'signin'|'ready';company?:Company;user?:User;sit
 /** The branches picked at the top. Every list, inquiry and report shows only these; none picked means all. */
 let picked:string[]=[];
 export const pickSites=(sites:string[])=>{picked=sites};
-const SCOPED=['documents.list','choices','movements.list','entries.list','balances','stock.list','stock.expiry','stock.speed','statement','invoices.daily','events.list','discounts.list','sales.table','sales.detail'];
+const SCOPED=['documents.list','choices','movements.list','entries.list','balances','stock.list','stock.expiry','stock.speed','statement','invoices.daily','events.list','discounts.list','sales.table','sales.detail','aged'];
 export class ApiError extends Error{constructor(message:string,public status:number){super(message)}}
 export async function api(action:string,rest:object={}):Promise<any>{
  let response:Response;
  try{response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...(picked.length&&SCOPED.includes(action)?{sites:picked}:{}),...rest,action})})}catch{throw new ApiError('The app is not answering. Check that it is running.',0)}
  const body=await response.json().catch(()=>({error:'The app gave no answer'}));
  if(!response.ok)throw new ApiError(body.error||'Something went wrong',response.status);
- if(['create','post','validate','discount.ask','discount.decide'].includes(action))dispatchEvent(new Event('tote-saved'));
+ if(['create','post','validate','release','discount.ask','discount.decide'].includes(action))dispatchEvent(new Event('tote-saved'));
  return body;
 }
 type Session={boot:Boot;can:(permission:string)=>boolean;go:(code:string,rest?:Record<string,string>)=>void;params:URLSearchParams;/** The branches picked at the top, or none for all. */picked:string[];/** Signed out elsewhere, or the profile changed. */refresh:()=>Promise<void>};

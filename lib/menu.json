@@ -143,6 +143,21 @@
     ]
    },
    {
+    "id": "g118",
+    "label": "Price lists",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f117",
+       "label": "Price lists",
+       "code": "PRICE_LISTS",
+       "needs": "prices.view"
+      }
+     ]
+    ]
+   },
+   {
     "id": "g13",
     "label": "Inquiries",
     "columns": [
@@ -386,6 +401,28 @@
        "label": "Miscellaneous issues",
        "code": "STOCK_OUT",
        "needs": "stock.view"
+      },
+      {
+       "kind": "link",
+       "id": "f119",
+       "label": "Stock transfers",
+       "code": "STOCK_TRANSFERS",
+       "needs": "transfers.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g121",
+    "label": "Stock counts",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f120",
+       "label": "Stock counts",
+       "code": "STOCK_COUNTS",
+       "needs": "counts.view"
       }
      ]
     ]
@@ -479,6 +516,27 @@
        "label": "Customer statement",
        "code": "STATEMENT",
        "needs": "statements.view"
+      },
+      {
+       "kind": "link",
+       "id": "f122",
+       "label": "Customer aged balance",
+       "code": "AGED_CUSTOMERS",
+       "needs": "credit.view"
+      },
+      {
+       "kind": "link",
+       "id": "f123",
+       "label": "Supplier aged balance",
+       "code": "AGED_SUPPLIERS",
+       "needs": "credit.view"
+      },
+      {
+       "kind": "link",
+       "id": "f124",
+       "label": "Open items",
+       "code": "OPEN_ITEMS",
+       "needs": "credit.view"
       }
      ]
     ]
@@ -522,6 +580,43 @@
        "label": "Balance inquiry",
        "code": "BALANCES",
        "needs": "entries.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g127",
+    "label": "Financial statements",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f125",
+       "label": "Profit and loss",
+       "code": "PROFIT",
+       "needs": "entries.view"
+      },
+      {
+       "kind": "link",
+       "id": "f126",
+       "label": "Balance sheet",
+       "code": "BALANCE_SHEET",
+       "needs": "entries.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g129",
+    "label": "Closing",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f128",
+       "label": "Period closing",
+       "code": "PERIODS",
+       "needs": "periods.view"
       }
      ]
     ]
@@ -622,6 +717,13 @@
        "label": "Conversion rates",
        "code": "CURRENCIES",
        "needs": "currencies.view"
+      },
+      {
+       "kind": "link",
+       "id": "f130",
+       "label": "Payment terms",
+       "code": "PAYMENT_TERMS",
+       "needs": "credit.view"
       }
      ]
     ]

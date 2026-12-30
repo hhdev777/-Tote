@@ -26,6 +26,6 @@ export class Client{
  }
 }
 export const company=(more={})=>({name:'Test company',legalName:'Test company legal',logo:'',address:'',phone:'',email:'',registrationNumber:'',taxNumber:'',country:'LB',currency:'USD',fiscalYearStart:'01/01',site:'T1',siteName:'Test site',
- prefixes:{quote:'Q',order:'O',delivery:'D',return:'R',invoice:'I',credit:'C',payment:'P',request:'PQ',porder:'PO',receipt:'PR',preturn:'PB',pinvoice:'PI',pcredit:'PC',ppayment:'PP',stockin:'SI',stockout:'SO',entry:'E'},
+ prefixes:{quote:'Q',order:'O',delivery:'D',return:'R',invoice:'I',credit:'C',payment:'P',request:'PQ',porder:'PO',receipt:'PR',preturn:'PB',pinvoice:'PI',pcredit:'PC',ppayment:'PP',stockin:'SI',stockout:'SO',entry:'E',transfer:'TRF',count:'CNT'},
  customerAccount:'',supplierAccount:'',salesAccount:'',purchaseAccount:'',bankAccount:'',taxCollected:'',taxDeductible:'',...more});
 export const accounts={customerAccount:'A100',supplierAccount:'A150',salesAccount:'A200',purchaseAccount:'A250',bankAccount:'A300',taxCollected:'A400',taxDeductible:'A450'};

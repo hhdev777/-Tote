@@ -43,6 +43,15 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   The warning time is on the company profile (90 days).
 - Discounts: selling below the list price needs the right to approve discounts. Everyone else asks for a discount on the invoice after it
   is created. It cannot be posted until someone else approves or refuses.
+- Payment terms (Common tables): months, days and end of month. A customer or supplier has one, an order takes it, and the invoice gets its due date.
+- Customer credit: Free; Controlled, which stops a delivery while what is delivered and not paid is over the authorised credit; or Blocked.
+  Changing terms and credit needs its own permission.
+- Price lists: for one customer or for all, from a date, by unit or box, and by quantity. They replace the price of the product.
+- Stock transfers: one document takes goods from one branch to another at once, with batch, expiry date and cost.
+- Stock counts: list what should be there, enter what was found, and validate. Until then the counted products do not move in that branch.
+- Aged balances and open items show who owes what and since when. Profit and loss and the balance sheet come from the posted journals and the
+  type of each account.
+- Period closing: month by month and in order. Nothing can be dated, posted or deleted in a closed period.
 - Conversion rates (Common data): a list of start dates and rates for each currency. A quote or order takes the latest rate that has
   started and keeps it, with everything that follows from it. A new rate never changes earlier documents or reports.
 - The bell: new invoices (checked every 20 seconds), samples, discounts, goods that expire, stock below its minimum.
@@ -53,14 +62,17 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - The cost of a product is its average purchase cost in each branch; before the first receipt, its purchase price.
 - Fast-moving items make the first 80% of the units sold in the period. Dormant items are in stock and none were sold.
 - Reports show sales in the company's currency, without tax, less returns.
+- A customer's own price list counts before one for all customers; then the highest quantity reached; then the newest list.
+- Orders that are not delivered do not use up credit; they give a warning. Credit counts over all branches.
+- A payment goes to the invoices of its order, the first due first. What is left shows as an advance.
+- A stock count needs a figure on every line before it can be validated. Everything in a period must be posted or validated before it closes.
 - Sessions last 12 hours, or 30 days with Remember me. 5 wrong passwords lock a login for 5 minutes.
 
 ## Not there yet
 
-- Moving stock from one branch to another in one document: use an issue in one and a receipt in the other.
-- Exchange gains and losses when a payment is made at another rate; more than one price list; payment terms and due dates.
-- Closing a period or year, bank reconciliation, matching payments, a profit and loss statement and balance sheet, posting the cost of sales.
-- Serial numbers, places inside a warehouse, reserved quantities and stock counts.
+- Exchange gains and losses when a payment is made at another rate. Bank reconciliation, budgets and commissions.
+- Posting the cost of sales and the value of the stock, and the closing journal of a year: your accountant enters them with a journal.
+- Goods on the way between branches, serial numbers and places inside a warehouse. Reserving goods for an order (what is ordered is only shown).
 - Alerts by email or phone; attachments; other devices (it answers only on this computer).
 - Backups that run by themselves. A lone administrator who forgets the password has no way back in.
 - Whether taxes and invoices meet Nigerian law: ask an accountant before real use.

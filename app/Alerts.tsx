@@ -10,7 +10,7 @@ const EVERY=20000,STAYS=10000,plural=(count:number,one:string,many:string)=>`${c
 export const clock=(time:number)=>new Date(time*1000).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).replace(',','');
 /** What happened, in words. */
 export function wordsOf(event:Row):string{
- const name=event.kind==='invoice'?'Invoice':DOCUMENTS[event.kind]?.title||event.kind;
+ const name=event.kind==='invoice'?'Invoice':event.kind==='period'?'Period to':DOCUMENTS[event.kind]?.title||event.kind;
  return event.type==='Samples'?`Samples on order ${event.number}`:event.type.startsWith('Discount')?`${event.type} on invoice ${event.number}`:`${name} ${event.number} ${event.type.toLowerCase()}`;
 }
 /** The bell: every new invoice as it is made, discounts to approve, goods that expire and stock that is too low. */

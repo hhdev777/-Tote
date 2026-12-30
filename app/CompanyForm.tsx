@@ -37,7 +37,7 @@ function CompanyFields({company,onChange,branches,onBranches}:{company:Company;o
    <Choice label="Currency" required options={(lists.currencies as [string,string][]).map(([key,name])=>[key,`${key} - ${name}`])} help="Cannot change after the first document" {...at('currency')}/>
    <Text label="Fiscal year start" required limit={5} width={140} placeholder="DD/MM" {...at('fiscalYearStart')}/><Text label="Expiry warning (days)" required number limit={4} width={180} help="Alert this long before goods expire" value={String(company.expiryDays??'')} onChange={set('expiryDays')}/></Fields></Section>
   <Section title="Number prefixes" note="Each document number is the prefix, the branch code and 8 digits. Every prefix must be different.">
-   <Fields>{PREFIXES.map(([key,name,example])=><Text key={key} label={name} required limit={5} width={190} placeholder={example} value={company.prefixes[key]} onChange={prefix(key)}/>)}</Fields>
+   <Fields>{PREFIXES.map(([key,name,example])=><Text key={key} label={name} required limit={5} width={190} placeholder={example} value={company.prefixes[key]??example} onChange={prefix(key)}/>)}</Fields>
    <button type="button" className="sx-pill cw-suggest" onClick={()=>onChange({...company,prefixes:Object.fromEntries(PREFIXES.map(([key,,example])=>[key,company.prefixes[key]||example]))})}>Fill in the examples</button></Section>
   <Section title="Accounts" note="Account numbers from your own accountant. An invoice or payment can only be posted once they are here. They are added to the chart of accounts."><Fields>{ACCOUNTS.map(([key,name])=><Text key={key} label={name} limit={20} help={key==='bankAccount'?"The ledger account, not the bank's own number":undefined} {...at(key)}/>)}</Fields></Section>
  </>

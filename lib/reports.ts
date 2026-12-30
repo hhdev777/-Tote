@@ -1,6 +1,6 @@
 // What the figures say: stock, expiry, statements, activity, alerts, margins and the CEO table.
 // port/reports.py is the same code in Python: change both together (scripts/check-flow.mjs compares them).
-import {count,dateOf,divide,LISTED,marks,Refused,type Request,saved,text,today,UNIT,words} from './store';
+import {count,dateOf,divide,LISTED,marks,own,Refused,type Request,saved,text,today,UNIT,words} from './store';
 
 type Json=Record<string,any>;
 const DIMENSIONS=['region','site','group','category','brand','subBrand','item','customer'];
@@ -19,9 +19,18 @@ const label=({stock:_,minimums:__,purchasePrice:___,...p}:Json):Json=>p;
 const period=(r:Json):[string,string]=>[dateOf(r.from,'Start date'),dateOf(r.to,'End date')||'9999-12-31'];
 const held=(self:Request,sites:string[])=>new Map<string,bigint>(self.big(`SELECT product,site,sum(quantity) AS n FROM stock WHERE site IN (${marks(sites)}) GROUP BY product,site`,...sites).map(row=>[`${row.product}\n${row.site}`,row.n]));
 
+/** What customers ordered and did not get yet, and what suppliers still have to bring, in units. */
+function promised(self:Request,sites:string[]):[Map<string,bigint>,Map<string,bigint>]{
+ const ordered=new Map<string,bigint>(),coming=new Map<string,bigint>();
+ for(const [kind,found] of [['order',ordered],['porder',coming],['delivery',ordered]] as [string,Map<string,bigint>][])for(const row of self.rows(`SELECT payload FROM documents WHERE kind = ? AND site IN (${marks(sites)})`,kind,...sites)){
+  const document=JSON.parse(row.payload);if(kind==='delivery'?document.validated:document.closed||document.category!=='Normal')continue;
+  for(const line of document.lines){const key=`${line.product}\n${document.site}`;found.set(key,(found.get(key)??ZERO)+(saved(line.quantity)-(kind==='delivery'?ZERO:saved(line.delivered)))*BigInt(line.size))}
+ }
+ return [ordered,coming];
+}
 function stockList(self:Request,r:Json):Json{
- self.need('stock.view');const sites=self.scope(r),there=held(self,sites);
- return {stock:[...goods(self).values()].filter(p=>p.stock).flatMap(p=>sites.map(site=>{const quantity=there.get(`${p.code}\n${site}`)??ZERO,minimum=saved(p.minimums[site]);return {...label(p),site,quantity:text(quantity),minimum:text(minimum),short:quantity<minimum?text(minimum-quantity):''}}))};
+ self.need('stock.view');const sites=self.scope(r),there=held(self,sites),[ordered,coming]=promised(self,sites);
+ return {stock:[...goods(self).values()].filter(p=>p.stock).flatMap(p=>sites.map(site=>{const key=`${p.code}\n${site}`,quantity=there.get(key)??ZERO,wanted=ordered.get(key)??ZERO,minimum=saved(p.minimums[site]);return {...label(p),site,quantity:text(quantity),minimum:text(minimum),short:quantity<minimum?text(minimum-quantity):'',ordered:text(wanted),coming:text(coming.get(key)??ZERO),available:text(quantity-wanted)}}))};
 }
 const batches=(self:Request,sites:string[],until:string)=>self.big(`SELECT product,site,lot,expiry,quantity FROM stock WHERE quantity > 0 AND expiry <> '' AND expiry <= ? AND site IN (${marks(sites)}) ORDER BY expiry,product,site,lot`,until,...sites);
 /** Batches that have expired or will within this many days. */
@@ -52,6 +61,41 @@ function statement(self:Request,r:Json):Json{
  const lines=self.rows(`SELECT date,number,site,description,source,debit,credit ${where} AND date BETWEEN ? AND ? ORDER BY date,id`,...values,from,to).map(row=>{balance+=worth(row);return {...row,balance:text(balance)}});
  const unposted=self.row(`SELECT count(*) AS n FROM documents WHERE customer = ? AND kind IN ('invoice','credit','payment') AND json_extract(payload,'$.posted') = 0 AND date <= ? AND site IN (${marks(sites)})`,party,to,...sites)!.n;
  return {customer:Object.fromEntries(['code','name','phone','email','address','taxNumber'].map(key=>[key,customer[key]])),opening:text(opening),lines,closing:text(balance),unposted};
+}
+/** What is still to pay on every posted invoice, by how long it is overdue. A payment goes to the invoices of its order, the first due first; what is left of it is an advance. */
+function aged(self:Request,r:Json):Json{
+ self.need('credit.view');const supplier=r.by==='supplier',at=dateOf(r.date,'Date')||today(),sites=self.scope(r),[table,bill,credit,pay]=supplier?['suppliers','pinvoice','pcredit','ppayment']:['customers','invoice','credit','payment'];
+ type Item={number:string;kind:string;party:string;site:string;date:string;due:string;amount:bigint;open:bigint};const orders=new Map<string,{party:string;site:string;date:string;bills:Map<string,Item>;paid:bigint}>(),items:Item[]=[];let unposted=0;
+ for(const row of self.rows(`SELECT payload FROM documents WHERE kind IN (?, ?, ?) AND date <= ? AND site IN (${marks(sites)}) ORDER BY kind = ? DESC, id`,bill,credit,pay,at,...sites,bill)){
+  const d=JSON.parse(row.payload);if(!d.posted){unposted++;continue}
+  if(!orders.has(d.order))orders.set(d.order,{party:d.party,site:d.site,date:d.date,bills:new Map(),paid:ZERO});const order=orders.get(d.order)!,worth=d.kind===pay?own(saved(d.amount),d.rate):own(saved(d.net),d.rate)+own(saved(d.tax),d.rate);
+  if(d.kind===bill)order.bills.set(d.number,{number:d.number,kind:bill,party:d.party,site:d.site,date:d.date,due:d.due||d.date,amount:worth,open:worth});
+  else if(d.kind===credit&&order.bills.has(d.bill))order.bills.get(d.bill)!.open-=worth;
+  else order.paid+=d.refund?-worth:worth;
+ }
+ for(const [number,order] of orders){
+  let left=order.paid;for(const one of order.bills.values())if(one.open<ZERO){left-=one.open;one.open=ZERO}
+  for(const one of [...order.bills.values()].sort((a,b)=>least(a.due,b.due)||least(a.number,b.number))){const part=left<=ZERO?ZERO:left<one.open?left:one.open;left-=part;one.open-=part;if(one.open)items.push(one)}
+  if(left)items.push({number,kind:supplier?'porder':'order',party:order.party,site:order.site,date:order.date,due:'',amount:-left,open:-left});
+ }
+ const {supplierAccount,customerAccount}=self.company!;
+ for(const row of self.rows(`SELECT number,date,account,customer,debit,credit,site FROM entries WHERE source = '' AND customer <> '' AND date <= ? AND site IN (${marks(sites)}) ORDER BY id`,at,...sites)){
+  const both=self.record('customers',row.customer)&&self.record('suppliers',row.customer);if(both?(supplierAccount!==customerAccount&&row.account===supplierAccount)!==supplier:!self.record(table,row.customer))continue;
+  const worth=(saved(row.debit)-saved(row.credit))*BigInt(supplier?-1:1);items.push({number:row.number,kind:'entry',party:row.customer,site:row.site,date:row.date,due:row.date,amount:worth,open:worth});
+ }
+ const parties=new Map<string,Record<string,bigint>>(),nameOf=(code:string)=>self.record(table,code)!.name;
+ const shown=items.map(one=>{
+  const days=one.due?Math.round((Date.parse(at)-Date.parse(one.due))/864e5):0,part=!one.due?'advance':days<=0?'later':days<=30?'d30':days<=60?'d60':days<=90?'d90':'over';
+  if(!parties.has(one.party))parties.set(one.party,{later:ZERO,d30:ZERO,d60:ZERO,d90:ZERO,over:ZERO,advance:ZERO,total:ZERO});const party=parties.get(one.party)!;party[part]+=one.open;party.total+=one.open;
+  return {...one,days:Math.max(days,0),partyName:nameOf(one.party),amount:text(one.amount),open:text(one.open)};
+ });
+ return {items:shown.sort((a,b)=>least(a.due,b.due)||least(a.number,b.number)),unposted,date:at,
+  parties:[...parties].sort((a,b)=>least(a[0],b[0])).map(([party,found])=>({party,partyName:nameOf(party),...Object.fromEntries(Object.entries(found).map(([key,value])=>[key,text(value)]))}))};
+}
+/** Where one customer stands against the authorised credit. */
+function credit(self:Request,r:Json):Json{
+ self.need('credit.view');const party=words(r.party,'Customer',20,true).toUpperCase(),customer=self.record('customers',party);if(!customer)return no(`Customer ${party} does not exist`);
+ const [used,coming]=self.creditOf(party),limit=saved(customer.limit);return {credit:customer.credit??'Free',limit:text(limit),used:text(used),coming:text(coming),left:text(limit-used)};
 }
 /** How many invoices each branch issued on each day, and their value without tax. */
 function daily(self:Request,r:Json):Json{
@@ -125,4 +169,4 @@ function salesDetail(self:Request,r:Json):Json{
 const yearBefore=(day:string)=>`${Number(day.slice(0,4))-1}${day.endsWith('-02-29')?'-02-28':day.slice(4)}`;
 
 export const REPORTS:Record<string,(self:Request,r:Json)=>Json>={'stock.list':stockList,'stock.expiry':expiry,'stock.speed':speed,statement,'invoices.daily':daily,'events.list':activity,alerts,'alerts.seen':alertsSeen,
- 'discounts.list':discounts,'sales.table':salesTable,'sales.detail':salesDetail};
+ 'discounts.list':discounts,'sales.table':salesTable,'sales.detail':salesDetail,aged,credit};
