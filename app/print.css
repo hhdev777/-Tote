@@ -33,13 +33,13 @@
  .application .pr .pr-page th:not(#pr){font-size:12pt!important}
  .pr tr.pr-break td{font-weight:700;background:none!important;padding-top:2.5mm;break-after:avoid}
  .pr tr.pr-break{break-after:avoid}
- .pr .pr-keep{white-space:nowrap}
+ .pr :is(.pr-keep,.pr-word){white-space:nowrap}
  .application .pr.pr-many .pr-lines :is(tr:not(.pr-page)>th,td):not(#pr){font-size:7pt!important;padding-inline:.7mm}
  .pr-cover{display:flex;justify-content:space-between;gap:10mm;margin-bottom:6mm}
  .pr-cover img{flex:none;width:37mm;height:15mm;object-fit:contain;object-position:left top}
  .pr-cover>div{min-width:0;text-align:right;overflow-wrap:anywhere}
  .pr-cover p{font-size:10pt;margin-top:2mm}
- .pr-asked td:first-child{width:1%;white-space:nowrap}
+ .pr-asked td:first-child{width:40%}
  .pr-name b{display:block;font-size:11pt;margin-top:2mm}
  .pr-who{display:flex;gap:10mm;margin-bottom:6mm}
  .pr address{flex:0 0 100mm;min-width:0;min-height:35mm;overflow-wrap:anywhere;font-size:10pt}
