@@ -6,6 +6,8 @@
   MIT License, Copyright (c) Cole Bemis.
 - Postgres driver (`pg`, only on the internet): MIT License, Copyright (c) 2010-2020 Brian Carlson.
 - Leaflet (`leaflet`, the customer map): BSD 2-Clause License, Copyright (c) 2010-2023 Volodymyr Agafonkin, Copyright (c) 2010-2011 CloudMade.
+- Steps of the lessons (`driver.js`): MIT License, Copyright (c) Kamran Ahmed.
+- Movement on the screens (`motion`): MIT License, Copyright (c) 2024 Motion (https://motion.dev) B.V.
 - Map pictures, fetched while a map is open: OpenStreetMap, © OpenStreetMap contributors, https://www.openstreetmap.org/copyright;
   satellite pictures © Esri, Maxar, Earthstar Geographics, and the GIS User Community.
 - Map of Nigeria (`lib/nigeria.json`): Natural Earth, public domain, https://www.naturalearthdata.com.

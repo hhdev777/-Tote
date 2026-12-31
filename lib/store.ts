@@ -43,7 +43,7 @@ const SHORT=/^[A-Z0-9]{1,5}$/,GROUPS=profile.groups;
 /** How money is received or paid. Cash goes through the cash register of the person who takes it. */
 export const METHODS=['Cash','Bank transfer','Card','POS1','POS2','POS3','Cheque'];
 /** What a person's own choices on a screen may take. */
-const LONG=4000,PREFS:Record<string,number>={ceo:LONG,sites:LONG,home:LONG,dash:LONG,rail:LONG,cards:LONG,map:LONG,exec:LONG,marks:20000,board:20000}; // What people set up for themselves, and how long it may be
+const LONG=4000,PREFS:Record<string,number>={ceo:LONG,sites:LONG,home:LONG,dash:LONG,rail:LONG,cards:LONG,map:LONG,exec:LONG,learn:LONG,marks:20000,board:20000}; // What people set up for themselves, and how long it may be
 export const LISTED=500;
 /** Lines on one stock count or price list. */
 const COUNTED=2000;
@@ -249,6 +249,7 @@ export class Request{
    case 'notices.test':return test(this);
    case 'device.add':return addDevice(this,r);
    case 'device.remove':return removeDevice(this,r);
+   case 'rates.look':this.need('currencies.modify');return this.rateCodes();
    case 'rates.today':this.need('currencies.modify');return this.rateToday(r);
    case 'mails.list':return this.mails(r);
    case 'mails.retry':this.admin();this.set("UPDATE mails SET state = 'Waiting', tries = 0, error = '' WHERE id = ? AND state <> 'Sent'",count(String(r.id),'Email',1,999999999));return {};
@@ -1015,6 +1016,8 @@ export class Request{
   this.need('mails.view');const sites=this.scope(r),where=`FROM mails WHERE site IN (${marks(sites)})`,set=this.company!.mail;
   return {on:!!set?.on,total:this.row(`SELECT count(*) AS n ${where}`,...sites)!.n,mails:this.rows(`SELECT id,time,site,number,recipient,subject,state,tries,error ${where} ORDER BY id DESC LIMIT ?`,...sites,LISTED).map(row=>({...row}))};
  }
+ /** The currencies to ask the rate of; the asking itself is in lib/rates.ts, after the database is let go. */
+ private rateCodes():Json{const codes=this.all('currencies').filter(one=>one.active).map(one=>one.code);if(!codes.length)no('No other currency is set up');return {own:this.company!.currency,codes}}
  /** The rate of a currency from today on. Documents that are there keep theirs. */
  private rateToday(r:Json):Json{
   const currency=this.active('currencies',r.currency),now=today();return this.saveRecord('currencies',{...currency,rates:[...currency.rates.filter((line:Json)=>line.from!==now),{from:now,rate:r.rate}]},false);

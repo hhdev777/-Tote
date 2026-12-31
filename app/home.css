@@ -61,3 +61,10 @@ button.ho-tile:hover{box-shadow:0 0 0 2px var(--sx-brand)}
 .da-steps small{font-size:13px;line-height:18px;color:#595959}
 .cw .da-steps .cw-low{color:#b3261e}
 .cw .da-steps button:hover{box-shadow:0 0 0 2px var(--sx-brand)}
+.ho-card .ho-heard{margin:12px 0 0;overflow-wrap:anywhere}
+/* Cards packed by app/Packed.tsx: a row is one pixel high, and the space below a card is part of its rows */
+.ho-cards.pk-on{grid-auto-flow:row;grid-auto-rows:1px;row-gap:0;margin-bottom:-16px;align-items:stretch}
+.pk-on>*{padding-bottom:16px}
+.da-cards>div{min-width:0}
+.da-cards>div>.ho-card{height:100%}
+@media print{.ho-cards.pk-on{grid-auto-rows:auto}.pk-on>*{grid-row:auto!important}}

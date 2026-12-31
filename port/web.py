@@ -15,7 +15,7 @@ import traceback
 from urllib.parse import unquote
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-from port import push, watch
+from port import push, rates, watch
 from port.store import REMEMBER_SECONDS, Store, outside
 
 PAGES = Path(__file__).resolve().parents[1] / "ui-build"
@@ -26,7 +26,7 @@ SHORT = json.loads((PAGES.parent / "lib/legal.json").read_text())["short"]
 COOKIE = os.environ.get("TOTE_COOKIE", "") if re.fullmatch("[a-z_]{1,40}", os.environ.get("TOTE_COOKIE", "")) else "tote_session"
 MAILS = ("post", "mails.retry", "mails.test")  # What may leave an email to send
 REASONS = {200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 409: "Conflict",
-           413: "Content Too Large", 429: "Too Many Requests", 500: "Internal Server Error"}
+           413: "Content Too Large", 429: "Too Many Requests", 500: "Internal Server Error", 503: "Service Unavailable"}
 SAFE = [("X-Frame-Options", "DENY"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
         # No other site may show these pages, load from them or be sent what is typed in them, and search engines keep no copy
         ("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; connect-src 'self'; form-action 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org https://server.arcgisonline.com"),
@@ -74,6 +74,8 @@ def application(environ, start_response):
         try:
             store = Store()
             status, body, token = store.handle(given, cookie[1] if cookie else "", caller)
+            if status == 200 and given.get("action") == "rates.look":
+                return answer(*rates.worth(body))
         except Exception:
             traceback.print_exc()
             return answer(500, {"error": "Something went wrong. Nothing was saved."})

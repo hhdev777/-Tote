@@ -6,6 +6,7 @@ import {change,COLORS,DayColumns,MonthColumns,percent,said,useTip} from './chart
 import {DOCUMENTS} from './Documents';
 import {crumbsOf,linksOf,useMenu} from './menu';
 import {Currency,useMoney} from './Money';
+import {Packed} from './Packed';
 import {Page} from './parts';
 import {PrintTop} from './Print';
 import {ArrowDown,ArrowUp,X} from './ToteIcons';
@@ -63,6 +64,6 @@ export default function Dashboard({code}:{code:string}){
   {edit&&<div className="ho-card da-add"><header><h2>Arrange your dashboard</h2><button type="button" className="sx-pill" onClick={()=>keep({keys:null,wide:{}})}>Back to standard</button></header><p className="cw-note">Drag a part to its place, or use its arrows. Only you see this arrangement.</p>{away.length>0&&<div className="cw-row">{away.map(one=><button type="button" className="sx-pill" key={one.key} onClick={()=>keep({keys:[...order,one.key]})}>{`Add ${one.title}`}</button>)}</div>}</div>}
   {data&&!all.some(one=>one.key!=='notice')&&<p className="cw-note">Your access has no figures for this dashboard. Ask an administrator.</p>}
   {shown.some(one=>one.tile)&&<div className="ho-tiles">{shown.filter(one=>one.tile).map(one=><div className="da-tile" key={one.key} {...drag(one)}>{one.body}{tools(one)}</div>)}</div>}
-  <div className="ho-cards da-cards">{shown.filter(one=>!one.tile).map(one=><section className={'ho-card'+(isWide(one)?' ho-wide':'')} key={one.key} {...drag(one)}><header><h2>{one.title}</h2>{tools(one)}</header>{one.body}</section>)}</div>
+  <Packed className="ho-cards da-cards" off={edit}>{shown.filter(one=>!one.tile).map(one=><div className={isWide(one)?'ho-wide':undefined} key={one.key} {...drag(one)}><section className="ho-card"><header><h2>{one.title}</h2>{tools(one)}</header>{one.body}</section></div>)}</Packed>
  </div>{tip}</Page>
 }

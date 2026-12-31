@@ -58,8 +58,15 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   started and keeps it, with everything that follows from it. A new rate never changes earlier documents or reports.
 - Home: sales of today and of the month, what customers owe and what is owed to suppliers, bank and cash, sales by day, what waits, the best
   products and customers, and the rates of today. Everyone sees only the figures they have access to.
-- Rates of today: typed in by hand on the home page. The currency switch (Home, Customer hub, CEO table, Margins) shows the figures at that
+- Rates of today: typed in on the home page, or looked up with Get today's rate. That asks Frankfurter (https://frankfurter.dev, central bank
+  rates) and fills them in; they count only once someone who may change rates has saved them. Only the names of the currencies are sent. The
+  currency switch (Home, Customer hub, CEO table, Margins) shows the figures at that
   rate; it never changes a document.
+- Cards on Home and the dashboards are packed without empty places (`app/Packed.tsx`), so a card may stand a little earlier or later than its
+  place in the order. While someone arranges them they stand in their exact order.
+- Help and training (the question mark at the top): short lessons for each role, shown step by step on the real screens, what someone may do on
+  the open screen, and a guide to it. A lesson only opens screens: it saves and changes nothing. The lessons are in `lib/lessons.json`, in the
+  order of each role; everyone sees only those that their access allows. What is done is kept with the login. Movement can be switched off there.
 - Customer hub: one page for a customer with contact, account and credit, open items, sales and the last documents.
 - Bank receipts and bank payments: one receipt over several orders of a customer, or money paid back for a credit memo; posted or deleted whole.
 - Expenses: what is paid without a supplier invoice, to an expense account, by cash, bank transfer, card or cheque. Cash can also go to the bank.

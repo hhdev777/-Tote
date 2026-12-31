@@ -3,6 +3,7 @@
 //   npm run build && npm test
 // The mail server is a pretend one on this computer: nothing leaves it.
 import assert from 'node:assert/strict';
+import {createServer as web} from 'node:http';
 import {createServer} from 'node:net';
 import {accounts,company,secret,start,stop} from './servers.mjs';
 
@@ -21,6 +22,8 @@ const server=createServer(socket=>{
   else socket.write('250 ok\r\n')}});
 });
 const bodyOf=letter=>{const [head,...rest]=letter.text.split('\r\n\r\n'),text=rest.join('\r\n\r\n');return /base64/i.test(head)?Buffer.from(text,'base64').toString():text.replace(/=\r\n/g,'').replace(/(?:=[0-9A-F]{2})+/g,code=>Buffer.from(code.replaceAll('=',''),'hex').toString())};
+// So is the service that is asked for the rates of today
+const asked=[];let answers=[];const worth=web((request,reply)=>{const at=new URL(request.url,'http://x').searchParams;asked.push(at.toString());const [status,body]=answers.shift()||[200,'[]'];reply.statusCode=status;reply.end(typeof body==='string'?body:JSON.stringify(body))});
 let checks=0;
 async function flow(app,keys,port){
  const said=[],go=async(who,action,rest={},status=200)=>{const {status:got,body}=await who.send(action,rest);assert.equal(got,status,`${action}: ${JSON.stringify(body)}`);checks++;said.push([action,got,JSON.parse(JSON.stringify(body).replace(/"time":\d+/g,'"time":0'))]);return body};
@@ -92,6 +95,12 @@ async function flow(app,keys,port){
  const store=await go(warehouse,'home');assert.ok(!store.sales&&!store.receivable&&!store.money&&!store.payable);await go(cashier,'home');await go(sales,'home');assert.equal((await go(app,'home',{sites:['T2']})).sales.today,'0.0000');
  await go(cashier,'rates.today',{currency:'EUR',rate:'3'},403);await go(app,'rates.today',{currency:'EUR',rate:'0'},400);await go(app,'rates.today',{currency:'GBP',rate:'3'},400);
  for(const rate of ['2.5','3'])await go(app,'rates.today',{currency:'EUR',rate});const euros=(await go(cashier,'boot')).rates[0];assert.deepEqual([euros.rate,euros.from],['3.0000',day()]);assert.equal((await go(app,'currencies.list')).currencies[0].rates.length,2);
+ // The rates are looked up, and nothing is kept by that
+ const quoted=(rate,more={})=>[{date:'2026-12-30',base:'EUR',quote:'USD',rate,...more}],asks=async(status,body,wanted=200)=>{answers=[[status,body]];asked.length=0;const got=await go(app,'rates.look',{},wanted);assert.deepEqual(asked,['base=EUR&quotes=USD']);return got};
+ await go(cashier,'rates.look',{},403);for(const [rate,shown] of [[1.17205,'1.1721'],[2.03125,'2.0313'],[3,'3.0000'],[0.00005,'0.0001'],[1391.3,'1391.3000']])assert.deepEqual(await asks(200,quoted(rate)),{from:'Frankfurter',rates:[{code:'EUR',rate:shown,date:'2026-12-30'}],missing:[]});
+ for(const [status,body] of [[422,{message:'unknown'}],[200,[]],[200,{}],[200,'not json'],[200,quoted(0)],[200,quoted(-1)],[200,quoted('5')],[200,quoted(1e12)],[200,quoted(0.00001)],[200,quoted(2,{date:'today'})],[200,quoted(2,{quote:'GBP'})]])assert.deepEqual(await asks(status,body),{from:'Frankfurter',rates:[],missing:['EUR']});
+ for(const status of [500,503,429])assert.match((await asks(status,'',503)).error,/could not be fetched/);assert.equal((await go(app,'boot')).rates[0].rate,'3.0000');
+ await go(cashier,'prefs.save',{key:'learn',value:{done:['start'],quiet:true}});assert.deepEqual((await go(cashier,'boot')).prefs.learn,{done:['start'],quiet:true});await go(cashier,'prefs.save',{key:'learn',value:'x'.repeat(5000)},400);
  // The customer hub
  // The dashboards: every area and period, to the same figures as the lists, and only what each person may see
  const boards={};for(const area of ['sales','purchasing','stock','accounts'])for(const span of ['week','month','quarter','year']){boards[area+span]=await go(app,'dashboard',{area,span});for(const who of [warehouse,cashier,sales])await go(who,'dashboard',{area,span})}
@@ -105,8 +114,8 @@ async function flow(app,keys,port){
  return said;
 }
 try{
- await new Promise(done=>server.listen(0,'127.0.0.1',done));const port=server.address().port,keys=Object.fromEntries(['admin','cashier','second','accounts','sales','warehouse'].map(key=>[key,secret()]));
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));await new Promise(done=>worth.listen(0,'127.0.0.1',done));process.env.TOTE_RATES_TEST=`http://127.0.0.1:${worth.address().port}/`;const port=server.address().port,keys=Object.fromEntries(['admin','cashier','second','accounts','sales','warehouse'].map(key=>[key,secret()]));
  const react=await start('react',3495,'react'),python=await start('python',3496,'python'),one=await flow(react,keys,port),two=await flow(python,keys,port);
  assert.equal(one.length,two.length);const clean=([action,status,body])=>[action,status,JSON.parse(JSON.stringify(body).replace(/"error":"[^"]*No such person[^"]*"/g,'"error":"refused"'))];one.forEach((answer,at)=>assert.deepEqual(clean(two[at]),clean(answer),`Both versions give the same answer to ${answer[0]}`));
  console.log(`PASS: ${checks} answers on cash, expenses, home, customer hub and emails, the same in both versions`);
-}finally{stop();server.close()}
+}finally{stop();server.close();worth.close()}

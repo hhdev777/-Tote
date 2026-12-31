@@ -45,7 +45,7 @@ TABLES = {"customers": "Customer", "suppliers": "Supplier", "products": "Product
 CREDITS, KEPT = ("Free", "Controlled", "Blocked"), ("Asset", "Liability", "Equity", "Income", "Expense")
 METHODS = ("Cash", "Bank transfer", "Card", "POS1", "POS2", "POS3", "Cheque")  # How money is received or paid. Cash goes through the cash register of the person who takes it.
 LONG = 4000  # What a person's own choices on a screen may take
-PREFS = {**dict.fromkeys(("ceo", "sites", "home", "dash", "rail", "cards", "map", "exec"), LONG), "marks": 20000, "board": 20000}  # What people set up for themselves, and how long it may be
+PREFS = {**dict.fromkeys(("ceo", "sites", "home", "dash", "rail", "cards", "map", "exec", "learn"), LONG), "marks": 20000, "board": 20000}  # What people set up for themselves, and how long it may be
 LISTED = 500
 COUNTED = 2000  # Lines on one stock count or price list
 
@@ -595,6 +595,9 @@ class Request:
             return self.prefer(r)
         if action in NOTICES:
             return NOTICES[action](self, r)
+        if action == "rates.look":
+            self.need("currencies.modify")
+            return self.rate_codes()
         if action == "rates.today":
             self.need("currencies.modify")
             return self.rate_today(r)
@@ -2164,6 +2167,13 @@ class Request:
         where = f"FROM mails WHERE site IN ({marks(sites)})"
         return {"on": bool((self.company.get("mail") or {}).get("on")), "total": self.row(f"SELECT count(*) AS n {where}", *sites)["n"],
                 "mails": [dict(row) for row in self.rows(f"SELECT id,time,site,number,recipient,subject,state,tries,error {where} ORDER BY id DESC LIMIT ?", *sites, LISTED)]}
+
+    def rate_codes(self):
+        """The currencies to ask the rate of; the asking itself is in port/rates.py, after the database is let go."""
+        codes = [one["code"] for one in self.all("currencies") if one["active"]]
+        if not codes:
+            raise Refused("No other currency is set up")
+        return {"own": self.company["currency"], "codes": codes}
 
     def rate_today(self, r):
         """The rate of a currency from today on. Documents that are there keep theirs."""

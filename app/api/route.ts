@@ -2,6 +2,7 @@
 import {kept} from '../../lib/cloud';
 import {after} from 'next/server';
 import {leave} from '../../lib/push';
+import {worth} from '../../lib/rates';
 import {callerOf,isHere} from '../../lib/watch';
 import {outside,Store,REMEMBER_SECONDS} from '../../lib/store';
 
@@ -27,6 +28,7 @@ export async function POST(request:Request){
  try{
   // Without Remember me the cookie goes when the browser closes, and the session ends after 12 hours in any case.
   const reply=await kept(()=>new Store().handle(given,token,caller));
+  if(reply.status===200&&(given as {action?:unknown}).action==='rates.look')return answer(...await worth(reply.body));
   if(reply.status===200&&(reply.leaves||MAILS.includes(String((given as {action?:unknown}).action))))after(leave); // The answer does not wait for the mail server, nor for the phones
   return answer(reply.status,reply.body,reply.token===undefined?{}:{'Set-Cookie':`${COOKIE}=${reply.token}; Path=/; HttpOnly; SameSite=Strict${here?'':'; Secure'}${reply.token?(given as {remember?:unknown}).remember===true?`; Max-Age=${REMEMBER_SECONDS}`:'':'; Max-Age=0'}`});
  }catch(error){console.error(error);return answer(500,{error:'Something went wrong. Nothing was saved.'})}

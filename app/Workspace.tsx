@@ -21,8 +21,10 @@ import Inquiries,{INQUIRIES,Journal} from './Inquiries';
 import ItemList from './ItemList';
 import Margins from './Margins';
 import {MarksProvider,StarMenu,Toolbar,useMarks} from './marks';
+import Learn from './Learn';
 import Links from './Links';
 import {linksOf,Menu,menuFor} from './menu';
+import {Moves,Screen} from './Moves';
 import {Message,Page} from './parts';
 import {ADMIN,ChangePassword,SignIn,Users} from './People';
 import Overview from './Overview';
@@ -63,15 +65,15 @@ export default function Workspace(){
  const look=(currency:string)=>{setMoney(currency);api('prefs.save',{key:'home',value:{currency}}).catch(()=>{})};
  const choose=(sites:string[])=>{pickSites(sites);setPicked(sites);api('prefs.save',{key:'sites',value:sites}).catch(()=>{})};
  async function leave(){try{await forget();await api('signout')}finally{history.replaceState(null,'','/');setParams(new URLSearchParams());await refresh()}}
- return <SessionContext.Provider value={{boot,can,go,params,picked,refresh,money,setMoney:look}}><Menu.Provider value={menu}><ToteGo.Provider value={go}><MarksProvider boot={boot} links={links}><Shell out={boot.state!=='ready'}><Update/>{boot.state==='ready'&&<Watch screen={code}/>}
+ return <SessionContext.Provider value={{boot,can,go,params,picked,refresh,money,setMoney:look}}><Menu.Provider value={menu}><ToteGo.Provider value={go}><Moves boot={boot}><MarksProvider boot={boot} links={links}><Shell out={boot.state!=='ready'}><Update/>{boot.state==='ready'&&<Watch screen={code}/>}
   {boot.state==='setup'?<CreateCompany/>:boot.state==='signin'?<SignIn ended={ended}/>:<>
    <Toolbar code={code} go={go}/>
    <header className="tote-profile-row cw-bar"><button type="button" className="cw-brand" title={boot.company!.name} onClick={()=>go('HOME')}><img src="/assets/tote-logo.png" alt="Tote"/><b>{boot.company!.name}</b></button>
     {boot.sites!.length>1&&<Pick className="cw-sites" label="Branch" all="All branches" options={boot.sites!.map(site=>({value:site.code,label:`${site.name} (${site.code})`}))} picked={picked} onPick={choose}/>}
     <span className="cw-who" title={`${user!.name}, ${user!.role}`}><b>{user!.name}</b><small>{user!.role}</small></span>
-    <button type="button" className="cw-word" onClick={()=>go('PASSWORD')}>Password</button><button type="button" className="cw-word" onClick={leave}>Sign out</button>
-    <StarMenu code={code} go={go}/><Alerts/>
+    <button type="button" className="cw-word cw-pass" onClick={()=>go('PASSWORD')}>Password</button><button type="button" className="cw-word" onClick={leave}>Sign out</button>
+    <StarMenu code={code} go={go}/><Alerts/>{boot.state==='ready'&&<Learn key={user!.id} code={code}/>}
     <button type="button" className="tote-profile-icon" aria-label="Open navigation menu" title="Menu" onClick={()=>setNav(true)}><MenuIcon size={22}/></button></header>
-   <div className="cw-body">{links.length>0&&<Rail code={code} onAll={()=>setNav(true)}/>}<div className="cw-screen">{screen}</div></div>{nav&&links.length>0&&<ToteNavigation currentCode={code} onNavigate={go} onClose={()=>setNav(false)}/>}</>}
- </Shell></MarksProvider></ToteGo.Provider></Menu.Provider></SessionContext.Provider>
+   <div className="cw-body">{links.length>0&&<Rail code={code} onAll={()=>setNav(true)}/>}<Screen code={code}>{screen}</Screen></div>{nav&&links.length>0&&<ToteNavigation currentCode={code} onNavigate={go} onClose={()=>setNav(false)}/>}</>}
+ </Shell></MarksProvider></Moves></ToteGo.Provider></Menu.Provider></SessionContext.Provider>
 }
