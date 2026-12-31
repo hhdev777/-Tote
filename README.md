@@ -198,8 +198,10 @@ their own; Tote answers only on 127.0.0.1:8300, where nginx passes the public ad
   An empty one answers with an error, never with a company to set up.
 - Tote does not use the owner's account. Its own, `tote_app` (`server/app-role.sql`), reads and changes its pages and puts a copy aside before
   clearing; it cannot delete, make or see anything else. `app-role.sh` again gives it a new password; run it too after putting a copy back.
-- `server/backup.sh`, every night from cron: a copy of the database in `/var/backups/tote`, kept for 14 days. They are on the same server;
-  bring one elsewhere now and then.
+- `server/backup.sh`, every night from cron: a copy of the database in `/var/backups/tote`, kept for 14 days. They are on the same server, so
+  `scripts/server-backups.sh root@<server> --daily`, on a Mac, brings them there every day and keeps them for 90 days in
+  `~/Library/Application Support/tote/server-backups`. It checks each one against the server, never writes over one, and says so when none came.
+  To put one back: `docker compose stop app`, an empty database `tote`, `pg_restore -U tote -d tote`, `./app-role.sh`, `docker compose up -d`.
 - An update: copy the files again and `docker compose up -d --build`. Tote is away for some seconds.
 
 `npm run share` is the other way: it opens the trial on this computer to other places for 3 days, through a temporary Cloudflare address
