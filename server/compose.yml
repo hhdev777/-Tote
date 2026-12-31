@@ -11,8 +11,11 @@ services:
     ports: ["127.0.0.1:8300:3401"]
     networks: [out, inside]
     mem_limit: 1500m
+    pids_limit: 200
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    read_only: true # Nothing in it can be changed, not by the app either. What it writes goes when it stops; the data is in db
+    tmpfs: ["/tmp:size=600m,mode=1777,noexec,nosuid,nodev","/tote/.next/cache:size=64m,uid=1000,gid=1000,noexec,nosuid,nodev"]
     logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
   db:
     image: postgres:18-bookworm
@@ -21,6 +24,10 @@ services:
     volumes: ["data:/var/lib/postgresql"]
     networks: [inside]
     mem_limit: 1g
+    pids_limit: 200
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID] # What its start needs to become the user postgres
+    security_opt: ["no-new-privileges:true"]
     healthcheck: {test: ["CMD-SHELL", "pg_isready -U tote -d tote"], interval: 5s, retries: 20}
     logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
 networks: {out: {}, inside: {internal: true}}

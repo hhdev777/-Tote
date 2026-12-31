@@ -3,7 +3,7 @@
 import {useCallback,useEffect,useMemo,useState,type ReactNode} from 'react';
 import Alerts from './Alerts';
 import {forget} from './device';
-import {api,pickSites,SessionContext,type Boot} from './api';
+import {api,look as lookAt,looking,pickSites,SessionContext,stopLooking,type Boot} from './api';
 import Bank from './Bank';
 import Board from './Board';
 import Brief from './Brief';
@@ -50,11 +50,11 @@ const query=()=>new URLSearchParams(location.search);
 function Shell({out,children}:{out:boolean;children:ReactNode}){const {bar}=useMarks();return <div className={'application'+(out?' cw-out':'')+(bar||out?'':' cw-nobar')}>{children}</div>}
 export default function Workspace(){
  const [boot,setBoot]=useState<Boot|null>(null),[failed,setFailed]=useState(''),[params,setParams]=useState(()=>new URLSearchParams()),[nav,setNav]=useState(false),[picked,setPicked]=useState<string[]>([]),[money,setMoney]=useState(''),[ended,setEnded]=useState('');
- const refresh=useCallback(async()=>{try{const got:Boot=await api('boot'),kept=((got.prefs?.sites||[]) as string[]).filter(code=>got.sites?.some(site=>site.code===code));pickSites(kept);setPicked(kept);setMoney(got.prefs?.home?.currency||'');setBoot(got);setFailed('')}catch(error){setFailed((error as Error).message)}},[]);
+ const refresh=useCallback(async()=>{try{const got:Boot=await api('boot').catch(problem=>{if(!looking()||!problem.status)throw problem;stopLooking();return api('boot')}),kept=((got.prefs?.sites||[]) as string[]).filter(code=>got.sites?.some(site=>site.code===code));if(got.state!=='ready')stopLooking();pickSites(kept);setPicked(kept);setMoney(got.prefs?.home?.currency||'');setBoot(got);setFailed('')}catch(error){setFailed((error as Error).message)}},[]);
  useEffect(()=>{
-  const link=/^#link=([0-9a-f]{64})$/.exec(location.hash)?.[1];if(link)history.replaceState(null,'',location.pathname); // The link does not stay in the address bar
+  const link=/^#link=([0-9a-f]{64})$/.exec(location.hash)?.[1];if(link){stopLooking();history.replaceState(null,'',location.pathname)} // The link does not stay in the address bar
   setParams(query());(link?api('signin.link',{link,remember:true}).catch(problem=>setEnded((problem as Error).message)):Promise.resolve()).then(refresh);const back=()=>setParams(query());addEventListener('popstate',back);addEventListener('tote-rates',refresh);return()=>{removeEventListener('popstate',back);removeEventListener('tote-rates',refresh)}},[refresh]);
- const go=useCallback((code:string,rest:Record<string,string>={})=>{const next=new URLSearchParams(code==='HOME'?{}:{screen:code,...rest});history.pushState(null,'',next.size?'?'+next:'/');setParams(next);setNav(false);if(code!=='HOME'&&code!=='PROFILE')often([],code)},[]);
+ const go=useCallback((code:string,rest:Record<string,string>={})=>{const next=new URLSearchParams(code==='HOME'?{}:{screen:code,...rest});history.pushState(null,'',next.size?'?'+next:'/');setParams(next);setNav(false);if(code!=='HOME'&&code!=='PROFILE'&&!looking())often([],code)},[]);
  const user=boot?.user,admin=user?.role===ADMIN,can=useCallback((permission:string)=>admin||!!user?.permissions.includes(permission),[admin,user]);
  const menu=useMemo(()=>menuFor(item=>item.needs==='admin'?admin:item.needs!.split('|').some(can)),[admin,can]),links=useMemo(()=>linksOf(menu),[menu]);
  useEffect(()=>{if(boot?.company?.name)document.title=`${boot.company.name} - Tote`},[boot]);
@@ -64,14 +64,14 @@ export default function Workspace(){
   :kind==='count'?<Counts/>:kind==='expense'?<Expenses/>:kind==='register'?<Registers/>:code==='CASHIERS'?<CashierReport/>:code==='CUSTOMER_HUB'?<Hub/>:code==='EMAILS'?<Mails/>:code==='PERIODS'?<Periods/>:kind?<Documents key={code} kind={kind}/>:table?<Records key={code} table={table} code={code}/>:INQUIRIES[code]?<Inquiries key={code} code={code}/>:code==='BANK_RECEIPTS'||code==='BANK_PAYMENTS'?<Bank key={code} way={code==='BANK_PAYMENTS'?'out':'in'}/>:code==='BOARD'?<Board/>:code==='OVERVIEW'?<Overview/>:code==='BRIEF'?<Brief/>:code==='MAP'?<CustomerMap/>:code==='CEO'?<Ceo/>:code==='MARGINS'?<Margins/>:code==='ITEM_LIST'?<ItemList/>:code==='JOURNAL'?<Journal/>:code==='COMPANY'?<CompanyProfile/>:AREAS[code]?<Dashboard key={code} code={code}/>:code==='USER_LOG'?<UserLog/>:code==='LINKS'?<Links/>:code==='CLEAR'?<Fresh/>:<Users/>;
  const look=(currency:string)=>{setMoney(currency);api('prefs.save',{key:'home',value:{currency}}).catch(()=>{})};
  const choose=(sites:string[])=>{pickSites(sites);setPicked(sites);api('prefs.save',{key:'sites',value:sites}).catch(()=>{})};
- async function leave(){try{await forget();await api('signout')}finally{history.replaceState(null,'','/');setParams(new URLSearchParams());await refresh()}}
+ async function leave(){if(boot!.looking)return lookAt();try{await forget();await api('signout')}finally{history.replaceState(null,'','/');setParams(new URLSearchParams());await refresh()}}
  return <SessionContext.Provider value={{boot,can,go,params,picked,refresh,leave,money,setMoney:look}}><Menu.Provider value={menu}><ToteGo.Provider value={go}><Moves boot={boot}><MarksProvider boot={boot} links={links}><Shell out={boot.state!=='ready'}><Update/>{boot.state==='ready'&&<Watch screen={code}/>}
   {boot.state==='setup'?<CreateCompany/>:boot.state==='signin'?<SignIn ended={ended}/>:<>
    <Toolbar code={code} go={go}/>
    <header className="tote-profile-row cw-bar"><button type="button" className="cw-brand" title={boot.company!.name} onClick={()=>go('HOME')}><img src="/assets/tote-logo.png" alt="Tote"/><b>{boot.company!.name}</b></button>
     {boot.sites!.length>1&&<Pick className="cw-sites" label="Branch" all="All branches" options={boot.sites!.map(site=>({value:site.code,label:`${site.name} (${site.code})`}))} picked={picked} onPick={choose}/>}
-    <button type="button" className="cw-who" title={`${user!.name}, ${user!.username}, ${user!.role}: your profile`} onClick={()=>go('PROFILE')}><b>{user!.name}</b><small>{user!.username} · {user!.role}</small></button>
-    <button type="button" className="cw-word cw-pass" onClick={()=>go('PROFILE')}>Profile</button><button type="button" className="cw-word" onClick={leave}>Sign out</button>
+    <button type="button" className="cw-who" title={`${user!.name}, ${user!.username}, ${user!.role}: your profile`} onClick={()=>go('PROFILE')}><b>{user!.name}</b><small>{boot.looking&&'Viewing: '}{user!.username} · {user!.role}</small></button>
+    <button type="button" className="cw-word cw-pass" onClick={()=>go('PROFILE')}>Profile</button><button type="button" className={'cw-word'+(boot.looking?' cw-stop':'')} onClick={leave}>{boot.looking?'Stop viewing':'Sign out'}</button>
     <StarMenu code={code} go={go}/><Alerts/>{boot.state==='ready'&&<Learn key={user!.id} code={code}/>}
     <button type="button" className="tote-profile-icon" aria-label="Open navigation menu" title="Menu" onClick={()=>setNav(true)}><MenuIcon size={22}/></button></header>
    <div className="cw-body">{links.length>0&&<Rail code={code} onAll={()=>setNav(true)}/>}<Screen code={code}>{screen}</Screen></div>{nav&&links.length>0&&<ToteNavigation currentCode={code} onNavigate={go} onClose={()=>setNav(false)}/>}</>}

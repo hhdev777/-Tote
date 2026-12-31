@@ -4,9 +4,79 @@ import json
 from pathlib import Path
 import hashlib
 import re
+import os
 import secrets
+import time
 
 WATCH = json.loads((Path(__file__).resolve().parents[1] / "lib/watch.json").read_text())
+NETWORKS = json.loads((Path(__file__).resolve().parents[1] / "lib/networks.json").read_text())
+
+
+def address_number(ip):
+    """An address as a whole number, with its family (4 or 6), or None."""
+    if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", ip):
+        parts = [int(x) for x in ip.split(".")]
+        if any(n > 255 for n in parts):
+            return None
+        return 4, parts[0] * 2 ** 24 + parts[1] * 2 ** 16 + parts[2] * 256 + parts[3]
+    if ":" in ip:
+        half = ip.split("::")
+        if len(half) > 2:
+            return None
+        head = half[0].split(":") if half[0] else []
+        tail = (half[1].split(":") if half[1] else []) if len(half) == 2 else None
+        full = head if tail is None else [*head, *["0"] * (8 - len(head) - len(tail)), *tail]
+        if len(full) != 8 or any(not re.fullmatch("[0-9a-fA-F]{1,4}", p) for p in full):
+            return None
+        n = 0
+        for p in full:
+            n = n * 65536 + int(p, 16)
+        return 6, n
+    return None
+
+
+def _block_range(block):
+    ip, _, bits = block.partition("/")
+    got = address_number(ip)
+    if not got or not bits:
+        return None
+    width = 32 if got[0] == 4 else 128
+    b = int(bits)
+    if b < 0 or b > width:
+        return None
+    size = 1 << (width - b)
+    start = got[1] - got[1] % size
+    return got[0], start, start + size - 1
+
+
+def _ranges():
+    four, six = [], []
+    for i in range(0, len(NETWORKS["v4"]), 2):
+        four.append((NETWORKS["v4"][i], NETWORKS["v4"][i + 1]))
+    for i in range(0, len(NETWORKS["v6"]), 2):
+        six.append((int(NETWORKS["v6"][i]), int(NETWORKS["v6"][i + 1])))
+    for block in (b.strip() for b in os.environ.get("TOTE_VPN_TEST", "").split(",") if b.strip()):
+        got = _block_range(block)
+        if got:
+            (four if got[0] == 4 else six).append((got[1], got[2]))
+    four.sort()
+    six.sort()
+    return four, six
+
+
+_FOUR, _SIX = _ranges()
+
+
+def datacenter(ip):
+    """Whether an address belongs to a VPN or datacenter network. Local and private addresses never do."""
+    got = address_number(ip)
+    if not got:
+        return False
+    family, n = got
+    ranges = _FOUR if family == 4 else _SIX
+    import bisect
+    at = bisect.bisect_right([r[0] for r in ranges], n) - 1
+    return at >= 0 and n <= ranges[at][1]
 SAME, NEW, DAYS, FAST, LISTS, MOST = 90, 1800, 180, 300, 10, 5000
 TOOLS, SOURCE, DID, TOLD, SIGNS = re.compile(WATCH["tools"], re.I), re.compile(WATCH["source"], re.I), WATCH["did"], WATCH["told"], WATCH["signs"]
 NOBODY_THERE = {"ip": "127.0.0.1", "agent": ""}
@@ -50,6 +120,28 @@ def own(self, caller):
     return 1 if caller.get("own") and self.row("SELECT 1 FROM mine WHERE key = ?", digest(caller["own"])) else 0
 
 
+def place_of(ip):
+    """Where a request comes from, for counting: with the longer kind of address, one line gets very many of them that begin alike."""
+    if ":" not in ip:
+        return ip
+    left, _, right = ip.lower().partition("::")
+    first, last = left.split(":") if left else [], right.split(":") if right else []
+    return ":".join(re.sub("^0+(?=.)", "", part) for part in [*first, *["0"] * max(0, 8 - len(first) - len(last)), *last][:4])
+
+
+STRANGE = {}  # How often each place did something strange this minute
+
+
+def flood(ip):
+    """After 60 times in a minute it is known well enough, and costs no more work."""
+    place, minute = place_of(ip), int(time.time() // 60)
+    at, times = STRANGE.get(place, (0, 0))
+    if len(STRANGE) > 5000:
+        STRANGE.clear()
+    STRANGE[place] = (at, times + 1) if at == minute else (minute, 1)
+    return at == minute and times >= 60
+
+
 def suspect(here, path, agent):
     """What is suspicious about a page asked for, or nothing. Tools count only from outside: on this computer they are the owner's own."""
     if SOURCE.search(path):
@@ -63,11 +155,16 @@ def text(value):
 
 def act(self, caller, did, thing="", detail="", who=None):
     # Refused at the door is in nobody's visit (-1). 0 is only what was kept before visits were
+    if who and self.row("SELECT 1 AS n FROM acts WHERE username = ? AND did = ? AND ip = ? AND time > ?", who["username"], did, caller["ip"], self.now - 3600):
+        return  # Once an hour is enough to know, and nobody fills the log from outside
+    outside = bool(who)
     visit = {"id": -1} if who else self.row("SELECT id FROM visits WHERE session = ? AND ip = ? ORDER BY id DESC LIMIT 1", self.session, caller["ip"])
     who = who or self.user
     if did in (DID["documents.get"], TOLD["screen"]) and self.row("SELECT id FROM acts WHERE username = ? AND did = ? AND thing = ? AND detail = ? AND time > ?", who["username"], did, thing, detail, self.now - 60):
         return
     self.db.execute("INSERT INTO acts (time,username,name,ip,did,thing,detail,own,visit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (self.now, who["username"], who["name"], caller["ip"], did, thing, detail, own(self, caller), visit["id"] if visit else 0))
+    if outside:
+        self.db.execute("DELETE FROM acts WHERE visit = -1 AND id NOT IN (SELECT id FROM acts WHERE visit = -1 ORDER BY id DESC LIMIT 2000)")
 
 
 def sign(self, caller, what, detail):

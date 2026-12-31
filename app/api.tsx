@@ -4,15 +4,21 @@ import {createContext,useCallback,useContext,useEffect,useState} from 'react';
 export type User={id?:number;username:string;name:string;role:string;permissions:string[];sites:string[];active:boolean;password?:string};
 export type Company=Record<string,any>;
 export type Site={code:string;name:string;region:string;active:boolean;address?:string;phone?:string};
-export type Boot={state:'setup'|'signin'|'ready';company?:Company;user?:User;sites?:Site[];/** Of each region by its name, and of each category and brand by its code. */colors?:Record<string,Record<string,string>>;/** What one of each currency is worth today. */rates?:{code:string;name:string;rate:string;from:string}[];prefs?:Record<string,any>};
+export type Boot={state:'setup'|'signin'|'ready';/** An administrator looks at this account, and changes nothing. */looking?:boolean;company?:Company;user?:User;sites?:Site[];/** Of each region by its name, and of each category and brand by its code. */colors?:Record<string,Record<string,string>>;/** What one of each currency is worth today. */rates?:{code:string;name:string;rate:string;from:string}[];prefs?:Record<string,any>};
 /** The branches picked at the top. Every list, inquiry and report shows only these; none picked means all. */
 let picked:string[]=[];
 export const pickSites=(sites:string[])=>{picked=sites};
 const SCOPED=['documents.list','bank.list','bank.open','choices','movements.list','entries.list','balances','stock.list','stock.expiry','stock.speed','statement','invoices.daily','events.list','discounts.list','sales.table','sales.detail','aged','cashiers','home','hub','dashboard','figures','customers.map','mails.list'];
+/** The login an administrator looks at in this tab, if any. */
+const LOOK='tote-look';
+export const looking=()=>{try{return sessionStorage.getItem(LOOK)||''}catch{return ''}};
+export const stopLooking=()=>{try{sessionStorage.removeItem(LOOK)}catch{}};
+/** Opens the home page as this person sees it, or one's own again. Everything on the page is loaded anew. */
+export const look=(username='')=>{if(username)sessionStorage.setItem(LOOK,username);else stopLooking();location.assign('/')};
 export class ApiError extends Error{constructor(message:string,public status:number){super(message)}}
 export async function api(action:string,rest:object={}):Promise<any>{
- let response:Response;
- try{response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...(picked.length&&SCOPED.includes(action)?{sites:picked}:{}),...rest,action})})}catch{throw new ApiError('The app is not answering. Check that it is running.',0)}
+ let response:Response;const as=looking();
+ try{response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...(picked.length&&SCOPED.includes(action)?{sites:picked}:{}),...rest,...(as?{as}:{}),action})})}catch{throw new ApiError('The app is not answering. Check that it is running.',0)}
  const build=response.headers.get('X-Tote-Build');if(build&&build!==process.env.BUILD)dispatchEvent(new CustomEvent('tote-update',{detail:build}));
  const body=await response.json().catch(()=>({error:'The app gave no answer'}));
  if(!response.ok)throw new ApiError(body.error||'Something went wrong',response.status);

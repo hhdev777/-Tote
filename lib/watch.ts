@@ -3,6 +3,7 @@
 import {createHash,randomBytes} from 'node:crypto';
 import type {DatabaseSync} from 'node:sqlite';
 import watch from './watch.json';
+import networks from './networks.json';
 import type {Request} from './store';
 
 type Json=Record<string,any>;
@@ -31,7 +32,7 @@ export function upgrade(db:DatabaseSync){
 }
 const digest=(key:string)=>createHash('sha256').update(key).digest('hex');
 /** Whether a request comes from a device the owner marked as their own. */
-const own=(self:Request,caller:Caller)=>caller.own&&self.row('SELECT 1 AS n FROM mine WHERE key = ?',digest(caller.own))?1:0;
+export const own=(self:Request,caller:Caller)=>caller.own&&self.row('SELECT 1 AS n FROM mine WHERE key = ?',digest(caller.own))?1:0;
 /** What was done in a visit. Before the visit was kept with it: by the same person, from the same place, in that time. */
 const OF='(a.visit = v.id OR a.visit = 0 AND a.username = v.username AND a.ip = v.ip AND a.time BETWEEN v.started AND v.last)';
 /** Leaves out what the hosting service did before it was known. */
@@ -44,8 +45,10 @@ export function act(self:Request,caller:Caller,did:string,thing='',detail='',who
  const {username,name}=who||self.user!;
  if((did===DID['documents.get']||did===TOLD.screen)&&self.row('SELECT id FROM acts WHERE username = ? AND did = ? AND thing = ? AND detail = ? AND time > ?',username,did,thing,detail,self.now-60))return;
  // Refused at the door is in nobody's visit (-1). 0 is only what was kept before visits were
+ if(who&&self.row('SELECT 1 AS n FROM acts WHERE username = ? AND did = ? AND ip = ? AND time > ?',username,did,caller.ip,self.now-3600))return; // Once an hour is enough to know, and nobody fills the log from outside
  const visit=who?-1:self.row('SELECT id FROM visits WHERE session = ? AND ip = ? ORDER BY id DESC LIMIT 1',self.session,caller.ip)?.id||0;
  self.set('INSERT INTO acts (time,username,name,ip,did,thing,detail,own,visit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',self.now,username,name,caller.ip,did,thing,detail,own(self,caller),visit);
+ if(who)self.set('DELETE FROM acts WHERE visit = -1 AND id NOT IN (SELECT id FROM acts WHERE visit = -1 ORDER BY id DESC LIMIT 2000)');
 }
 /** Keeps one line an hour for the same thing from the same place, with how often. */
 export function sign(self:Request,caller:Caller,what:string,detail:string){
@@ -104,6 +107,33 @@ export function signs(self:Request):Json{
  self.admin();const seen=Number(self.row("SELECT value FROM prefs WHERE user = ? AND key = 'signs'",self.user!.id)?.value||0),fresh=self.rows('SELECT id,last,what,ip,name,count FROM signs WHERE last > ? AND own = 0'+NOISE+' ORDER BY last DESC, id DESC',seen);return {unread:fresh.length,signs:fresh.slice(0,3)};
 }
 export function signsSeen(self:Request):Json{self.admin();self.keepPref('signs',String(self.now));return {}}
-export const isHere=(host:string)=>/^(127\.0\.0\.1|localhost)(:[0-9]+)?$/.test(host);
+/** Where a request comes from, for counting: with the longer kind of address, one line gets very many of them that begin alike. */
+export function placeOf(ip:string):string{if(!ip.includes(':'))return ip;const [left,right]=ip.toLowerCase().split('::'),first=left?left.split(':'):[],last=right?right.split(':'):[];return [...first,...Array(Math.max(0,8-first.length-last.length)).fill('0'),...last].slice(0,4).map(part=>part.replace(/^0+(?=.)/,'')).join(':')}
+/** How often each place did something strange this minute. After 60 times it is known well enough, and costs no more work. */
+const strange=new Map<string,[number,number]>();
+export function flood(ip:string):boolean{const place=placeOf(ip),minute=Math.floor(Date.now()/60000),[at,times]=strange.get(place)||[0,0];if(strange.size>5000)strange.clear();strange.set(place,at===minute?[at,times+1]:[minute,1]);return at===minute&&times>=60}
+/** Tote with an address of its own on the internet answers only there: anyone can write another name on a request. */
+/** A VPN or datacenter network a sign-in is turned away from (scripts/networks.mjs built the list; TOTE_VPN_TEST adds ranges for the checks). */
+const networkRanges=(()=>{
+ const four:[number,number][]=[],six:[bigint,bigint][]=[];
+ for(let i=0;i<networks.v4.length;i+=2)four.push([networks.v4[i],networks.v4[i+1]]);
+ for(let i=0;i<networks.v6.length;i+=2)six.push([BigInt(networks.v6[i]),BigInt(networks.v6[i+1])]);
+ for(const block of (process.env.TOTE_VPN_TEST||'').split(',').map(one=>one.trim()).filter(Boolean)){const got=blockRange(block);if(!got)continue;if(got[0]===4)four.push([Number(got[1]),Number(got[2])]);else six.push([got[1],got[2]])}
+ four.sort((a,b)=>a[0]-b[0]);six.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);return {four,six};
+})();
+/** An address as a whole number, with its family (4 or 6), or null. */
+function addressNumber(ip:string):[4|6,bigint]|null{
+ if(/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)){const parts=ip.split('.').map(Number);if(parts.some(n=>n>255))return null;return [4,BigInt(parts[0]*2**24+parts[1]*2**16+parts[2]*256+parts[3])]}
+ if(ip.includes(':')){const half=ip.split('::');if(half.length>2)return null;const head=half[0]?half[0].split(':'):[],tail=half[1]!==undefined?(half[1]?half[1].split(':'):[]):null;const full=tail===null?head:[...head,...Array(8-head.length-tail.length).fill('0'),...tail];if(full.length!==8||full.some(p=>!/^[0-9a-fA-F]{1,4}$/.test(p)))return null;let n=BigInt(0);const step=BigInt(65536);for(const p of full)n=n*step+BigInt(parseInt(p,16));return [6,n]}
+ return null;
+}
+function blockRange(block:string):[4|6,bigint,bigint]|null{const [ip,bits]=block.split('/');const got=addressNumber(ip);if(!got||bits===undefined)return null;const width=BigInt(got[0]===4?32:128),b=BigInt(bits);if(b<BigInt(0)||b>width)return null;const size=BigInt(2)**(width-b),start=got[1]-got[1]%size;return [got[0],start,start+size-BigInt(1)]}
+/** Whether an address belongs to a VPN or datacenter network. Local and private addresses never do. */
+export function datacenter(ip:string):boolean{
+ const got=addressNumber(ip);if(!got)return false;const [family,n]=got;
+ if(family===4){const value=Number(n),{four}=networkRanges;let lo=0,hi=four.length-1,at=-1;while(lo<=hi){const mid=(lo+hi)>>1;if(four[mid][0]<=value){at=mid;lo=mid+1}else hi=mid-1}return at>=0&&value<=four[at][1]}
+ const {six}=networkRanges;let lo=0,hi=six.length-1,at=-1;while(lo<=hi){const mid=(lo+hi)>>1;if(six[mid][0]<=n){at=mid;lo=mid+1}else hi=mid-1}return at>=0&&n<=six[at][1];
+}
+export const isHere=(host:string)=>!process.env.TOTE_ADDRESS&&!process.env.VERCEL&&/^(127\.0\.0\.1|localhost)(:[0-9]+)?$/.test(host);
 /** Where a request comes from. From outside, the service that carries the pages names the address; nobody else can reach this computer. */
 export function callerOf(headers:Headers,here:boolean):Caller{const ip=headers.get(CLOUD?'x-real-ip':'cf-connecting-ip')||'';return {ip:here?'127.0.0.1':/^[0-9a-fA-F:.]{2,45}$/.test(ip)?ip:'Unknown',agent:headers.get('user-agent')||'',own:OWN.exec(headers.get('cookie')||'')?.[1]||''}}

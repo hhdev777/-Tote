@@ -21,6 +21,8 @@ from port.store import REMEMBER_SECONDS, Store, outside
 PAGES = Path(__file__).resolve().parents[1] / "ui-build"
 LIMIT = 1024 * 1024
 BUILD = (PAGES / "build.txt").read_text().strip() if (PAGES / "build.txt").is_file() else ""
+# The few scripts written in the pages themselves, by their digest (scripts/build.mjs). Any other, put there by someone else, does not run
+SCRIPTS = (PAGES / "scripts.txt").read_text().strip() if (PAGES / "scripts.txt").is_file() else ""
 SHORT = json.loads((PAGES.parent / "lib/legal.json").read_text())["short"]
 # Browsers share cookies between ports, so a second company on this computer needs a name of its own (scripts/trial.mjs)
 COOKIE = os.environ.get("TOTE_COOKIE", "") if re.fullmatch("[a-z_]{1,40}", os.environ.get("TOTE_COOKIE", "")) else "tote_session"
@@ -29,7 +31,7 @@ REASONS = {200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden",
            413: "Content Too Large", 429: "Too Many Requests", 500: "Internal Server Error", 503: "Service Unavailable"}
 SAFE = [("X-Frame-Options", "DENY"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
         # No other site may show these pages, load from them or be sent what is typed in them, and search engines keep no copy
-        ("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; connect-src 'self'; form-action 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org https://server.arcgisonline.com"),
+        ("Content-Security-Policy", f"{watch.WATCH['policy']} {SCRIPTS}"),
         ("Cross-Origin-Resource-Policy", "same-origin"), ("Cross-Origin-Opener-Policy", "same-origin"),
         ("Permissions-Policy", "camera=(), microphone=(), geolocation=()"), ("X-Robots-Tag", "noindex, nofollow, noarchive, noai, noimageai")]
 

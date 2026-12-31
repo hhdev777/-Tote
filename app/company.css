@@ -89,6 +89,10 @@
 .application .cw-bar>button.cw-who{height:100%;padding:0 8px;border:0;border-radius:0;background:none;color:inherit;font:inherit;line-height:16px;align-items:stretch;text-align:left;cursor:pointer}
 .application .cw-bar>button.cw-who:hover{background:#e6e9fd}
 .application .cw-word{flex:none;height:100%;padding:0 8px;font:400 13px/16px var(--sx-ui)}
+.application .cw-bar>.cw-stop{flex:0 1 auto;height:auto;min-height:32px;padding:4px 12px;border-radius:16px;background:#ffd24d;color:#191919;font-weight:700}
+.application .cw-bar>.cw-stop:hover{background:#ffc107}
+/* The name opens the profile. Where there is no room for the name, the word Profile does */
+@media(min-width:901px){.application .cw-bar>.cw-pass{display:none}}
 @media(max-width:900px){.application .cw-bar>.cw-who{display:none}}
 @media(max-width:700px){.cw-brand b{display:none}}
 @media(max-width:480px){.application .cw-bar{padding-left:8px;gap:0}.application .cw-bar>.tote-profile-icon,.ta>.tote-profile-icon{width:36px}.application .cw-word{padding:0 4px;font-size:12px}.cw-brand img{height:24px}.cw-brand{flex:0 1 auto}.application .cw-sites{flex:1 1 0;min-width:0}}

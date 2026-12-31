@@ -15,7 +15,8 @@ import {alone,BANK} from './bank';
 import {FIGURES,whereabouts} from './figures';
 import {isColor,nextColor} from './colors';
 import {addDevice,byDevice,change,choose,gather,OWN,PAST,removeDevice,settings,TABLES as NOTICED,test,tick} from './notices';
-import {CLOUD,act,log,mine,NOBODY_THERE,setVisit,sign,signs,signsSeen,TABLES as WATCHED,told,upgrade,watched,type Caller} from './watch';
+import {CLOUD,act,datacenter,flood,log,mine,NOBODY_THERE,placeOf,setVisit,sign,signs,signsSeen,TABLES as WATCHED,told,upgrade,watched,type Caller} from './watch';
+import watching from './watch.json';
 
 type Json=Record<string,any>;
 type User={id:number;username:string;name:string;role:string;permissions:string[];sites:string[];active:boolean};
@@ -25,7 +26,9 @@ export const ADMIN='Administrator';
 export const SESSION_SECONDS=12*60*60;
 /** For someone who ticks Remember me. The number of days is this app's own choice. */
 export const REMEMBER_SECONDS=30*24*60*60;
-const TRIES=5,LOCK_SECONDS=5*60;
+/** Wrong passwords before Tote stops listening: for one login from one place (5 minutes), from one place for any login (10 minutes), for one
+ login from anywhere (an hour), and altogether (10 minutes). The last two do not hold back a place this login was used from before. */
+const TRIES=5,LOCK_SECONDS=5*60,FROM_ONE=30,FOR_ONE=50,ALTOGETHER=200;
 const PERMISSIONS=access.functions.flatMap(f=>f.actions.map(a=>`${f.key}.${a}`));
 const ROLES=Object.keys(access.roles);
 const COUNTRIES=new Set(lists.countries.map(c=>c[0])),CURRENCIES=new Set(lists.currencies.map(c=>c[0]));
@@ -85,7 +88,7 @@ export function count(value:unknown,name:string,low:number,high:number):number{
 export const marks=(values:unknown[])=>values.map(()=>'?').join(',')||'NULL';
 
 const digest=(token:string)=>createHash('sha256').update(token).digest('hex');
-const COST={N:32768,r:8,p:3,maxmem:64*1024*1024};
+const COST={N:32768,r:8,p:1,maxmem:64*1024*1024};
 export function hashPassword(password:string,salt=randomBytes(16)):string{return `scrypt$${salt.toString('hex')}$${scryptSync(Buffer.from(password.normalize('NFC')),salt,32,COST).toString('hex')}`}
 function matches(password:string,stored:string):boolean{const [,salt,wanted]=stored.split('$');return timingSafeEqual(scryptSync(Buffer.from(password.normalize('NFC')),Buffer.from(salt,'hex'),32,COST),Buffer.from(wanted,'hex'))}
 const NOBODY=`scrypt$${'0'.repeat(32)}$${'0'.repeat(64)}`; // Checked for an unknown name, so it takes as long as a known one
@@ -141,9 +144,9 @@ export class Store{
  constructor(private path=databasePath()){}
 
  /** Carry out one request. Everything it changes is kept, or nothing. */
- handle(request:unknown,token='',caller:Caller=NOBODY_THERE):Reply{return this.within(self=>self.run(object(request,'Request'),token,caller),(self,error)=>{if(error.status===403&&self.user)act(self,caller,'Was refused','',String((request as Json).action).slice(0,100))})}
+ handle(request:unknown,token='',caller:Caller=NOBODY_THERE):Reply{return this.within(self=>self.run(object(request,'Request'),token,caller),(self,error)=>{if(self.guessed)self.miss(self.guessed,LOCK_SECONDS,true);if(error.status===403&&self.user&&!self.looks)act(self,caller,'Was refused','',String((request as Json).action).slice(0,100))})}
  /** A sign that someone copies the app, before anyone signed in. */
- strange(caller:Caller,what:string,detail:string){if(existsSync(this.path))this.within(self=>{if(self.company)sign(self,caller,what,detail);return {status:200,body:{}}})}
+ strange(caller:Caller,what:string,detail:string){if(flood(caller.ip))return;if(existsSync(this.path))this.within(self=>{if(self.company)sign(self,caller,what,detail);return {status:200,body:{}}})}
  /** Work of the app itself, for nobody in particular. Nothing happens before there is a company. */
  quiet(work:(self:Request)=>void){if(existsSync(this.path))this.within(self=>{if(self.company)work(self);return {status:200,body:{}}})}
  /** What the clock brings. Tells whether anything waits to be sent. */
@@ -176,14 +179,14 @@ export class Store{
    upgrade(db);
    db.exec('BEGIN IMMEDIATE');
    const self=new Request(db,Math.floor(Date.now()/1000),this.path);
-   try{const reply=work(self);db.exec('COMMIT');return reply}
+   try{const reply=work(self);db.exec(self.looks?'ROLLBACK':'COMMIT');return reply}
    catch(error){db.exec('ROLLBACK');if(error instanceof Refused){refused(self,error);return {status:error.status,body:{error:error.message}}}throw error}
   }finally{db.close()}
  }
 }
 
 export class Request{
- company:Json|null;user:User|null=null;/** Something was left for the phone or email of someone. */leaves=false;/** The digest of the session, for the user log. */session='';/** Given to a device that becomes one of the owner's. */ownKey='';
+ company:Json|null;user:User|null=null;/** Something was left for the phone or email of someone. */leaves=false;/** The digest of the session, for the user log. */session='';/** Given to a device that becomes one of the owner's. */ownKey='';/** An administrator looks at someone's account: nothing is kept, not even in the user log. */looks=false;/** Whose wrong password is to be counted, although nothing else of the request is kept. */guessed='';
  constructor(private db:DatabaseSync,readonly now:number,private path:string){const company=this.stored('SELECT payload FROM company');this.company=company&&{cashAccount:'',website:'',installPhone:'',deliveryPhone:'',supportPhone:'',invoiceTerms:profile.invoiceTerms,...company}}
  row(sql:string,...values:any[]):Json|undefined{return this.db.prepare(sql).get(...values) as Json|undefined}
  rows(sql:string,...values:any[]):Json[]{return this.db.prepare(sql).all(...values) as Json[]}
@@ -192,27 +195,50 @@ export class Request{
  set(sql:string,...values:any[]){return this.db.prepare(sql).run(...values)}
  private stored(sql:string,...values:any[]):Json|null{const found=this.row(sql,...values);return found?JSON.parse(found.payload):null}
 
+ /** Whether this was got wrong too often. */
+ held(key:string,limit:number):boolean{const found=this.row('SELECT count,until FROM failures WHERE username = ?',key);return !!found&&found.until>this.now&&found.count>=limit}
+ /** Counts once more, for so many seconds from the first time, or from the last. A login is in small letters, so it is never one of these keys. */
+ miss(key:string,seconds:number,last=false){
+  this.set('DELETE FROM failures WHERE until <= ?',this.now);this.set(`INSERT INTO failures VALUES (?, 1, ?) ON CONFLICT(username) DO UPDATE SET count = count + 1${last?', until = excluded.until':''}`,key,this.now+seconds);
+ }
+ /** The own password, asked for again before something that matters. */
+ private prove(given:unknown,wrong:string){
+  const {id}=this.user!,key='PW '+id;if(this.held(key,TRIES))no('Too many wrong passwords. Try again in 5 minutes.',429);
+  if(typeof given!=='string'||!matches(given.slice(0,1000),this.row('SELECT password FROM users WHERE id = ?',id)!.password)){this.guessed=key;no(wrong)}
+ }
  run(r:Json,token:string,caller:Caller):Reply{
-  this.session=token?digest(token):'';const reply=this.answer(r,token,caller),action=r.action;
+  this.session=token?digest(token):'';if(r.as!==undefined)return this.look(r,token);const reply=this.answer(r,token,caller),action=r.action;
   if(reply.status!==200&&(action==='signin'||action==='signin.link')){
    const who=action==='signin'&&typeof r.username==='string'?this.row('SELECT username,name FROM users WHERE username = ?',r.username.trim().toLowerCase().slice(0,100)):undefined; // An unknown name is not kept: it may be a password typed in the wrong place
-   act(this,caller,action==='signin'?'Sign-in refused':'Link refused','','',who?{username:who.username,name:who.name}:{username:'',name:'Unknown'});if(reply.status===429)sign(this,caller,'Guesses passwords',who?.username||'');
+   if(reply.status!==429)act(this,caller,action==='signin'?'Sign-in refused':'Link refused','','',who?{username:who.username,name:who.name}:{username:'',name:'Unknown'});if(reply.status===429)sign(this,caller,'Guesses passwords',who?.username||'');
   }else if(reply.status===200&&this.user&&!(action==='clear'&&r.what==='all'))watched(this,r,reply.body,digest(reply.token||token),caller);
   if(reply.status===200&&this.company&&!(action==='clear'&&r.what==='all')){gather(this);if(action==='alerts')tick(this)}
   return {...reply,...(this.leaves?{leaves:true}:{}),...(this.ownKey?{ownKey:this.ownKey}:{})};
+ }
+ /** What this person sees, shown to an administrator. Only what reads is answered. */
+ private look(r:Json,token:string):Reply{
+  const action=String(r.action);this.user=token?this.signedIn(token):null;
+  if(!this.company||!this.user)return action==='boot'?{status:200,body:this.boot()}:no('Sign in first',401);
+  this.admin();const found=typeof r.as==='string'?this.row('SELECT * FROM users WHERE username = ?',r.as):undefined;
+  if(!found)return no('This user does not exist',404);if(found.role===ADMIN)no('An administrator sees everything already');
+  this.looks=true;this.user=person(found);const [table,verb]=action.split('.');
+  if(action==='boot')return {status:200,body:{...this.boot(),looking:true}};
+  if(watching.still.includes(action))return {status:200,body:{}};
+  if(!watching.looks.includes(action)&&!(Object.hasOwn(TABLES,table)&&verb==='list'))no('You are only looking at this account. Nothing can be changed here.',403);
+  return {status:200,body:this.work(action,r,token)};
  }
  private answer(r:Json,token:string,caller:Caller):Reply{
   const action=r.action;
   if(token)this.user=this.signedIn(token);
   if(action==='boot')return {status:200,body:this.boot()};
-  if(action==='setup')return this.setup(r);
+  if(action==='setup'){if(caller.ip!=='127.0.0.1')no('The company is created on the computer Tote runs on',403);return this.setup(r)}
   if(!this.company)return no('Create the company first',409);
-  if(action==='signin')return this.signIn(r);
-  if(action==='signin.link')return this.byLink(r);
+  if(action==='signin')return this.signIn(r,caller);
+  if(action==='signin.link')return this.byLink(r,caller);
   if(action==='signout'){this.set('DELETE FROM sessions WHERE token = ?',digest(token));return {status:200,body:{},token:''}}
   if(action==='device.read'||action==='device.do'){this.user=null;return {status:200,body:byDevice(this,r)}}
   if(!this.user)return no('Sign in first',401);
-  if(action==='clear')return this.clear(r);
+  if(action==='clear')return this.clear(r,caller);
   if(action==='log.note')return {status:200,body:told(this,r,caller)};
   if(action==='log.list')return {status:200,body:log(this,r,caller)};
   if(action==='log.mine')return {status:200,body:mine(this,r,caller)};
@@ -321,17 +347,24 @@ export class Request{
   const id=this.write({username:given.username,name:given.name,role:ADMIN,permissions:[],active:true,password:given.password});
   this.user=this.find(id);return {status:200,body:this.boot(),token:this.open(id)};
  }
- private signIn(r:Json):Reply{
+ private signIn(r:Json,caller:Caller):Reply{
   const username=typeof r.username==='string'?r.username.trim().toLowerCase().slice(0,100):'',password=typeof r.password==='string'?r.password.slice(0,1000):'';
-  const failed=this.row('SELECT * FROM failures WHERE username = ?',username);
-  if(failed&&failed.until>this.now)return {status:429,body:{error:'Too many wrong passwords. Try again in 5 minutes.'}};
+  const from=placeOf(caller.ip),here=`IN ${from} ${username}`,used=!!this.row('SELECT 1 AS n FROM visits WHERE username = ? AND ip = ? LIMIT 1',username,caller.ip);
+  // Before the password is looked at: that takes the computer a moment, which is what someone who floods it is after
+  if(this.held(here,TRIES))return {status:429,body:{error:'Too many wrong passwords. Try again in 5 minutes.'}};
+  if(this.held('AT '+from,FROM_ONE)||!used&&(this.held('TO '+username,FOR_ONE)||this.held('ALL',ALTOGETHER)))return {status:429,body:{error:'Too many wrong passwords. Try again later.'}};
   const found=this.row('SELECT * FROM users WHERE username = ?',username),right=matches(password,found?found.password:NOBODY);
   if(!found||!right||!found.active){
-   const count=(failed&&!failed.until?Number(failed.count):0)+1;this.set('DELETE FROM failures WHERE until > 0 AND until <= ?',this.now);
-   this.set('INSERT INTO failures VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE SET count = excluded.count, until = excluded.until',username,count,count>=TRIES?this.now+LOCK_SECONDS:0);
+   this.miss(here,LOCK_SECONDS,true);this.miss('AT '+from,2*LOCK_SECONDS);this.miss('TO '+username,3600);this.miss('ALL',2*LOCK_SECONDS);
    return {status:401,body:{error:'The user name or password is wrong'}};
   }
-  this.set('DELETE FROM failures WHERE username = ?',username);this.user=person(found);return {status:200,body:this.boot(),token:this.open(found.id,r.remember===true?REMEMBER_SECONDS:SESSION_SECONDS)};
+  const blocked=this.overVpn(caller,username);if(blocked)return blocked;
+  this.set('DELETE FROM failures WHERE username = ?',here);this.user=person(found);return {status:200,body:this.boot(),token:this.open(found.id,r.remember===true?REMEMBER_SECONDS:SESSION_SECONDS)};
+ }
+ /** A sign-in over a VPN or datacenter is turned away, so nobody hides where they come from. The owner's own marked devices and this computer get through, and TOTE_VPN_OFF lifts it. */
+ private overVpn(caller:Caller,username:string):Reply|undefined{
+  if(process.env.TOTE_VPN_OFF==='1'||caller.ip==='127.0.0.1'||caller.ip==='Unknown'||(caller.own&&this.row('SELECT 1 AS n FROM mine WHERE key = ?',digest(caller.own)))||!datacenter(caller.ip))return undefined;
+  sign(this,caller,'Blocked a sign-in over a VPN',username);return {status:403,body:{error:'Tote cannot be opened over a VPN or anonymiser. Turn it off and sign in again.'}};
  }
  private find(id:unknown):User{const found=Number.isInteger(id)?this.row('SELECT * FROM users WHERE id = ?',id):undefined;return found?person(found):no('This user does not exist',404)}
  /** Adds a user, or changes the one with this id. An empty password keeps the present one. */
@@ -368,17 +401,18 @@ export class Request{
  }
  /** Ends the link of someone, and whoever is signed in with it: their session ends at the same second as the link. */
  private stopLink(user:number){this.set('DELETE FROM sessions WHERE user = ? AND expires IN (SELECT expires FROM links WHERE user = ?)',user,user);this.set('DELETE FROM links WHERE user = ?',user);this.set('DELETE FROM devices WHERE user = ? AND ends > 0',user)}
- private byLink(r:Json):Reply{
+ private byLink(r:Json,caller:Caller):Reply{
   const given=typeof r.link==='string'&&/^[0-9a-f]{64}$/.test(r.link)?r.link:'',found=given?this.row('SELECT users.*, links.expires FROM links JOIN users ON users.id = links.user WHERE token = ? AND expires > ? AND active = 1',digest(given),this.now):undefined;
   if(!found||found.role===ADMIN)return {status:401,body:{error:'This link has ended or was replaced. Ask your administrator for a new one.'}};
+  const blocked=this.overVpn(caller,found.username);if(blocked)return blocked;
   this.set('UPDATE links SET used = ? WHERE user = ?',this.now,found.id);this.user=person(found);return {status:200,body:this.boot(),token:this.open(found.id,found.expires-this.now)};
  }
 
  /** Starts fresh: without the documents and all that follows from them, or without anything at all. A checked copy is made first. */
- private clear(r:Json):Reply{
-  this.admin();const all=r.what==='all';if(!all&&r.what!=='documents')no('Choose what to clear');
+ private clear(r:Json,caller:Caller):Reply{
+  this.admin();const all=r.what==='all';if(!all&&r.what!=='documents')no('Choose what to clear');if(all&&caller.ip!=='127.0.0.1')no('Everything can be cleared only on the computer Tote runs on. A stranger could create the company again before you.');
   if(typeof r.name!=='string'||r.name.trim()!==this.company!.name)no('Type the name of the company exactly as it is');
-  if(typeof r.password!=='string'||!matches(r.password.slice(0,1000),this.row('SELECT password FROM users WHERE id = ?',this.user!.id)!.password))no('The password is wrong');
+  this.prove(r.password,'The password is wrong');
   // This request holds the database, so nobody can add anything between the copy and the clearing
   const folder=join(dirname(this.path),'backups'),copy=join(folder,`before-clearing-${new Date().toISOString().slice(0,19).replaceAll(':','-')}-${randomBytes(2).toString('hex')}.sqlite`);mkdirSync(folder,{recursive:true,mode:0o700});
   const from=new DatabaseSync(this.path,{readOnly:true});try{from.prepare('VACUUM INTO ?').run(copy)}finally{from.close()}
@@ -388,8 +422,8 @@ export class Request{
   this.set(`DELETE FROM prefs WHERE key NOT IN (${[...Object.keys(PREFS),'notify'].map(key=>`'${key}'`)})`);return {status:200,body:{copy}}; // What the bell had shown is gone
  }
  private changePassword(r:Json,token:string):Json{
-  const id=this.user!.id;if(typeof r.current!=='string'||!matches(r.current.slice(0,1000),this.row('SELECT password FROM users WHERE id = ?',id)!.password))no('The current password is wrong');
-  this.set('UPDATE users SET password=? WHERE id=?',newPassword(r.password),id);this.set('DELETE FROM sessions WHERE user = ? AND token <> ?',id,digest(token));this.set('DELETE FROM devices WHERE user = ?',id);return {};
+  const id=this.user!.id;this.prove(r.current,'The current password is wrong');
+  this.set('UPDATE users SET password=? WHERE id=?',newPassword(r.password),id);this.set('DELETE FROM sessions WHERE user = ? AND token <> ?',id,digest(token));this.set('DELETE FROM links WHERE user = ?',id);this.set('DELETE FROM devices WHERE user = ?',id);return {};
  }
 
  /** How someone set up a screen, kept with their login. */

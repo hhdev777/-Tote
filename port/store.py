@@ -30,7 +30,9 @@ ADMIN = "Administrator"
 SESSION_SECONDS = 12 * 60 * 60
 # For someone who ticks Remember me. The number of days is this app's own choice.
 REMEMBER_SECONDS = 30 * 24 * 60 * 60
-TRIES, LOCK_SECONDS = 5, 5 * 60
+# Wrong passwords before Tote stops listening: for one login from one place (5 minutes), from one place for any login (10 minutes), for one
+# login from anywhere (an hour), and altogether (10 minutes). The last two do not hold back a place this login was used from before.
+TRIES, LOCK_SECONDS, FROM_ONE, FOR_ONE, ALTOGETHER = 5, 5 * 60, 30, 50, 200
 PERMISSIONS = [f"{f['key']}.{a}" for f in ACCESS["functions"] for a in f["actions"]]
 ROLES = list(ACCESS["roles"])
 COUNTRIES, CURRENCIES = {c[0] for c in LISTS["countries"]}, {c[0] for c in LISTS["currencies"]}
@@ -149,7 +151,7 @@ def digest(token):
 
 
 def scrypt(password, salt):
-    return hashlib.scrypt(unicodedata.normalize("NFC", password).encode("utf-8", "replace"), salt=salt, n=32768, r=8, p=3, maxmem=64 * 1024 * 1024, dklen=32)
+    return hashlib.scrypt(unicodedata.normalize("NFC", password).encode("utf-8", "replace"), salt=salt, n=32768, r=8, p=1, maxmem=64 * 1024 * 1024, dklen=32)
 
 
 def hash_password(password):
@@ -371,12 +373,16 @@ class Store:
     def handle(self, request, token="", caller=watch.NOBODY_THERE):
         """Carry out one request and give (status, body, token). Everything it changes is kept, or nothing."""
         def refused(one, error):
-            if error.status == 403 and one.user:
+            if one.guessed:
+                one.miss(one.guessed, LOCK_SECONDS, True)
+            if error.status == 403 and one.user and not one.looks:
                 watch.act(one, caller, "Was refused", "", str(request.get("action"))[:100])
         return self.within(lambda one: one.run(obj(request, "Request"), token, caller), refused)
 
     def strange(self, caller, what, detail):
         """A sign that someone copies the app, before anyone signed in."""
+        if watch.flood(caller["ip"]):
+            return
         def work(one):
             if one.company:
                 watch.sign(one, caller, what, detail)
@@ -441,7 +447,7 @@ class Store:
             one = Request(db, int(time.time()), self.path)
             try:
                 reply = work(one)
-                db.execute("COMMIT")
+                db.execute("ROLLBACK" if one.looks else "COMMIT")
                 self.leaves, self.own_key = one.leaves, one.own_key
                 return reply
             except Refused as error:
@@ -458,6 +464,8 @@ class Store:
 class Request:
     def __init__(self, db, now, path):
         self.db, self.now, self.path, self.user, self.leaves = db, now, path, None, False  # leaves: something was left for the phone or email of someone
+        self.guessed = ""  # Whose wrong password is to be counted, although nothing else of the request is kept
+        self.looks = False  # An administrator looks at someone's account: nothing is kept, not even in the user log
         self.session, self.own_key = "", ""  # The digest of the session, for the user log; and what a device gets that becomes one of the owner's
         company = self.stored("SELECT payload FROM company")
         self.company = company and {"cashAccount": "", "website": "", "installPhone": "", "deliveryPhone": "", "supportPhone": "", "invoiceTerms": INVOICE_TERMS, **company}  # A company from before the cash registers has no cash account
@@ -472,14 +480,37 @@ class Request:
         found = self.row(sql, *values)
         return json.loads(found["payload"]) if found else None
 
+    def held(self, key, limit):
+        """Whether this was got wrong too often."""
+        found = self.row("SELECT count,until FROM failures WHERE username = ?", key)
+        return bool(found) and found["until"] > self.now and found["count"] >= limit
+
+    def miss(self, key, seconds, last=False):
+        """Counts once more, for so many seconds from the first time, or from the last. A login is in small letters, so it is never one of these keys."""
+        self.db.execute("DELETE FROM failures WHERE until <= ?", (self.now,))
+        self.db.execute(f"INSERT INTO failures VALUES (?, 1, ?) ON CONFLICT(username) DO UPDATE SET count = count + 1{', until = excluded.until' if last else ''}", (key, self.now + seconds))
+
+    def prove(self, given, wrong):
+        """The own password, asked for again before something that matters."""
+        user = self.user["id"]
+        key = f"PW {user}"
+        if self.held(key, TRIES):
+            raise Refused("Too many wrong passwords. Try again in 5 minutes.", 429)
+        if not isinstance(given, str) or not matches(given[:1000], self.row("SELECT password FROM users WHERE id = ?", user)["password"]):
+            self.guessed = key
+            raise Refused(wrong)
+
     def run(self, r, token, caller):
         self.session = digest(token) if token else ""
+        if "as" in r:
+            return self.look(r, token)
         reply, action = self.answer(r, token, caller), r.get("action")
         status, body, fresh = reply
         if status != 200 and action in ("signin", "signin.link"):
             # An unknown name is not kept: it may be a password typed in the wrong place
             who = self.row("SELECT username,name FROM users WHERE username = ?", r["username"].strip().lower()[:100]) if action == "signin" and isinstance(r.get("username"), str) else None
-            watch.act(self, caller, "Sign-in refused" if action == "signin" else "Link refused", "", "", who or {"username": "", "name": "Unknown"})
+            if status != 429:
+                watch.act(self, caller, "Sign-in refused" if action == "signin" else "Link refused", "", "", who or {"username": "", "name": "Unknown"})
             if status == 429:
                 watch.sign(self, caller, "Guesses passwords", who["username"] if who else "")
         elif status == 200 and self.user and not (action == "clear" and r.get("what") == "all"):
@@ -490,6 +521,29 @@ class Request:
                 notices.tick(self)
         return reply
 
+    def look(self, r, token):
+        """What this person sees, shown to an administrator. Only what reads is answered."""
+        action = str(r.get("action"))
+        self.user = self.signed_in(token) if token else None
+        if not self.company or not self.user:
+            if action == "boot":
+                return 200, self.boot(), None
+            raise Refused("Sign in first", 401)
+        self.admin()
+        found = self.row("SELECT * FROM users WHERE username = ?", r["as"]) if isinstance(r["as"], str) else None
+        if not found:
+            raise Refused("This user does not exist", 404)
+        if found["role"] == ADMIN:
+            raise Refused("An administrator sees everything already")
+        self.looks, self.user = True, person(found)
+        if action == "boot":
+            return 200, {**self.boot(), "looking": True}, None
+        if action in watch.WATCH["still"]:
+            return 200, {}, None
+        if action not in watch.WATCH["looks"] and not (action.endswith(".list") and action[:-5] in TABLES):
+            raise Refused("You are only looking at this account. Nothing can be changed here.", 403)
+        return 200, self.work(action, r, token), None
+
     def answer(self, r, token, caller):
         action = r.get("action")
         if token:
@@ -497,13 +551,15 @@ class Request:
         if action == "boot":
             return 200, self.boot(), None
         if action == "setup":
+            if caller["ip"] != "127.0.0.1":
+                raise Refused("The company is created on the computer Tote runs on", 403)
             return self.setup(r)
         if not self.company:
             raise Refused("Create the company first", 409)
         if action == "signin":
-            return self.sign_in(r)
+            return self.sign_in(r, caller)
         if action == "signin.link":
-            return self.by_link(r)
+            return self.by_link(r, caller)
         if action == "signout":
             self.db.execute("DELETE FROM sessions WHERE token = ?", (digest(token),))
             return 200, {}, ""
@@ -513,7 +569,7 @@ class Request:
         if not self.user:
             raise Refused("Sign in first", 401)
         if action == "clear":
-            return self.clear(r)
+            return self.clear(r, caller)
         if action == "log.note":
             return 200, watch.told(self, r, caller), None
         if action == "log.list":
@@ -727,23 +783,38 @@ class Request:
         self.user = self.find(user)
         return 200, self.boot(), self.open(user)
 
-    def sign_in(self, r):
+    def sign_in(self, r, caller):
         username = r["username"].strip().lower()[:100] if isinstance(r.get("username"), str) else ""
         password = r["password"][:1000] if isinstance(r.get("password"), str) else ""
-        failed = self.row("SELECT * FROM failures WHERE username = ?", username)
-        if failed and failed["until"] > self.now:
+        place = watch.place_of(caller["ip"])
+        here = f"IN {place} {username}"
+        used = self.row("SELECT 1 AS n FROM visits WHERE username = ? AND ip = ? LIMIT 1", username, caller["ip"])
+        # Before the password is looked at: that takes the computer a moment, which is what someone who floods it is after
+        if self.held(here, TRIES):
             return 429, {"error": "Too many wrong passwords. Try again in 5 minutes."}, None
+        if self.held(f"AT {place}", FROM_ONE) or not used and (self.held(f"TO {username}", FOR_ONE) or self.held("ALL", ALTOGETHER)):
+            return 429, {"error": "Too many wrong passwords. Try again later."}, None
         found = self.row("SELECT * FROM users WHERE username = ?", username)
         right = matches(password, found["password"] if found else NOBODY)
         if not found or not right or not found["active"]:
-            count = (failed["count"] if failed and not failed["until"] else 0) + 1
-            self.db.execute("DELETE FROM failures WHERE until > 0 AND until <= ?", (self.now,))
-            self.db.execute("INSERT INTO failures VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE SET count = excluded.count, until = excluded.until",
-                            (username, count, self.now + LOCK_SECONDS if count >= TRIES else 0))
+            self.miss(here, LOCK_SECONDS, True)
+            self.miss(f"AT {place}", 2 * LOCK_SECONDS)
+            self.miss(f"TO {username}", 3600)
+            self.miss("ALL", 2 * LOCK_SECONDS)
             return 401, {"error": "The user name or password is wrong"}, None
-        self.db.execute("DELETE FROM failures WHERE username = ?", (username,))
+        blocked = self.over_vpn(caller, username)
+        if blocked:
+            return blocked
+        self.db.execute("DELETE FROM failures WHERE username = ?", (here,))
         self.user = person(found)
         return 200, self.boot(), self.open(found["id"], REMEMBER_SECONDS if r.get("remember") is True else SESSION_SECONDS)
+
+    def over_vpn(self, caller, username):
+        """A sign-in over a VPN or datacenter is turned away, so nobody hides where they come from. The owner's own marked devices and this computer get through, and TOTE_VPN_OFF lifts it."""
+        if os.environ.get("TOTE_VPN_OFF") == "1" or caller["ip"] in ("127.0.0.1", "Unknown") or (caller.get("own") and self.row("SELECT 1 AS n FROM mine WHERE key = ?", digest(caller["own"]))) or not watch.datacenter(caller["ip"]):
+            return None
+        watch.sign(self, caller, "Blocked a sign-in over a VPN", username)
+        return 403, {"error": "Tote cannot be opened over a VPN or anonymiser. Turn it off and sign in again."}, None
 
     def find(self, user):
         found = self.row("SELECT * FROM users WHERE id = ?", user) if whole(user) else None
@@ -809,25 +880,29 @@ class Request:
         self.db.execute("DELETE FROM links WHERE user = ?", (user,))
         self.db.execute("DELETE FROM devices WHERE user = ? AND ends > 0", (user,))
 
-    def by_link(self, r):
+    def by_link(self, r, caller):
         given = r["link"] if isinstance(r.get("link"), str) and re.fullmatch("[0-9a-f]{64}", r["link"]) else ""
         found = self.row("SELECT users.*, links.expires FROM links JOIN users ON users.id = links.user WHERE token = ? AND expires > ? AND active = 1", digest(given), self.now) if given else None
         if not found or found["role"] == ADMIN:
             return 401, {"error": "This link has ended or was replaced. Ask your administrator for a new one."}, None
+        blocked = self.over_vpn(caller, found["username"])
+        if blocked:
+            return blocked
         self.db.execute("UPDATE links SET used = ? WHERE user = ?", (self.now, found["id"]))
         self.user = person(found)
         return 200, self.boot(), self.open(found["id"], found["expires"] - self.now)
 
-    def clear(self, r):
+    def clear(self, r, caller):
         """Starts fresh: without the documents and all that follows from them, or without anything at all. A checked copy is made first."""
         self.admin()
         everything = r.get("what") == "all"
         if not everything and r.get("what") != "documents":
             raise Refused("Choose what to clear")
+        if everything and caller["ip"] != "127.0.0.1":
+            raise Refused("Everything can be cleared only on the computer Tote runs on. A stranger could create the company again before you.")
         if not isinstance(r.get("name"), str) or r["name"].strip() != self.company["name"]:
             raise Refused("Type the name of the company exactly as it is")
-        if not isinstance(r.get("password"), str) or not matches(r["password"][:1000], self.row("SELECT password FROM users WHERE id = ?", self.user["id"])["password"]):
-            raise Refused("The password is wrong")
+        self.prove(r.get("password"), "The password is wrong")
         # This request holds the database, so nobody can add anything between the copy and the clearing
         folder = self.path.parent / "backups"
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -852,11 +927,11 @@ class Request:
         return 200, {"copy": str(copy)}, None
 
     def change_password(self, r, token):
-        user, current = self.user["id"], r.get("current")
-        if not isinstance(current, str) or not matches(current[:1000], self.row("SELECT password FROM users WHERE id = ?", user)["password"]):
-            raise Refused("The current password is wrong")
+        user = self.user["id"]
+        self.prove(r.get("current"), "The current password is wrong")
         self.db.execute("UPDATE users SET password=? WHERE id=?", (new_password(r.get("password")), user))
         self.db.execute("DELETE FROM sessions WHERE user = ? AND token <> ?", (user, digest(token)))
+        self.db.execute("DELETE FROM links WHERE user = ?", (user,))
         self.db.execute("DELETE FROM devices WHERE user = ?", (user,))
         return {}
 

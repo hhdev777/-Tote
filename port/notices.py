@@ -226,6 +226,10 @@ def remove_device(self, r):
 
 
 def test(self):
+    key = f"TEST {self.user['id']}"
+    if self.held(key, 10):
+        raise Refused("Enough tests for now. Try again later.", 429)
+    self.miss(key, 3600)
     reached = tell(self, self.user["id"], "test", "Tote notifications work", "This is how they will look.", "")
     if not reached:
         raise Refused("Turn them on for a device or by email first")

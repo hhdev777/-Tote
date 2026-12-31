@@ -5,6 +5,7 @@ import {connect as plain,type Socket} from 'node:net';
 import {connect as secure} from 'node:tls';
 import {kept} from './cloud';
 import {Store} from './store';
+import {CLOUD} from './watch';
 
 type Json=Record<string,any>;
 const TRIES=3,STUCK=300,AT_ONCE=20,WAIT=20000;
@@ -26,7 +27,7 @@ export async function deliver(){
 /** One conversation with the mail server (SMTP, RFC 5321). */
 async function send(set:Json,name:string,row:Json){
  const local=['127.0.0.1','localhost'].includes(set.host),password=process.env.TOTE_MAIL_PASSWORD||'';
- if(set.user&&!password)fail('TOTE_MAIL_PASSWORD is not set');if(set.user&&set.security==='None'&&!local)fail('The password is not sent over a connection that is not secured');
+ if(set.user&&!password)fail('TOTE_MAIL_PASSWORD is not set');if(set.user&&!local&&(CLOUD||process.env.TOTE_MAIL_HOST)&&set.host!==process.env.TOTE_MAIL_HOST)fail('The password is only sent to the mail server named in TOTE_MAIL_HOST');if(set.user&&set.security==='None'&&!local)fail('The password is not sent over a connection that is not secured');
  let socket:Socket=set.security==='TLS'?secure({host:set.host,port:set.port,servername:set.host}):plain({host:set.host,port:set.port}),heard='',broken:Error|null=null,wake=()=>{};
  const listen=()=>{socket.setTimeout(WAIT,()=>socket.destroy(new Error('The mail server did not answer')));socket.on('data',part=>{heard+=part.toString('utf8');wake()});socket.on('error',error=>{broken=error;wake()});socket.on('close',()=>{broken??=new Error('The mail server closed the connection');wake()})};
  const answer=async(wanted:string)=>{for(;;){const found=/^(?:\d{3}-.*\r?\n)*(\d{3})(?: .*)?\r?\n/.exec(heard);if(found){heard=heard.slice(found[0].length);if(!wanted.split(' ').includes(found[1]))fail(found[0].trim());return found[0]}if(broken)throw broken;await new Promise<void>(done=>{wake=done})}};

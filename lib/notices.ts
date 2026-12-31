@@ -97,7 +97,7 @@ export function addDevice(self:Request,r:Json):Json{
 export function removeDevice(self:Request,r:Json):Json{
  if(typeof r.endpoint==='string')self.set('DELETE FROM devices WHERE user = ? AND endpoint = ?',self.user!.id,r.endpoint);else self.set('DELETE FROM devices WHERE user = ? AND id = ?',self.user!.id,whole(r.id,'Device',1,999999999));return settings(self);
 }
-export function test(self:Request):Json{const reached=tell(self,self.user!.id,'test','Tote notifications work','This is how they will look.','');if(!reached.length)no('Turn them on for a device or by email first');return {reached}}
+export function test(self:Request):Json{const key='TEST '+self.user!.id;if(self.held(key,10))no('Enough tests for now. Try again later.',429);self.miss(key,3600);const reached=tell(self,self.user!.id,'test','Tote notifications work','This is how they will look.','');if(!reached.length)no('Turn them on for a device or by email first');return {reached}}
 /** What a device does by itself, with its own key: read what is new, or act on what it shows. Nothing else opens with that key. */
 export function byDevice(self:Request,r:Json):Json{
  const device=typeof r.key==='string'&&/^[0-9a-f]{64}$/.test(r.key)?self.row('SELECT * FROM devices WHERE key = ? AND '+LIVE,digest(r.key),self.now):undefined,owner=device&&self.row('SELECT * FROM users WHERE id = ? AND active = 1',device.user);if(!device||!owner)return no('This device is not known',401);

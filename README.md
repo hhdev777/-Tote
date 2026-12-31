@@ -31,6 +31,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 5. Users and access: a person gets a role and the branches they work in. Roles: Administrator, Branch admin, Sales, Accounts, Warehouse,
    Cashier, Purchasing. Every permission can be ticked one by one. No role includes customer returns. The name at the top opens **Your
    profile**: login, role, branches, the function profile, changing one's own password, and signing out. Only an administrator changes the rest.
+   **View as this user** shows an administrator the app as that person sees it, to look only: nothing can be changed there, and
+   nothing of it is kept, not in the user log either. **Stop viewing** at the top goes back.
 
 ## How it works
 
@@ -107,7 +109,16 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - A stock count needs a figure on every line before it can be validated. Everything in a period must be posted or validated before it closes.
 - A cash register starts with what was counted when the last one of that person and branch was closed. Its difference is shown, not posted.
 - An email that did not leave is tried again when the next invoice is posted, or from Emails sent. It has the invoice as text, no PDF.
-- Sessions last 12 hours, or 30 days with Remember me. 5 wrong passwords lock a login for 5 minutes.
+- Sessions last 12 hours, or 30 days with Remember me.
+- Wrong passwords: after 5 for one login from one place, that place waits 5 minutes. 30 from one place, 50 in an hour for one login, or 200 in
+  10 minutes altogether stop new places from trying; where a login was used before, its owner still gets in. The same holds for the
+  password asked for inside the app. A changed password ends the other sessions, devices and the temporary link.
+- The browser runs only the scripts Tote was built with (`script-src` with their digests). From outside, nobody can create the company or clear
+  everything: that is done on the computer Tote runs on. With `TOTE_MAIL_HOST` set (required on the internet), the mail password goes to that server only.
+- **No VPNs.** A sign-in from a VPN or datacenter network is turned away, so nobody signs in from behind a hidden location. The list of such
+  networks is `lib/networks.json`; refresh it now and then with `node scripts/networks.mjs`. This computer and the owner's own marked devices
+  are never turned away, and `TOTE_VPN_OFF=1` lifts the block if it ever gets in the way. A VPN that comes out through an ordinary home
+  connection is not caught; this stops the common ones, not every one.
 
 ## Not there yet
 

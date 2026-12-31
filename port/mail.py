@@ -58,6 +58,8 @@ def send(wanted, name, row):
         if wanted["user"]:
             if not password:
                 raise RuntimeError("TOTE_MAIL_PASSWORD is not set")
+            if not local and os.environ.get("TOTE_MAIL_HOST") and wanted["host"] != os.environ["TOTE_MAIL_HOST"]:
+                raise RuntimeError("The password is only sent to the mail server named in TOTE_MAIL_HOST")
             if wanted["security"] == "None" and not local:
                 raise RuntimeError("The password is not sent over a connection that is not secured")
             server.login(wanted["user"], password)

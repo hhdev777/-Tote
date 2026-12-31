@@ -38,7 +38,7 @@ export default function Learn({code}:{code:string}){
  const may=(needs?:string)=>!needs||needs.split('|').some(one=>one==='admin'?admin:can(one)),mine=LESSONS.filter(one=>may(one.needs)),done=kept.done||[],listed=(who:string)=>(ROLES[who]||['start']).flatMap(id=>mine.filter(one=>one.id===id)),list=listed(of),own=listed(role),more=mine.filter(one=>!list.includes(one)),next=own.find(one=>!done.includes(one.id)),count=list.filter(one=>done.includes(one.id)).length;
  const latest=useRef(kept);latest.current=kept;
  const keep=(change:Kept)=>{const value={...latest.current,...change};latest.current=value;setKept(value);if(boot.prefs)boot.prefs.learn=value;api('prefs.save',{key:'learn',value}).catch(()=>{})};
- useEffect(()=>{let later=false;try{later=!!sessionStorage.getItem(LATER)}catch{}if(!kept.quiet&&!later&&next){const timer=setTimeout(()=>setOffer(true),900);return()=>clearTimeout(timer)}},[]);
+ useEffect(()=>{let later=false;try{later=!!sessionStorage.getItem(LATER)}catch{}if(!kept.quiet&&!later&&next&&!boot.looking){const timer=setTimeout(()=>setOffer(true),900);return()=>clearTimeout(timer)}},[]);
  useEffect(()=>()=>{turn.current++;tour.current?.destroy()},[]);
  useEffect(()=>{if(!open)return;const before=document.activeElement as HTMLElement|null,key=(event:KeyboardEvent)=>{if(event.key==='Escape')setOpen(false)};panel.current?.focus();document.addEventListener('keydown',key);return()=>{document.removeEventListener('keydown',key);before?.focus?.()}},[open]);
  const hush=()=>{setOffer(false);try{sessionStorage.setItem(LATER,'1')}catch{}};

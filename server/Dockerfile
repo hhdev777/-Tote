@@ -10,7 +10,9 @@ RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 FROM node:26-bookworm-slim
 WORKDIR /tote
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
-COPY --from=build --chown=node:node /tote ./
+# The files belong to root, so the app cannot change itself
+COPY --from=build /tote ./
+RUN mkdir -p .next/cache
 USER node
 EXPOSE 3401
 CMD ["node_modules/.bin/next","start","--hostname","0.0.0.0","--port","3401"]
