@@ -47,7 +47,7 @@
 .cw .sa-cats button[aria-pressed=true]{border-color:#0010d0;background:#e6e9fd;color:#0010d0}
 .sa-grown{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));font-size:11px;line-height:16px;text-align:center}
 .sa-grown span{min-width:0;overflow-wrap:anywhere}
-@container (min-width:760px){.ho-cards.sa-two{grid-template-columns:repeat(2,minmax(0,1fr))}.sa-share{grid-template-columns:minmax(0,1fr) 220px}}
+@container (min-width:760px){.ho-cards.sa-two{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}.sa-share{grid-template-columns:minmax(0,1fr) 220px}}
 @container (min-width:640px){.ho-cards.sa-wide{grid-template-columns:minmax(0,1fr)}}
 @container (min-width:1000px){.ho-cards.sa-wide{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr)}}
 .sa .ho-cards:not(.sa-two):not(.sa-wide){grid-template-columns:minmax(0,1fr);margin-top:16px}

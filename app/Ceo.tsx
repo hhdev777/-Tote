@@ -57,13 +57,21 @@ export default function Ceo(){
     {DIMS.map(([dim,label,all])=>{const seen=byDim[dim],missing=(picks[dim]||[]).filter(value=>!seen.some(thing=>thing.key===value));return <Pick key={dim} label={label} all={all} picked={picks[dim]||[]} onPick={values=>pick(dim,values)} options={[...seen.map(thing=>({value:thing.key,label:thing.name,note:short(thing.net),color:thing.color})),...missing.map(value=>({value,label:names[dim].get(value)||value,note:'0'}))]}/>})}
     {picks.customer?.map(code=><button type="button" key={code} className="ceo-chip" title="Take this customer away" onClick={()=>pick('customer',picks.customer!.filter(one=>one!==code))}>Customer {code}<X size={12}/></button>)}{pickedAny&&<button type="button" className="ceo-switch" onClick={()=>{setDrill([]);setPicks({})}}>Clear filters</button>}</div>
    {!okay&&<p className="cw-note">The start date must be before the end date.</p>}
-   {!table?null:!sales.length?<p className="cw-note">Nothing was sold in these months yet. The graphs fill in as invoices are created.</p>:!rows.length?<p className="cw-note">Nothing was sold with these filters.</p>:<div className={'ceo-body'+(side?' ceo-side':'')}>
+   {!table?null:!sales.length?<p className="cw-note">Nothing was sold in these months yet. The graphs fill in as invoices are created.</p>:!rows.length?<p className="cw-note">Nothing was sold with these filters.</p>:<div ref={pack} className={'ceo-body'+(side?' ceo-side':'')}>
     {graphs&&<div className="ceo-graphs"><ByMonth {...{months,monthly,pieces,own,tell,month}}/>
      {CARDS.map(dim=><Card key={dim} card={dim} title={PLURAL[dim]} said={say(byDim[dim])} design={design(dim)} onDesign={(to,every)=>keep({designs:every?Object.fromEntries(everyCard.map(card=>[card,to==='map'&&card!=='region'?design(card):to])):{...kept.designs,[dim]:to}})}><Picture design={design(dim)} things={byDim[dim]} months={months} picked={shown[dim]||[]} span={span} cross={cross(dim)} tell={tell} onTick={tick(dim)} onOpen={details(dim)}/></Card>)}
      <Top {...{rows,own,names,colors:colors.current,products,tell,open:details('item')}} design={design('item')} onDesign={(to,every)=>keep({designs:every?Object.fromEntries(everyCard.map(card=>[card,to])):{...kept.designs,item:to}})} picture={<Picture design={design('item')} things={byDim.item} months={months} picked={shown.item||[]} span={span} cross={cross('item')} tell={tell} onTick={tick('item')} onOpen={details('item')}/>}/></div>}
     <Grid {...{own,months,monthly,products,total,units,summary,tell,month}} each={!!kept.months} view={kept.view||'share'} onView={view=>keep({view})} open={details('item')}/></div>}
   </div>{tip}
   {drill.length>0&&<Sheet steps={drill} onSteps={setDrill} onUse={()=>{const step=drill.at(-1)!;setPicks(step.filters);setFrom(step.from);setTo(step.to);setDrill([])}}/>}</Page>
+}
+/** Tells each card's height to the page, so that the next card goes right under it, and lets the last card of the shorter column reach down to the other's end. */
+function pack(body:HTMLDivElement|null){
+ if(!body)return;const GAP=12,cards=()=>[...body.querySelectorAll<HTMLElement>('.ceo-card')],size=(card:HTMLElement)=>card.style.setProperty('--rows',String(card.offsetHeight+GAP));
+ const place=()=>{const all=cards();for(const card of all)card.style.minHeight='';all.forEach(size);const ends=new Map<number,HTMLElement>(),low=(card:HTMLElement)=>card.getBoundingClientRect().bottom;
+  for(const card of all){const {left,width}=card.getBoundingClientRect();if(width>body.clientWidth*.7)continue;const at=Math.round(left),last=ends.get(at);if(!last||low(card)>low(last))ends.set(at,card)}
+  if(ends.size!==2)return;const [short,long]=[...ends.values()].sort((a,b)=>low(a)-low(b)),lack=Math.round(low(long)-low(short));if(lack>0){short.style.minHeight=short.offsetHeight+lack+'px';size(short)}};
+ const sizes=new ResizeObserver(place),look=()=>cards().forEach(card=>sizes.observe(card)),fresh=new MutationObserver(look);look();fresh.observe(body,{childList:true,subtree:true});return()=>{sizes.disconnect();fresh.disconnect()};
 }
 /** The drill-down, at the side of the page. */
 function Sheet({steps,onSteps,onUse}:{steps:Step[];onSteps:(steps:Step[])=>void;onUse:()=>void}){
