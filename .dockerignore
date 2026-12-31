@@ -3,7 +3,7 @@ node_modules
 ui-build
 .git
 .env
-**/.env
+**/.env*
 .env*
 *.sqlite*
 .vercel

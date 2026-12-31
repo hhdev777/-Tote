@@ -17,6 +17,11 @@ try{
  process.env.DATABASE_URL=DATABASE_URL;process.env.TOTE_CLOUD='1';process.env.TOTE_ZONE='Africa/Lagos';
  const empty=await start('react',3494,'empty');assert.equal((await empty.send('boot')).status,500,'Not filled: never a new company');
  const fill=()=>spawnSync(process.execPath,['scripts/cloud.mjs','fill',alone.path],{encoding:'utf8',env:process.env});assert.equal(fill().status,0);assert.notEqual(fill().status,0,'Filled once only');
+ // From here on Tote has the account it has on a server: enough for all that follows, and nothing more
+ execFileSync(join(bin,'psql'),['-q','-v','password=not-asked-for-here','-f','server/app-role.sql',DATABASE_URL],{env,stdio:['ignore','ignore','inherit']});
+ const own=DATABASE_URL.replace('//postgres@','//tote_app@'),{default:pg}=await import('pg'),app=new pg.Client({connectionString:own});await app.connect();
+ for(const no of ['DELETE FROM tote_pages','DELETE FROM tote_state','TRUNCATE tote_pages','DROP TABLE tote_copies','SELECT data FROM tote_copies','DELETE FROM tote_copies',"UPDATE tote_copies SET name = 'x'",'INSERT INTO tote_state VALUES (1, 1, 1)','CREATE TABLE more (n int)','CREATE TEMP TABLE more (n int)','CREATE SCHEMA more','CREATE ROLE more','CREATE DATABASE more','ALTER ROLE tote_app SUPERUSER','SET ROLE postgres','SELECT rolpassword FROM pg_authid',"COPY tote_state TO PROGRAM 'true'","SELECT pg_read_file('/etc/hosts')"])await assert.rejects(app.query(no),error=>['42501','28000'].includes(error.code),no);
+ await app.end();process.env.DATABASE_URL=own;
  const one=await start('react',3490,'one'),two=await start('react',3491,'two');for(const at of [one,two,empty]){const {state}=await go(at,'boot');assert.equal(state,'signin')}
  await go(one,'signin',{username:'admin',password});two.cookie=one.cookie;assert.equal((await go(two,'boot')).user.username,'admin','Signed in at both');
  const save=(at,n)=>go(at,'customers.save',{record:{code:`N${n}`,name:`Customer ${n}`,active:true},isNew:true}),was=Date.now();
@@ -28,7 +33,7 @@ try{
  const {token}=await go(one,'links.make',{user:id,days:3}),guest=two.other();await go(guest,'signin.link',{link:token});assert.equal((await go(one.other(guest.cookie),'boot')).user.username,'sales');
  // Clearing keeps its copy in Postgres
  await go(two,'clear',{what:'documents',name:'Test company',password});
- const file=join(folder,'saved.sqlite');assert.equal(spawnSync(process.execPath,['scripts/cloud.mjs','save',file],{env:process.env}).status,0);const saved=new DatabaseSync(file,{readOnly:true});assert.equal(saved.prepare('SELECT count(*) AS n FROM customers').get().n,61);assert.equal(saved.prepare('PRAGMA integrity_check').get().integrity_check,'ok');saved.close();
- const {default:pg}=await import('pg'),db=new pg.Client({connectionString:DATABASE_URL});await db.connect();assert.equal((await db.query('SELECT count(*) AS n FROM tote_copies')).rows[0].n,'1');await db.end();
+ process.env.DATABASE_URL=DATABASE_URL;const file=join(folder,'saved.sqlite');assert.equal(spawnSync(process.execPath,['scripts/cloud.mjs','save',file],{env:process.env}).status,0);const saved=new DatabaseSync(file,{readOnly:true});assert.equal(saved.prepare('SELECT count(*) AS n FROM customers').get().n,61);assert.equal(saved.prepare('PRAGMA integrity_check').get().integrity_check,'ok');saved.close();
+ const db=new pg.Client({connectionString:DATABASE_URL});await db.connect();assert.equal((await db.query('SELECT count(*) AS n FROM tote_copies')).rows[0].n,'1');await db.end();
  console.log('PASS: two copies of Tote on one Postgres agree, and nothing is lost');
 }finally{stop();if(existsSync(data))spawnSync(join(bin,'pg_ctl'),['-D',data,'-m','immediate','stop'],{env,stdio:'ignore'});rmSync(folder,{recursive:true,force:true})}

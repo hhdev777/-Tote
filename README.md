@@ -187,9 +187,17 @@ computer; what is entered in one does not appear in the other. The real company 
 `server/` runs the same thing on a Linux server with Docker and nginx, beside other apps. Tote and its own Postgres 18 run in containers of
 their own; Tote answers only on 127.0.0.1:8300, where nginx passes the public address to it, and Postgres is reached by Tote alone.
 
-- Copy the files to `/opt/tote`, make `server/.env` from `server/env.example`, then `docker compose up -d --build` in `server/`. `TOTE_ADDRESS`
+- Copy the files to `/opt/tote`, make `server/.env` from `server/env.example` and `server/.env.db` from `server/env.db.example`. `TOTE_ADDRESS`
   is the address people use; any other is turned away. `server/nginx.conf` is the site, with the address in place of `TOTE_HOST`.
-- It must be filled before it is opened (`cloud:fill`, above). An empty one answers with an error, never with a company to set up.
+- In `server/`: `docker compose build app`, `docker compose up -d db`, then fill it as the owner, give Tote its account, and open it:
+
+      docker compose run --rm --no-deps -v /root/file.sqlite:/file.sqlite:ro \
+        -e DATABASE_URL="postgres://tote:$(sed -n 's/^POSTGRES_PASSWORD=//p' .env.db)@db:5432/tote" app node scripts/cloud.mjs fill /file.sqlite
+      ./app-role.sh && docker compose up -d
+
+  An empty one answers with an error, never with a company to set up.
+- Tote does not use the owner's account. Its own, `tote_app` (`server/app-role.sql`), reads and changes its pages and puts a copy aside before
+  clearing; it cannot delete, make or see anything else. `app-role.sh` again gives it a new password; run it too after putting a copy back.
 - `server/backup.sh`, every night from cron: a copy of the database in `/var/backups/tote`, kept for 14 days. They are on the same server;
   bring one elsewhere now and then.
 - An update: copy the files again and `docker compose up -d --build`. Tote is away for some seconds.
