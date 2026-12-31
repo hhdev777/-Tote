@@ -88,7 +88,7 @@ export function count(value:unknown,name:string,low:number,high:number):number{
 export const marks=(values:unknown[])=>values.map(()=>'?').join(',')||'NULL';
 
 const digest=(token:string)=>createHash('sha256').update(token).digest('hex');
-const COST={N:32768,r:8,p:1,maxmem:64*1024*1024};
+const COST={N:32768,r:8,p:3,maxmem:64*1024*1024};
 export function hashPassword(password:string,salt=randomBytes(16)):string{return `scrypt$${salt.toString('hex')}$${scryptSync(Buffer.from(password.normalize('NFC')),salt,32,COST).toString('hex')}`}
 function matches(password:string,stored:string):boolean{const [,salt,wanted]=stored.split('$');return timingSafeEqual(scryptSync(Buffer.from(password.normalize('NFC')),Buffer.from(salt,'hex'),32,COST),Buffer.from(wanted,'hex'))}
 const NOBODY=`scrypt$${'0'.repeat(32)}$${'0'.repeat(64)}`; // Checked for an unknown name, so it takes as long as a known one

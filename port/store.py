@@ -151,7 +151,7 @@ def digest(token):
 
 
 def scrypt(password, salt):
-    return hashlib.scrypt(unicodedata.normalize("NFC", password).encode("utf-8", "replace"), salt=salt, n=32768, r=8, p=1, maxmem=64 * 1024 * 1024, dklen=32)
+    return hashlib.scrypt(unicodedata.normalize("NFC", password).encode("utf-8", "replace"), salt=salt, n=32768, r=8, p=3, maxmem=64 * 1024 * 1024, dklen=32)
 
 
 def hash_password(password):

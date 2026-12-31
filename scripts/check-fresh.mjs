@@ -1,6 +1,7 @@
 // © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 // Starting fresh, the links that sign one person in, and who may talk to the app, in both versions.
 import assert from 'node:assert/strict';
+import {scryptSync} from 'node:crypto';
 import {existsSync,readFileSync,rmSync,statSync,writeFileSync} from 'node:fs';
 import {request} from 'node:http';
 import {dirname,join} from 'node:path';
@@ -96,6 +97,9 @@ async function flow(app,keys){
   for(const ip of ['198.18.5.5','3.5.140.1'])assert.equal((await from(ip,'signin',{username:'cashier',password:keys.other})).status,403,ip); // a made-up test range and a real datacenter address from the shipped list
   const blocked=await from('198.18.5.5','signin',{username:'cashier',password:keys.other});assert.match(blocked.body.error,/VPN/);assert.ok(!blocked.set.includes('tote_session='),'No session is given');
   assert.equal((await from('198.51.100.9','signin',{username:'cashier',password:keys.other})).status,200,'A normal address gets in');
+  // A password saved by an earlier Tote still opens the door. What is kept does not say how it was made, so these numbers can never change
+  const kept=db(open=>open.prepare("SELECT password FROM users WHERE username = 'cashier'").get().password),salt=Buffer.alloc(16,7),before=`scrypt$${salt.toString('hex')}$${scryptSync('saved long ago',salt,32,{N:32768,r:8,p:3,maxmem:64*1024*1024}).toString('hex')}`,keep=value=>db(open=>open.prepare("UPDATE users SET password = ? WHERE username = 'cashier'").run(value),true);
+  keep(before);const earlier=await from('198.51.100.9','signin',{username:'cashier',password:'saved long ago'});keep(kept);assert.equal(earlier.status,200,'A password saved by an earlier Tote still works');checks++;
   assert.equal((await from('198.18.5.5','signin',{username:'cashier',password:'wrong'})).status,401,'A wrong password over a VPN is just wrong, with no hint about the VPN');
   const admin=(await from('198.51.100.9','signin',{username:'admin',password:keys.admin})).set.split(',').map(one=>one.split(';')[0]).filter(Boolean).join('; ');
   const ownKey=/tote_session_own=([0-9a-f]{64})/.exec((await from('198.51.100.9','log.mine',{},admin)).set)?.[1];
