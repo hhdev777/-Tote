@@ -66,6 +66,8 @@
  /* The invoice, after the company's own form */
  .pr.iv{display:flex;flex-direction:column;min-height:268mm;font-size:9pt}
  .iv :is(h2,h3,p){margin:0;overflow-wrap:anywhere;white-space:pre-line}
+ /* Room for the outer borders, which the edge of the paper would cut off */
+ .pr.iv{padding-inline:1.5pt}
  .iv-head{display:flex;gap:5mm;align-items:flex-start;padding-bottom:3mm;border-bottom:1pt solid #000}
  .iv-head>img{flex:0 0 52mm;min-width:0;width:52mm;height:28mm;object-fit:contain;object-position:left center}
  .iv-from{flex:1 1 0;min-width:0}

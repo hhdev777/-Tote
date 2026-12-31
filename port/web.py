@@ -46,6 +46,8 @@ def application(environ, start_response):
     here = re.fullmatch(r"(127\.0\.0\.1|localhost)(:[0-9]+)?", host)
     ip = environ.get("HTTP_CF_CONNECTING_IP", "")  # From outside, the service that carries the pages names the address
     caller = {"ip": "127.0.0.1" if here else ip if re.fullmatch("[0-9a-fA-F:.]{2,45}", ip) else "Unknown", "agent": environ.get("HTTP_USER_AGENT", "")}
+    own = re.search(rf"(?:^|; ){COOKIE}_own=([0-9a-f]{{64}})(?:;|$)", environ.get("HTTP_COOKIE", ""))
+    caller["own"] = own[1] if own else ""
     unknown = not here and f"https://{host}" != outside()
     what = "Opened under an unknown address" if unknown else watch.suspect(bool(here), path, caller["agent"])
     if what:
@@ -84,6 +86,8 @@ def application(environ, start_response):
         # Without Remember me the cookie goes when the browser closes, and the session ends after 12 hours in any case.
         age = "; Max-Age=0" if not token else f"; Max-Age={REMEMBER_SECONDS}" if given.get("remember") is True else ""
         keep = [] if token is None else [("Set-Cookie", f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict{'' if here else '; Secure'}{age}")]
+        if store.own_key:  # 400 days, the longest a browser keeps one
+            keep.append(("Set-Cookie", f"{COOKIE}_own={store.own_key}; Path=/; HttpOnly; SameSite=Strict{'' if here else '; Secure'}; Max-Age=34560000"))
         return answer(status, body, "application/json", *keep)
     if method not in ("GET", "HEAD"):
         return answer(405, {"error": "Request not allowed"})

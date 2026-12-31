@@ -3,17 +3,16 @@ import {kept} from '../../lib/cloud';
 import {after} from 'next/server';
 import {leave} from '../../lib/push';
 import {worth} from '../../lib/rates';
-import {callerOf,isHere} from '../../lib/watch';
+import {callerOf,COOKIE,isHere} from '../../lib/watch';
 import {outside,Store,REMEMBER_SECONDS} from '../../lib/store';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const LIMIT=1024*1024;
-// Browsers share cookies between ports, so a second company on this computer needs a name of its own (scripts/trial.mjs)
-const COOKIE=/^[a-z_]{1,40}$/.test(process.env.TOTE_COOKIE||'')?process.env.TOTE_COOKIE!:'tote_session',SESSION=new RegExp(`(?:^|; )${COOKIE}=([0-9a-f]{64})(?:;|$)`);
+const SESSION=new RegExp(`(?:^|; )${COOKIE}=([0-9a-f]{64})(?:;|$)`);
 /** What may leave an email to send. */
 const MAILS=['post','mails.retry','mails.test'];
-const answer=(status:number,body:object,headers:Record<string,string>={})=>Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Tote-Build':process.env.BUILD||'',...headers}});
+const answer=(status:number,body:object,headers:[string,string][]=[])=>Response.json(body,{status,headers:[['Cache-Control','no-store'],['X-Tote-Build',process.env.BUILD||''],...headers]});
 
 /** The only address the pages talk to. port/web.py answers the same way. */
 export async function POST(request:Request){
@@ -30,6 +29,8 @@ export async function POST(request:Request){
   const reply=await kept(()=>new Store().handle(given,token,caller));
   if(reply.status===200&&(given as {action?:unknown}).action==='rates.look')return answer(...await worth(reply.body));
   if(reply.status===200&&(reply.leaves||MAILS.includes(String((given as {action?:unknown}).action))))after(leave); // The answer does not wait for the mail server, nor for the phones
-  return answer(reply.status,reply.body,reply.token===undefined?{}:{'Set-Cookie':`${COOKIE}=${reply.token}; Path=/; HttpOnly; SameSite=Strict${here?'':'; Secure'}${reply.token?(given as {remember?:unknown}).remember===true?`; Max-Age=${REMEMBER_SECONDS}`:'':'; Max-Age=0'}`});
+  const cookies:[string,string][]=[];if(reply.ownKey)cookies.push(['Set-Cookie',`${COOKIE}_own=${reply.ownKey}; Path=/; HttpOnly; SameSite=Strict${here?'':'; Secure'}; Max-Age=34560000`]); // 400 days, the longest a browser keeps one
+  if(reply.token!==undefined)cookies.push(['Set-Cookie',`${COOKIE}=${reply.token}; Path=/; HttpOnly; SameSite=Strict${here?'':'; Secure'}${reply.token?(given as {remember?:unknown}).remember===true?`; Max-Age=${REMEMBER_SECONDS}`:'':'; Max-Age=0'}`]);
+  return answer(reply.status,reply.body,cookies);
  }catch(error){console.error(error);return answer(500,{error:'Something went wrong. Nothing was saved.'})}
 }

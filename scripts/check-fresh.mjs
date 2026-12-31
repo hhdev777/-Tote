@@ -55,6 +55,29 @@ async function flow(app,keys){
  const time=()=>db(open=>open.prepare("SELECT seconds FROM visits WHERE username = 'admin' AND ip = '127.0.0.1' ORDER BY id DESC LIMIT 1").get().seconds),back=many=>db(open=>open.prepare("UPDATE visits SET last = last - ? WHERE username = 'admin'").run(many),true);
  let was=time();back(60);await go(app,'alerts');assert.ok(Math.abs(time()-was-60)<=2);was=time();back(600);await go(app,'alerts');assert.ok(time()-was<=2);back(60);await go(app,'alerts',{idle:true});assert.ok(time()-was<=2);
  db(open=>open.exec("UPDATE signs SET last = last - 5, first = first - 5"),true);await go(app,'signs.seen');assert.equal((await go(app,'signs.list')).unread,0);checks+=30;
+ // The owner's own devices stand apart, and nothing is lost. A customer at the same address stays in the list
+ {
+  const mac='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/140.0 Safari/537.36',boss=app.other(),test=app.other(),client=app.other(),at={'User-Agent':mac},from=async(who,action,rest={},headers=at,status=200)=>{const got=await who.send(action,rest,headers);assert.equal(got.status,status,`${action}: ${JSON.stringify(got.body)}`);checks++;return got.body};
+  await go(byPassword,'log.mine',{},403);await go(byPassword,'log.visit',{visit:1,own:true},403);await go(nobody,'log.mine',{},401);
+  await from(client,'signin',{username:'cashier',password:keys.other},{'User-Agent':phoneAgent});await from(client,'log.note',{what:'screen',detail:'INVOICES'},{'User-Agent':phoneAgent});
+  await from(boss,'signin',{username:'admin',password:keys.admin});await from(boss,'log.note',{what:'screen',detail:'STOCK'});await from(boss,'log.note',{what:'source'});
+  const agents=list=>list.visits.map(row=>row.agent),every=db(open=>open.prepare('SELECT COUNT(*) AS n FROM visits').get().n),before=await from(boss,'log.list');assert.ok(agents(before).includes(mac)&&before.devices.length===0);
+  assert.equal((await from(boss,'log.mine')).moved,1);assert.match(boss.cookie,/_own=[0-9a-f]{64}/);assert.equal((await from(boss,'log.mine')).moved,0,'Once is enough');assert.ok(!db(open=>JSON.stringify(open.prepare('SELECT * FROM mine').all())).includes(boss.cookie.split('_own=')[1].slice(0,64)),'Only a digest is kept');
+  let list=await from(boss,'log.list');assert.ok(!agents(list).includes(mac)&&agents(list).includes(phoneAgent));assert.ok(!list.acts.some(row=>row.detail==='STOCK')&&list.acts.some(row=>row.detail==='INVOICES'));assert.ok(!list.signs.some(row=>row.agent===mac));assert.deepEqual(list.devices.map(row=>[row.agent,row.this]),[[mac,1]]);
+  // Under another login, after signing out, it is still the owner's device
+  await from(boss,'signout');test.cookie=boss.cookie;await from(test,'signin',{username:'cashier',password:keys.other});await from(test,'log.note',{what:'screen',detail:'CASHIERS'});await from(test,'signin',{username:'admin',password:keys.admin});list=await from(test,'log.list');assert.ok(!agents(list).includes(mac)&&!list.acts.some(row=>row.detail==='CASHIERS'));
+  // The same kind of browser at the same address, without the mark, is somebody else
+  const like=app.other();await from(like,'signin',{username:'cashier',password:keys.other});await from(like,'log.note',{what:'screen',detail:'PRODUCTS'});list=await from(test,'log.list');const theirs=list.visits.find(row=>row.agent===mac);assert.ok(theirs&&theirs.way==='Signed in'&&theirs.steps===2);
+  const steps=(await from(test,'log.list',{visit:theirs.id})).acts;assert.deepEqual(steps.map(row=>row.did),['Signed in','Opened'],'What one visit did, in order');
+  const false_=app.other('tote_session_own='+'0'.repeat(64));await from(false_,'signin',{username:'cashier',password:keys.other});assert.equal((await from(test,'log.list')).visits.filter(row=>row.agent===mac).length,2,'A made-up mark hides nothing');
+  // One visit moved by hand, and back; and everything is still there
+  await from(test,'log.visit',{visit:theirs.id,own:true});assert.ok(!(await from(test,'log.list')).visits.some(row=>row.id===theirs.id));await from(test,'log.visit',{visit:theirs.id,own:false});assert.ok((await from(test,'log.list')).visits.some(row=>row.id===theirs.id));
+  list=await from(test,'log.list',{mine:true});assert.ok(list.visits.filter(row=>row.own).length>=2&&list.acts.some(row=>row.detail==='STOCK')&&list.acts.some(row=>row.detail==='CASHIERS'));assert.ok(db(open=>open.prepare('SELECT COUNT(*) AS n FROM visits').get().n)>=every,'Nothing is deleted');
+  await from(test,'log.mine',{stop:list.devices[0].id});assert.equal((await from(test,'log.list')).devices.length,0);checks+=20;
+  // A database from before this: what is there stays, and is told apart by person, place and time
+  db(open=>open.exec("DROP INDEX acts_visit; ALTER TABLE acts DROP COLUMN visit; ALTER TABLE acts DROP COLUMN own; ALTER TABLE visits DROP COLUMN own; ALTER TABLE signs DROP COLUMN own"),true);
+  const old=await from(test,'log.list');assert.ok(old.visits.length>=every&&old.visits.find(row=>row.id===theirs.id).steps>=2);checks+=2;
+ }
 
  // Clearing: not by mistake, with a copy, and only what was asked
  for(const wrong of [{what:'x'},{name:'fresh & co'},{name:''},{password:'wrong'},{password:''},{what:undefined}])await go(app,'clear',{what:'documents',name:'Fresh & Co',password:keys.admin,...wrong},400);const before=counts([...PAST,...KEPT]);assert.ok(before.documents>=4&&before.entries&&before.stock,JSON.stringify(before));

@@ -366,6 +366,7 @@ class Store:
     def __init__(self, path=None):
         self.path = Path(path or database_path())
         self.leaves = False  # Whether something waits to be sent (port/push.py)
+        self.own_key = ""  # What marks this device as one of the owner's
 
     def handle(self, request, token="", caller=watch.NOBODY_THERE):
         """Carry out one request and give (status, body, token). Everything it changes is kept, or nothing."""
@@ -435,12 +436,13 @@ class Store:
                 db.execute(f"CREATE TABLE IF NOT EXISTS {one}")
             for one in watch.TABLES:
                 db.execute(f"CREATE {one}")
+            watch.upgrade(db)
             db.execute("BEGIN IMMEDIATE")
             one = Request(db, int(time.time()), self.path)
             try:
                 reply = work(one)
                 db.execute("COMMIT")
-                self.leaves = one.leaves
+                self.leaves, self.own_key = one.leaves, one.own_key
                 return reply
             except Refused as error:
                 db.execute("ROLLBACK")
@@ -456,6 +458,7 @@ class Store:
 class Request:
     def __init__(self, db, now, path):
         self.db, self.now, self.path, self.user, self.leaves = db, now, path, None, False  # leaves: something was left for the phone or email of someone
+        self.session, self.own_key = "", ""  # The digest of the session, for the user log; and what a device gets that becomes one of the owner's
         company = self.stored("SELECT payload FROM company")
         self.company = company and {"cashAccount": "", "website": "", "installPhone": "", "deliveryPhone": "", "supportPhone": "", "invoiceTerms": INVOICE_TERMS, **company}  # A company from before the cash registers has no cash account
 
@@ -470,6 +473,7 @@ class Request:
         return json.loads(found["payload"]) if found else None
 
     def run(self, r, token, caller):
+        self.session = digest(token) if token else ""
         reply, action = self.answer(r, token, caller), r.get("action")
         status, body, fresh = reply
         if status != 200 and action in ("signin", "signin.link"):
@@ -512,6 +516,10 @@ class Request:
             return self.clear(r)
         if action == "log.note":
             return 200, watch.told(self, r, caller), None
+        if action == "log.list":
+            return 200, watch.log(self, r, caller), None
+        if action == "log.mine":
+            return 200, watch.mine(self, r, caller), None
         return 200, self.work(action, r, token), None
 
     def work(self, action, r, token):
@@ -526,8 +534,8 @@ class Request:
         if action == "users.list":
             self.admin()
             return {"users": [person(row) for row in self.rows("SELECT * FROM users ORDER BY id")]}
-        if action == "log.list":
-            return watch.log(self, r)
+        if action == "log.visit":
+            return watch.set_visit(self, r)
         if action == "signs.list":
             return watch.signs(self)
         if action == "signs.seen":
@@ -836,7 +844,7 @@ class Request:
                 raise Refused("The copy could not be made, so nothing was cleared")
         finally:
             made.close()
-        for table in (*CLEARED, *((*TABLES, "company", "users", "sessions", "failures", "links", "prefs", "visits", "acts", "signs", "devices", "pushkey") if everything else ())):
+        for table in (*CLEARED, *((*TABLES, "company", "users", "sessions", "failures", "links", "prefs", "visits", "acts", "signs", "mine", "devices", "pushkey") if everything else ())):
             self.db.execute(f"DELETE FROM {table}")
         if everything:
             return 200, {"copy": str(copy)}, ""

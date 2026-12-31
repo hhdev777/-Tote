@@ -128,7 +128,7 @@ export function gather(self:Request){
   const people=listening(self);if(!people.length)continue;
   for(const row of self.rows(`SELECT * FROM ${table} WHERE id > ? ORDER BY id LIMIT ?`,was,MOST))for(const one of people){
    const choices=choicesOf(self,one.id);
-   if(table==='signs'){if(one.role===ADMIN&&choices.kinds.includes('signs'))tell(self,one.id,'n:signs',row.what,[row.name||'Not signed in',row.ip==='127.0.0.1'?'This computer':row.ip].join(' · '),'?screen=USER_LOG');continue}
+   if(table==='signs'){if(!row.own&&one.role===ADMIN&&choices.kinds.includes('signs'))tell(self,one.id,'n:signs',row.what,[row.name||'Not signed in',row.ip==='127.0.0.1'?'This computer':row.ip].join(' · '),'?screen=USER_LOG');continue}
    if(!choices.kinds.includes(kindOf(row))||row.user===one.username&&!choices.own)continue;
    as(self,one,()=>{const [may,values]=known(self);if(self.row(`SELECT id FROM events WHERE id = ? AND ${may}`,row.id,...values))tell(self,one.id,'e'+row.id,...saying(self,row))});
   }

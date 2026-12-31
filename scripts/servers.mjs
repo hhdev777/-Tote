@@ -22,7 +22,8 @@ export class Client{
  other(cookie=''){return new Client(this.port,this.path,cookie)}
  async send(action,rest={},headers={}){
   const origin=`http://127.0.0.1:${this.port}`,response=await fetch(origin+'/api',{method:'POST',headers:{'Content-Type':'application/json',Origin:origin,Cookie:this.cookie,...headers},body:typeof rest==='string'?rest:JSON.stringify({...rest,action})}),set=response.headers.get('set-cookie');
-  if(set)this.cookie=set.split(';')[0];
+  // As a browser does: each cookie by its name
+  for(const one of response.headers.getSetCookie()){const pair=one.split(';')[0],name=pair.split('=')[0]+'=';this.cookie=[...this.cookie.split('; ').filter(old=>old&&!old.startsWith(name)),pair].join('; ')}
   return {status:response.status,body:await response.json(),set};
  }
 }

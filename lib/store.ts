@@ -15,11 +15,11 @@ import {alone,BANK} from './bank';
 import {FIGURES,whereabouts} from './figures';
 import {isColor,nextColor} from './colors';
 import {addDevice,byDevice,change,choose,gather,OWN,PAST,removeDevice,settings,TABLES as NOTICED,test,tick} from './notices';
-import {CLOUD,act,log,NOBODY_THERE,sign,signs,signsSeen,TABLES as WATCHED,told,watched,type Caller} from './watch';
+import {CLOUD,act,log,mine,NOBODY_THERE,setVisit,sign,signs,signsSeen,TABLES as WATCHED,told,upgrade,watched,type Caller} from './watch';
 
 type Json=Record<string,any>;
 type User={id:number;username:string;name:string;role:string;permissions:string[];sites:string[];active:boolean};
-export type Reply={status:number;body:Json;/** A new session token, or '' to sign out. */token?:string;/** Whether something waits to be sent (lib/push.ts). */leaves?:boolean};
+export type Reply={status:number;body:Json;/** A new session token, or '' to sign out. */token?:string;/** Whether something waits to be sent (lib/push.ts). */leaves?:boolean;/** What marks this device as one of the owner's. */ownKey?:string};
 
 export const ADMIN='Administrator';
 export const SESSION_SECONDS=12*60*60;
@@ -173,6 +173,7 @@ export class Store{
     CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY, number TEXT NOT NULL, line INTEGER NOT NULL, date TEXT NOT NULL, account TEXT NOT NULL, customer TEXT NOT NULL, debit TEXT NOT NULL, credit TEXT NOT NULL, currency TEXT NOT NULL, description TEXT NOT NULL, source TEXT NOT NULL, site TEXT NOT NULL, UNIQUE (number, line));
     ${WATCHED}
     ${NOTICED}`);
+   upgrade(db);
    db.exec('BEGIN IMMEDIATE');
    const self=new Request(db,Math.floor(Date.now()/1000),this.path);
    try{const reply=work(self);db.exec('COMMIT');return reply}
@@ -182,7 +183,7 @@ export class Store{
 }
 
 export class Request{
- company:Json|null;user:User|null=null;/** Something was left for the phone or email of someone. */leaves=false;
+ company:Json|null;user:User|null=null;/** Something was left for the phone or email of someone. */leaves=false;/** The digest of the session, for the user log. */session='';/** Given to a device that becomes one of the owner's. */ownKey='';
  constructor(private db:DatabaseSync,readonly now:number,private path:string){const company=this.stored('SELECT payload FROM company');this.company=company&&{cashAccount:'',website:'',installPhone:'',deliveryPhone:'',supportPhone:'',invoiceTerms:profile.invoiceTerms,...company}}
  row(sql:string,...values:any[]):Json|undefined{return this.db.prepare(sql).get(...values) as Json|undefined}
  rows(sql:string,...values:any[]):Json[]{return this.db.prepare(sql).all(...values) as Json[]}
@@ -192,13 +193,13 @@ export class Request{
  private stored(sql:string,...values:any[]):Json|null{const found=this.row(sql,...values);return found?JSON.parse(found.payload):null}
 
  run(r:Json,token:string,caller:Caller):Reply{
-  const reply=this.answer(r,token,caller),action=r.action;
+  this.session=token?digest(token):'';const reply=this.answer(r,token,caller),action=r.action;
   if(reply.status!==200&&(action==='signin'||action==='signin.link')){
    const who=action==='signin'&&typeof r.username==='string'?this.row('SELECT username,name FROM users WHERE username = ?',r.username.trim().toLowerCase().slice(0,100)):undefined; // An unknown name is not kept: it may be a password typed in the wrong place
    act(this,caller,action==='signin'?'Sign-in refused':'Link refused','','',who?{username:who.username,name:who.name}:{username:'',name:'Unknown'});if(reply.status===429)sign(this,caller,'Guesses passwords',who?.username||'');
   }else if(reply.status===200&&this.user&&!(action==='clear'&&r.what==='all'))watched(this,r,reply.body,digest(reply.token||token),caller);
   if(reply.status===200&&this.company&&!(action==='clear'&&r.what==='all')){gather(this);if(action==='alerts')tick(this)}
-  return this.leaves?{...reply,leaves:true}:reply;
+  return {...reply,...(this.leaves?{leaves:true}:{}),...(this.ownKey?{ownKey:this.ownKey}:{})};
  }
  private answer(r:Json,token:string,caller:Caller):Reply{
   const action=r.action;
@@ -213,6 +214,8 @@ export class Request{
   if(!this.user)return no('Sign in first',401);
   if(action==='clear')return this.clear(r);
   if(action==='log.note')return {status:200,body:told(this,r,caller)};
+  if(action==='log.list')return {status:200,body:log(this,r,caller)};
+  if(action==='log.mine')return {status:200,body:mine(this,r,caller)};
   return {status:200,body:this.work(String(action),r,token)};
  }
  private work(action:string,r:Json,token:string):Json{
@@ -221,7 +224,7 @@ export class Request{
    case 'company.get':this.admin();return {company:this.company};
    case 'company.save':this.admin();return this.saveCompany(object(r.company,'Company'));
    case 'users.list':this.admin();return {users:this.rows('SELECT * FROM users ORDER BY id').map(person)};
-   case 'log.list':return log(this,r);
+   case 'log.visit':return setVisit(this,r);
    case 'signs.list':return signs(this);
    case 'signs.seen':return signsSeen(this);
    case 'links.list':this.admin();return this.links();
@@ -380,7 +383,7 @@ export class Request{
   const folder=join(dirname(this.path),'backups'),copy=join(folder,`before-clearing-${new Date().toISOString().slice(0,19).replaceAll(':','-')}-${randomBytes(2).toString('hex')}.sqlite`);mkdirSync(folder,{recursive:true,mode:0o700});
   const from=new DatabaseSync(this.path,{readOnly:true});try{from.prepare('VACUUM INTO ?').run(copy)}finally{from.close()}
   chmodSync(copy,0o600);const made=new DatabaseSync(copy,{readOnly:true});try{if(made.prepare('PRAGMA integrity_check').get()!.integrity_check!=='ok')no('The copy could not be made, so nothing was cleared')}finally{made.close()}
-  for(const table of [...CLEARED,...(all?[...Object.keys(TABLES),'company','users','sessions','failures','links','prefs','visits','acts','signs',...OWN]:[])])this.set(`DELETE FROM ${table}`);
+  for(const table of [...CLEARED,...(all?[...Object.keys(TABLES),'company','users','sessions','failures','links','prefs','visits','acts','signs','mine',...OWN]:[])])this.set(`DELETE FROM ${table}`);
   if(all)return {status:200,body:{copy},token:''};
   this.set(`DELETE FROM prefs WHERE key NOT IN (${[...Object.keys(PREFS),'notify'].map(key=>`'${key}'`)})`);return {status:200,body:{copy}}; // What the bell had shown is gone
  }

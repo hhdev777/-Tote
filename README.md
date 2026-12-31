@@ -181,6 +181,11 @@ person, many downloads, long copied texts, the page source or developer tools. T
 photographing a screen, and what a browser shows can be copied; the code that works out the figures is never
 sent to a browser.
 
+It opens with the visits: who came in, how, when, for how long, and the steps of each visit in order. The owner marks each browser they use
+themselves, once (**This device is mine**); what is done from it, under any login, is then left out of the lists and the warnings. It is still
+kept, and "Show my own devices too" shows it. A device is known by a mark in its browser, not by its IP address, because a customer can share
+that address. Marking also moves the earlier visits of the same browser from the same address; "Not me" puts one back.
+
 ## Updates
 
 Each `npm run build` has its own number. Once the new build runs, every open page shows a banner within 20 seconds, once for each update,

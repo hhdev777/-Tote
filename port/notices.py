@@ -301,7 +301,7 @@ def gather(self):
             for one in people:
                 chosen = choices_of(self, one["id"])
                 if table == "signs":
-                    if one["role"] == ADMIN and "signs" in chosen["kinds"]:
+                    if not row["own"] and one["role"] == ADMIN and "signs" in chosen["kinds"]:
                         tell(self, one["id"], "n:signs", row["what"], f"{row['name'] or 'Not signed in'} · {'This computer' if row['ip'] == '127.0.0.1' else row['ip']}", "?screen=USER_LOG")
                     continue
                 if kind_of(row) not in chosen["kinds"] or row["user"] == one["username"] and not chosen["own"]:
