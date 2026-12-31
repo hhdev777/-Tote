@@ -1018,7 +1018,7 @@ export class Request{
  }
  private movements(r:Json):Json{
   this.need('stock.view');const product=words(r.product,'Product',20).toUpperCase(),from=dateOf(r.from,'Start date'),to=dateOf(r.to,'End date')||'9999-12-31',lot=words(r.lot,'Batch',30).toUpperCase(),sites=this.scope(r),where=`FROM movements WHERE (? = '' OR product = ?) AND (? = '' OR lot = ?) AND date BETWEEN ? AND ? AND site IN (${marks(sites)})`,values=[product,product,lot,lot,from,to,...sites];
-  return {total:this.row(`SELECT count(*) AS n ${where}`,...values)!.n,movements:this.rows(`SELECT date,product,quantity,before,after,type,document,line,party,user,site,lot,expiry ${where} ORDER BY id DESC LIMIT ?`,...values,LISTED).map(row=>({...row}))};
+  return {total:this.row(`SELECT count(*) AS n ${where}`,...values)!.n,movements:this.rows(`SELECT date,product,quantity,before,after,type,document,line,party,user,site,lot,expiry,(SELECT kind FROM documents WHERE documents.number = movements.document) AS kind ${where} ORDER BY id DESC LIMIT ?`,...values,LISTED).map(row=>({...row}))};
  }
 
  // Accounting periods: closed one after the other, and nothing is dated in a closed one
@@ -1083,10 +1083,10 @@ export class Request{
  }
  private range(r:Json,where:string,values:string[]):[string,string[]]{return [`FROM entries WHERE ${where} AND date BETWEEN ? AND ?`,[...values,dateOf(r.from,'Start date'),dateOf(r.to,'End date')||'9999-12-31']]}
  private entries(r:Json):Json{
-  this.need('entries.view');const account=words(r.account,'Account',20).toUpperCase(),party=words(r.party,'Customer or supplier',20).toUpperCase(),sites=this.scope(r),only=`(? = '' OR account = ?) AND (? = '' OR customer = ?) AND site IN (${marks(sites)})`,same=[account,account,party,party,...sites],[where,values]=this.range(r,only,same);
+  this.need('entries.view');const account=words(r.account,'Account',20).toUpperCase(),party=words(r.party,'Customer or supplier',20).toUpperCase(),number=words(r.number,'Number',40).toUpperCase(),sites=this.scope(r),only=`(? = '' OR account = ?) AND (? = '' OR customer = ?) AND (? = '' OR number = ?) AND site IN (${marks(sites)})`,same=[account,account,party,party,number,number,...sites],[where,values]=this.range(r,only,same);
   const add=(rows:Json[])=>rows.reduce((sum,row)=>sum+saved(row.debit)-saved(row.credit),ZERO),from=dateOf(r.from,'Start date');
   return {total:this.row(`SELECT count(*) AS n ${where}`,...values)!.n,opening:text(from?add(this.rows(`SELECT debit,credit FROM entries WHERE ${only} AND date < ?`,...same,from)):ZERO),closing:text(add(this.rows(`SELECT debit,credit FROM entries WHERE ${only} AND date <= ?`,...same,values.at(-1)))),
-   entries:this.rows(`SELECT number,line,date,account,customer AS party,debit,credit,currency,description,source,site ${where} ORDER BY id DESC LIMIT ?`,...values,LISTED).map(row=>({...row}))};
+   entries:this.rows(`SELECT number,line,date,account,customer AS party,debit,credit,currency,description,source,site,(SELECT kind FROM documents WHERE documents.number = entries.source) AS kind ${where} ORDER BY id DESC LIMIT ?`,...values,LISTED).map(row=>({...row}))};
  }
  /** The balance of every account, or of every customer and supplier. */
  private balances(r:Json):Json{

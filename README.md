@@ -40,6 +40,10 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   What comes back before the invoice is taken off it; what comes back later needs a credit memo.
 - Purchasing: request, order, receipt (the goods enter the stock), invoice, payment, and returns the same way.
 - Posting makes a journal entry; after that the document cannot be changed or deleted.
+- Looking behind a balance: press an account in the balance inquiry, or a customer or supplier in BP balances, for the lines it is made of, in
+  the same dates. From a line one goes on to its journal or to the document that made it, and back again. The accounts of the
+  profit and loss and the balance sheet open the same way, an aged balance opens its open items, and the lines of a customer statement and of
+  the stock transactions open their documents.
 - Branches: each has its own stock, document numbers and people. The branch list at the top filters every list, inquiry and report.
 - Boxes and units: stock is counted in units. A line is sold by the unit or by the box. A sample is free, and only by the unit.
 - Expiry: a receipt asks for the batch and expiry date. What expires first is delivered first; expired goods are not delivered.

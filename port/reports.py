@@ -122,7 +122,7 @@ def statement(self, r):
     where, values = f"FROM entries WHERE customer IN ({marks(codes)}){apart} AND site IN ({marks(sites)})", (*codes, *([company["supplierAccount"], *both] if both else []), *sites)
     opening = sum(saved(row["debit"]) - saved(row["credit"]) for row in self.rows(f"SELECT debit,credit {where} AND date < ?", *values, start))
     balance, lines = opening, []
-    for row in self.rows(f"SELECT date,number,site,description,source,debit,credit,customer {where} AND date BETWEEN ? AND ? ORDER BY date,id", *values, start, end):
+    for row in self.rows(f"SELECT date,number,site,description,source,debit,credit,customer,(SELECT kind FROM documents WHERE documents.number = entries.source) AS kind {where} AND date BETWEEN ? AND ? ORDER BY date,id", *values, start, end):
         balance += saved(row["debit"]) - saved(row["credit"])
         line = dict(row)
         shop = line.pop("customer")

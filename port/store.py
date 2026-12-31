@@ -2192,7 +2192,7 @@ class Request:
         sites = self.scope(r)
         where, values = f"FROM movements WHERE (? = '' OR product = ?) AND (? = '' OR lot = ?) AND date BETWEEN ? AND ? AND site IN ({marks(sites)})", (product, product, lot, lot, start, end, *sites)
         return {"total": self.row(f"SELECT count(*) AS n {where}", *values)["n"],
-                "movements": [dict(row) for row in self.rows(f"SELECT date,product,quantity,before,after,type,document,line,party,user,site,lot,expiry {where} ORDER BY id DESC LIMIT ?", *values, LISTED)]}
+                "movements": [dict(row) for row in self.rows(f"SELECT date,product,quantity,before,after,type,document,line,party,user,site,lot,expiry,(SELECT kind FROM documents WHERE documents.number = movements.document) AS kind {where} ORDER BY id DESC LIMIT ?", *values, LISTED)]}
 
     # Accounting periods: closed one after the other, and nothing is dated in a closed one
     def closed(self):
@@ -2317,13 +2317,13 @@ class Request:
     def entries(self, r):
         self.need("entries.view")
         account, party = words(r.get("account"), "Account", 20).upper(), words(r.get("party"), "Customer or supplier", 20).upper()
-        sites = self.scope(r)
-        only, same = f"(? = '' OR account = ?) AND (? = '' OR customer = ?) AND site IN ({marks(sites)})", (account, account, party, party, *sites)
+        sites, number = self.scope(r), words(r.get("number"), "Number", 40).upper()
+        only, same = f"(? = '' OR account = ?) AND (? = '' OR customer = ?) AND (? = '' OR number = ?) AND site IN ({marks(sites)})", (account, account, party, party, number, number, *sites)
         start, end = date_of(r.get("from"), "Start date"), date_of(r.get("to"), "End date") or "9999-12-31"
         where, values = f"FROM entries WHERE {only} AND date BETWEEN ? AND ?", (*same, start, end)
         total = lambda compare, date: sum(saved(row["debit"]) - saved(row["credit"]) for row in self.rows(f"SELECT debit,credit FROM entries WHERE {only} AND date {compare} ?", *same, date))
         return {"total": self.row(f"SELECT count(*) AS n {where}", *values)["n"], "opening": text(total("<", start) if start else 0), "closing": text(total("<=", end)),
-                "entries": [dict(row) for row in self.rows(f"SELECT number,line,date,account,customer AS party,debit,credit,currency,description,source,site {where} ORDER BY id DESC LIMIT ?", *values, LISTED)]}
+                "entries": [dict(row) for row in self.rows(f"SELECT number,line,date,account,customer AS party,debit,credit,currency,description,source,site,(SELECT kind FROM documents WHERE documents.number = entries.source) AS kind {where} ORDER BY id DESC LIMIT ?", *values, LISTED)]}
 
     def balances(self, r):
         """The balance of every account, or of every customer and supplier."""
