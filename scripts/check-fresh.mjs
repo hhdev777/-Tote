@@ -61,7 +61,19 @@ async function flow(app,keys){
  {
   const partner=app.other(),{user:{id}}=await go(app,'users.save',{user:{username:'partner',name:'Partner',role:'Administrator',permissions:[],sites:[],active:true,password:keys.other}}),{owner,user}=await go(partner,'signin',{username:'partner',password:keys.other});
   assert.equal(user.role,'Administrator');assert.equal(owner,undefined);assert.equal((await go(app,'boot')).owner,true);for(const action of ['signs.list','signs.seen'])await go(partner,action,{},403);
-  const theirs=(await partner.send('log.list')).body,ours=await seen();assert.ok(ours.signs.length>=7&&theirs.visits.length>0);for(const rest of [{},{mine:true},{visit:1}])assert.deepEqual((await partner.send('log.list',rest)).body.signs,[]);
+  const theirs=(await partner.send('log.list')).body,ours=await seen();assert.ok(ours.signs.length>=7&&theirs.visits.length>0);for(const rest of [{},{mine:true},{visit:1}]){const {signs,devices}=(await partner.send('log.list',rest)).body;assert.deepEqual([signs,devices],[[],[]])}
+  // Nor what the owner did, and nothing of the owner's login can be changed; the rest of an administrator's work is as before
+  const his=ours.visits.find(row=>row.username==='admin'&&row.steps>0);assert.ok(his.steps>0&&(await seen({visit:his.id})).acts.length>0);
+  for(const rest of [{},{mine:true},{user:'admin'},{visit:his.id},{visit:his.id,mine:true}]){const got=(await partner.send('log.list',rest)).body;for(const part of ['visits','acts','people'])assert.ok(!got[part].some(row=>row.username==='admin'),part+JSON.stringify(rest))}
+  assert.deepEqual(theirs.visits.filter(row=>row.username!=='partner').map(row=>row.id),ours.visits.filter(row=>!['admin','partner'].includes(row.username)).map(row=>row.id),'Everyone else, as the owner sees them');
+  for(const [action,rest] of [['log.mine',{}],['log.mine',{stop:1}],['log.visit',{visit:his.id,own:false}],['log.visit',{visit:1,own:true}]])await go(partner,action,rest,403);
+  const all=(await go(partner,'users.list')).users,boss=all.find(one=>one.username==='admin');assert.deepEqual(all.filter(one=>one.owner).map(one=>one.username),['admin']);
+  for(const change of [{password:keys.other},{name:'Someone else'},{username:'mine'},{role:'Sales',permissions:[]},{active:false}])await go(partner,'users.save',{user:{...boss,...change}},403);
+  await go(partner,'users.save',{user:{...boss,id:String(boss.id),password:keys.other}},404);await go(app.other(),'signin',{username:'admin',password:keys.other},401);await go(app.other(),'signin',{username:'admin',password:keys.admin});
+  await go(partner,'users.save',{user:{...all.find(one=>one.username==='cashier'),name:'Cashier'}});
+  // Also after the owner takes another login: what was done under the old one goes along
+  await go(app,'users.save',{user:{...boss,username:'the-owner'}});for(const rest of [{},{user:'admin'},{user:'the-owner'}]){const got=(await partner.send('log.list',rest)).body;for(const part of ['visits','acts','people'])assert.ok(!got[part].some(row=>['admin','the-owner'].includes(row.username)),part)}
+  assert.ok((await seen({user:'the-owner'})).visits.length>0);await go(app,'users.save',{user:boss});
   assert.ok((await app.send('notices.get')).body.kinds.includes('signs')&&!(await partner.send('notices.get')).body.kinds.includes('signs'));await go(partner,'signout');
   await go(app,'users.save',{user:{id,username:'partner',name:'Partner',role:'Sales',permissions:[],sites:['T1'],active:false}});checks+=8;
  }

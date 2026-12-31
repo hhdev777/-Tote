@@ -222,6 +222,9 @@ themselves, once (**This device is mine**); what is done from it, under any logi
 kept, and "Show my own devices too" shows it. A device is known by a mark in its browser, not by its IP address, because a customer can share
 that address. Marking also moves the earlier visits of the same browser from the same address; "Not me" puts one back.
 
+Another administrator has the log without the owner: not what the owner did, nor from which devices, and they cannot mark a device. They
+cannot change the login of the owner either, its password least of all. In everything else an administrator is an administrator.
+
 ## Updates
 
 Each `npm run build` has its own number. Once the new build runs, every open page shows a banner within 20 seconds, once for each update,

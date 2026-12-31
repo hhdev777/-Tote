@@ -85,22 +85,23 @@ function whose(self:Request,visit:Json,mine:number){
 }
 /** The owner's own devices: what comes from them is kept, but stands apart. Earlier visits of the same device from the same place go with it. */
 export function mine(self:Request,r:Json,caller:Caller):Json{
- self.admin();if(r.stop!==undefined){self.set('DELETE FROM mine WHERE id = ?',Number(r.stop)||0);return {moved:0}}
+ self.onlyOwner();if(r.stop!==undefined){self.set('DELETE FROM mine WHERE id = ?',Number(r.stop)||0);return {moved:0}}
  if(!own(self,caller)){
   self.set('DELETE FROM mine WHERE id NOT IN (SELECT id FROM mine ORDER BY id DESC LIMIT 19)');caller.own=self.ownKey=randomBytes(32).toString('hex');
   self.set('INSERT INTO mine (key,agent,name,made) VALUES (?, ?, ?, ?)',digest(self.ownKey),caller.agent.slice(0,200),self.user!.name,self.now);
  }
  const before=self.rows('SELECT * FROM visits WHERE own = 0 AND ip = ? AND agent = ?',caller.ip,caller.agent.slice(0,200));for(const visit of before)whose(self,visit,1);return {moved:before.length};
 }
-export function setVisit(self:Request,r:Json):Json{self.admin();const visit=self.row('SELECT * FROM visits WHERE id = ?',Number(r.visit)||0);if(visit)whose(self,visit,r.own===true?1:0);return {}}
+export function setVisit(self:Request,r:Json):Json{self.onlyOwner();const visit=self.row('SELECT * FROM visits WHERE id = ?',Number(r.visit)||0);if(visit)whose(self,visit,r.own===true?1:0);return {}}
+const OWNER='(SELECT username FROM users ORDER BY id LIMIT 1)';
 export function log(self:Request,r:Json,caller:Caller):Json{
  self.admin();const day=(value:unknown,other:string)=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)?value:other,from=day(r.from,'0000-01-01'),to=day(r.to,'9999-12-31'),who=text(r.user);
- const within=(column:string)=>`date(${column},'unixepoch','localtime') BETWEEN ? AND ?`,mine="(? = '' OR username = ?)"+(r.mine===true?'':' AND own = 0'),visit=Number(r.visit)||0;
+ const within=(column:string)=>`date(${column},'unixepoch','localtime') BETWEEN ? AND ?`,owner=self.owner(),apart=owner?'':` AND own = 0 AND username <> ${OWNER}`,mine="(? = '' OR username = ?)"+(r.mine===true?'':' AND own = 0')+apart,visit=Number(r.visit)||0; // What the owner did is for the owner
  return {people:self.rows(`SELECT username, name, COUNT(*) AS visits, SUM(seconds) AS seconds, MAX(last) AS last, COUNT(DISTINCT ip) AS places FROM visits WHERE ${within('started')} AND ${mine} GROUP BY username ORDER BY seconds DESC, username`,from,to,who,who),
   visits:self.rows(`SELECT id,username,name,ip,agent,started,last,seconds,own,(SELECT a.did FROM acts a WHERE ${OF} AND a.did IN ('Signed in','Signed in with a link') ORDER BY a.id LIMIT 1) AS way,(SELECT count(*) FROM acts a WHERE ${OF}) AS steps FROM visits v WHERE ${within('started')} AND ${mine} ORDER BY id DESC LIMIT 500`,from,to,who,who),
-  acts:visit?self.rows(`SELECT a.id,a.time,a.username,a.name,a.ip,a.did,a.thing,a.detail FROM acts a, visits v WHERE v.id = ? AND ${OF} ORDER BY a.id LIMIT 1000`,visit):self.rows(`SELECT id,time,username,name,ip,did,thing,detail FROM acts WHERE ${within('time')} AND ${mine} ORDER BY id DESC LIMIT 1000`,from,to,who,who),
-  signs:self.owner()?self.rows(`SELECT * FROM signs WHERE ${within('last')}${r.mine===true?'':' AND own = 0'}${NOISE} ORDER BY last DESC, id DESC LIMIT 200`,from,to):[],
-  devices:self.rows('SELECT id,agent,name,made,key = ? AS this FROM mine ORDER BY id',digest(caller.own||''))};
+  acts:visit?self.rows(`SELECT a.id,a.time,a.username,a.name,a.ip,a.did,a.thing,a.detail FROM acts a, visits v WHERE v.id = ? AND ${OF}${owner?'':` AND v.own = 0 AND v.username <> ${OWNER}`} ORDER BY a.id LIMIT 1000`,visit):self.rows(`SELECT id,time,username,name,ip,did,thing,detail FROM acts WHERE ${within('time')} AND ${mine} ORDER BY id DESC LIMIT 1000`,from,to,who,who),
+  signs:owner?self.rows(`SELECT * FROM signs WHERE ${within('last')}${r.mine===true?'':' AND own = 0'}${NOISE} ORDER BY last DESC, id DESC LIMIT 200`,from,to):[],
+  devices:owner?self.rows('SELECT id,agent,name,made,key = ? AS this FROM mine ORDER BY id',digest(caller.own||'')):[]};
 }
 /** For the bell of the owner: the signs of copying since they last opened the log. */
 export function signs(self:Request):Json{

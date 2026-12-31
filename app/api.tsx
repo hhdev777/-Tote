@@ -1,7 +1,7 @@
 // © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {createContext,useCallback,useContext,useEffect,useState} from 'react';
-export type User={id?:number;username:string;name:string;role:string;permissions:string[];sites:string[];active:boolean;password?:string};
+export type User={id?:number;username:string;name:string;role:string;permissions:string[];sites:string[];active:boolean;password?:string;/** The login the company was created with. Nobody else changes it. */owner?:boolean};
 export type Company=Record<string,any>;
 export type Site={code:string;name:string;region:string;active:boolean;address?:string;phone?:string};
 export type Boot={state:'setup'|'signin'|'ready';/** An administrator looks at this account, and changes nothing. */looking?:boolean;/** The login the company was created with: only it is told of signs of copying. */owner?:boolean;company?:Company;user?:User;sites?:Site[];/** Of each region by its name, and of each category and brand by its code. */colors?:Record<string,Record<string,string>>;/** What one of each currency is worth today. */rates?:{code:string;name:string;rate:string;from:string}[];prefs?:Record<string,any>};

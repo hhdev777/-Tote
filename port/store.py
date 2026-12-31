@@ -589,7 +589,7 @@ class Request:
             return self.save_company(obj(r.get("company"), "Company"))
         if action == "users.list":
             self.admin()
-            return {"users": [person(row) for row in self.rows("SELECT * FROM users ORDER BY id")]}
+            return {"users": [{**person(row), **({"owner": True} if self.owner(row["id"]) else {})} for row in self.rows("SELECT * FROM users ORDER BY id")]}
         if action == "log.visit":
             return watch.set_visit(self, r)
         if action == "signs.list":
@@ -735,13 +735,13 @@ class Request:
             raise Refused("Only an administrator can do this", 403)
 
     def owner(self, user=None):
-        """Whose Tote this is: the login the company was created with. Another administrator does not see the signs of copying, and cannot become the owner."""
+        """Whose Tote this is: the login the company was created with. Another administrator does not see the signs of copying or what the owner did, and changes nothing of that login."""
         return bool(self.row("SELECT 1 AS n FROM users WHERE id = ? AND role = ? AND id = (SELECT MIN(id) FROM users)", self.user["id"] if user is None else user, ADMIN))
 
     def only_owner(self):
         self.admin()
         if not self.owner():
-            raise Refused("Only the owner can see this", 403)
+            raise Refused("Only the owner can do this", 403)
 
     def signed_in(self, token):
         found = self.row("SELECT users.* FROM sessions JOIN users ON users.id = sessions.user WHERE token = ? AND expires > ? AND active = 1", digest(token), self.now)
@@ -857,10 +857,18 @@ class Request:
     def save_user(self, given, token):
         if given.get("id") is None:
             return {"user": self.find(self.write(given))}
-        user = self.write(given, self.find(given["id"])["id"])
+        before = self.find(given["id"])
+        if self.owner(before["id"]) and not self.owner():
+            raise Refused("This is the account of the owner. Only the owner can change it", 403)
+        user = self.write(given, before["id"])
         after = self.find(user)
         if user == self.user["id"] and (not after["active"] or after["role"] != ADMIN):
             raise Refused("You cannot remove your own administrator access")
+        if self.owner(user) and after["username"] != before["username"]:
+            for table in ("visits", "acts"):  # Under the old login, others would see it
+                self.db.execute(f"UPDATE {table} SET username = ? WHERE username = ?", (after["username"], before["username"]))
+        if user == self.user["id"]:
+            self.user = after  # The log writes this change under the login of now
         if not after["active"] or given.get("password") or after["role"] == ADMIN:
             self.stop_link(user)
         if not after["active"] or given.get("password"):

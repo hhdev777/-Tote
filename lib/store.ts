@@ -249,7 +249,7 @@ export class Request{
    case 'password.change':return this.changePassword(r,token);
    case 'company.get':this.admin();return {company:this.company};
    case 'company.save':this.admin();return this.saveCompany(object(r.company,'Company'));
-   case 'users.list':this.admin();return {users:this.rows('SELECT * FROM users ORDER BY id').map(person)};
+   case 'users.list':this.admin();return {users:this.rows('SELECT * FROM users ORDER BY id').map(row=>({...person(row),...(this.owner(row.id)?{owner:true}:{})}))};
    case 'log.visit':return setVisit(this,r);
    case 'signs.list':return signs(this);
    case 'signs.seen':return signsSeen(this);
@@ -317,9 +317,9 @@ export class Request{
  can(permission:string){return !!this.user&&(this.user.role===ADMIN||this.user.permissions.includes(permission))}
  need(permission:string){if(!PERMISSIONS.includes(permission))no('This is not possible here');if(!this.can(permission))no('You are not authorised to do this. Ask an administrator for access.',403)}
  admin(){if(this.user?.role!==ADMIN)no('Only an administrator can do this',403)}
- /** Whose Tote this is: the login the company was created with. Another administrator does not see the signs of copying, and cannot become the owner. */
+ /** Whose Tote this is: the login the company was created with. Another administrator does not see the signs of copying or what the owner did, and changes nothing of that login. */
  owner(id=this.user?.id):boolean{return id!==undefined&&!!this.row('SELECT 1 AS n FROM users WHERE id = ? AND role = ? AND id = (SELECT MIN(id) FROM users)',id,ADMIN)}
- onlyOwner(){this.admin();if(!this.owner())no('Only the owner can see this',403)}
+ onlyOwner(){this.admin();if(!this.owner())no('Only the owner can do this',403)}
  private signedIn(token:string):User|null{
   const found=this.row('SELECT users.* FROM sessions JOIN users ON users.id = sessions.user WHERE token = ? AND expires > ? AND active = 1',digest(token),this.now);
   return found?person(found):null;
@@ -387,8 +387,11 @@ export class Request{
  }
  private saveUser(given:Json,token:string):Json{
   if(given.id===undefined||given.id===null)return {user:this.find(this.write(given))};
-  const before=this.find(given.id),id=this.write(given,before.id),after=this.find(id);
+  const before=this.find(given.id);if(this.owner(before.id!)&&!this.owner())no('This is the account of the owner. Only the owner can change it',403);
+  const id=this.write(given,before.id),after=this.find(id);
   if(id===this.user!.id&&(!after.active||after.role!==ADMIN))no('You cannot remove your own administrator access');
+  if(this.owner(id)&&after.username!==before.username)for(const table of ['visits','acts'])this.set(`UPDATE ${table} SET username = ? WHERE username = ?`,after.username,before.username); // Under the old login, others would see it
+  if(id===this.user!.id)this.user=after; // The log writes this change under the login of now
   if(!after.active||given.password||after.role===ADMIN)this.stopLink(id);
   if(!after.active||given.password){this.set('DELETE FROM sessions WHERE user = ? AND token <> ?',id,digest(token));this.set('DELETE FROM devices WHERE user = ?',id)}
   return {user:after};

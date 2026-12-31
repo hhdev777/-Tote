@@ -234,7 +234,7 @@ def whose(self, visit, ours):
 
 def mine(self, r, caller):
     """The owner's own devices: what comes from them is kept, but stands apart. Earlier visits of the same device from the same place go with it."""
-    self.admin()
+    self.only_owner()
     if "stop" in r:
         self.db.execute("DELETE FROM mine WHERE id = ?", (number(r["stop"]),))
         return {"moved": 0}
@@ -249,11 +249,14 @@ def mine(self, r, caller):
 
 
 def set_visit(self, r):
-    self.admin()
+    self.only_owner()
     visit = self.row("SELECT * FROM visits WHERE id = ?", number(r.get("visit")))
     if visit:
         whose(self, visit, 1 if r.get("own") is True else 0)
     return {}
+
+
+OWNER = "(SELECT username FROM users ORDER BY id LIMIT 1)"
 
 
 def log(self, r, caller):
@@ -268,13 +271,14 @@ def log(self, r, caller):
     def found(sql, *values):
         return [dict(row) for row in self.rows(sql, *values)]
 
-    start, end, who, mine = day(r.get("from"), "0000-01-01"), day(r.get("to"), "9999-12-31"), text(r.get("user")), "(? = '' OR username = ?)" + ("" if r.get("mine") is True else " AND own = 0")
+    owner = self.owner()  # What the owner did is for the owner
+    start, end, who, mine = day(r.get("from"), "0000-01-01"), day(r.get("to"), "9999-12-31"), text(r.get("user")), "(? = '' OR username = ?)" + ("" if r.get("mine") is True else " AND own = 0") + ("" if owner else f" AND own = 0 AND username <> {OWNER}")
     visit, apart = number(r.get("visit")), "" if r.get("mine") is True else " AND own = 0"
     return {"people": found(f"SELECT username, name, COUNT(*) AS visits, SUM(seconds) AS seconds, MAX(last) AS last, COUNT(DISTINCT ip) AS places FROM visits WHERE {within('started')} AND {mine} GROUP BY username ORDER BY seconds DESC, username", start, end, who, who),
             "visits": found(f"SELECT id,username,name,ip,agent,started,last,seconds,own,(SELECT a.did FROM acts a WHERE {OF} AND a.did IN ('Signed in','Signed in with a link') ORDER BY a.id LIMIT 1) AS way,(SELECT count(*) FROM acts a WHERE {OF}) AS steps FROM visits v WHERE {within('started')} AND {mine} ORDER BY id DESC LIMIT 500", start, end, who, who),
-            "acts": found(f"SELECT a.id,a.time,a.username,a.name,a.ip,a.did,a.thing,a.detail FROM acts a, visits v WHERE v.id = ? AND {OF} ORDER BY a.id LIMIT 1000", visit) if visit else found(f"SELECT id,time,username,name,ip,did,thing,detail FROM acts WHERE {within('time')} AND {mine} ORDER BY id DESC LIMIT 1000", start, end, who, who),
-            "signs": found(f"SELECT * FROM signs WHERE {within('last')}{apart} ORDER BY last DESC, id DESC LIMIT 200", start, end) if self.owner() else [],
-            "devices": found("SELECT id,agent,name,made,key = ? AS this FROM mine ORDER BY id", digest(caller.get("own", "")))}
+            "acts": found(f"SELECT a.id,a.time,a.username,a.name,a.ip,a.did,a.thing,a.detail FROM acts a, visits v WHERE v.id = ? AND {OF}{'' if owner else f' AND v.own = 0 AND v.username <> {OWNER}'} ORDER BY a.id LIMIT 1000", visit) if visit else found(f"SELECT id,time,username,name,ip,did,thing,detail FROM acts WHERE {within('time')} AND {mine} ORDER BY id DESC LIMIT 1000", start, end, who, who),
+            "signs": found(f"SELECT * FROM signs WHERE {within('last')}{apart} ORDER BY last DESC, id DESC LIMIT 200", start, end) if owner else [],
+            "devices": found("SELECT id,agent,name,made,key = ? AS this FROM mine ORDER BY id", digest(caller.get("own", ""))) if owner else []}
 
 
 def signs(self):
