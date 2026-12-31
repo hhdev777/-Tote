@@ -168,7 +168,8 @@ computer; what is entered in one does not appear in the other. The real company 
 Setup, **User log** (administrators): who, from which IP address and device, how long the app was open and in use, and what they did. Kept for
 180 days. The bell warns of signs of copying: copying tools, looking for source files, another site calling the app, reading faster than a
 person, many downloads, long copied texts, the page source or developer tools. These are signs, not proof. Nobody can be stopped from
-photographing a screen, and what a browser shows can be copied; the code that works out the figures never leaves the computer that runs Tote.
+photographing a screen, and what a browser shows can be copied; the code that works out the figures is never
+sent to a browser.
 
 ## Updates
 
@@ -176,5 +177,8 @@ Each `npm run build` has its own number. Once the new build runs, every open pag
 with a button that loads it.
 
 ## Rights
+
+This is not open-source software: being able to read the code here gives no permission to use, copy or change it. To report a security
+problem, see `SECURITY.md`.
 
 © 2026 Haitham Hoballah. All rights reserved. See `LICENSE` and `NOTICE`. The works of others are listed in `LICENSES.md`.
