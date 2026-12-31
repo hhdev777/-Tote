@@ -62,11 +62,6 @@
 .cw .cw-access td{height:32px}
 :is(.cw,.ta-set) :is(.cw-access,.cw-tick) input{flex:none;width:18px;height:18px;min-height:0}
 /* The areas follow one another down the columns, in the order of the menu, so that no column is left empty */
-.cw-home{columns:240px;column-gap:16px;margin-bottom:-16px}
-.cw .cw-home .sf-section{margin:0 0 16px;break-inside:avoid}
-.cw-home h3{margin:8px 0 2px;color:#595959;font:700 13px/18px var(--sx-ui);overflow-wrap:anywhere}
-.cw-home h4{margin:4px 0 0;color:#595959;font:400 12px/18px var(--sx-ui);overflow-wrap:anywhere}
-.cw-home .sf-section button{display:block;width:100%;padding:5px 0;border-top:1px solid var(--sx-line);color:var(--sx-brand);font:400 14px/21px var(--sx-ui);text-align:left;overflow-wrap:anywhere}
 /* Sign in: the Tote logo over a white card. */
 .sf.cw-door{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;height:auto;min-height:100dvh;padding:16px;background:#eef0fb}
 .cw-tote{display:block;flex:none;width:min(200px,60%);height:auto;margin:0 auto}
