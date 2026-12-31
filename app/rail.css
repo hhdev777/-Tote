@@ -22,6 +22,7 @@
 .ra-own label{display:flex;flex:1;align-items:center;gap:8px;min-width:0;min-height:34px;padding:0 8px}
 .ra-own>div button{display:grid;place-items:center;width:28px;height:28px;border-radius:6px;color:#0010d0}
 .ra-own>div button:disabled{opacity:.3}
+.ra-own select{box-sizing:border-box;width:calc(100% - 16px);min-height:36px;margin:8px 8px 0;padding:0 8px;border:1px solid #668494;border-radius:4px;background:#fff;font:inherit}
 .ra-own footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .ra-own footer .sx-pill{min-height:32px;padding:0 14px;border:1px solid #0010d0;border-radius:16px;color:#0010d0;font-weight:700}
 .ra-own footer .cw-main{background:#0010d0;color:#fff}

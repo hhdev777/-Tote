@@ -1,6 +1,7 @@
 // © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 // What the figures say: stock, expiry, statements, activity, alerts, margins and the CEO table.
 // port/reports.py is the same code in Python: change both together (scripts/check-flow.mjs compares them).
+import {alerts,alertsSeen} from './notices';
 import {count,dateOf,divide,flowOf,LISTED,marks,own,Refused,type Request,saved,text,today,UNIT,words} from './store';
 
 type Json=Record<string,any>;
@@ -23,9 +24,10 @@ const held=(self:Request,sites:string[])=>new Map<string,bigint>(self.big(`SELEC
 /** What customers ordered and did not get yet, and what suppliers still have to bring, in units. */
 function promised(self:Request,sites:string[]):[Map<string,bigint>,Map<string,bigint>]{
  const ordered=new Map<string,bigint>(),coming=new Map<string,bigint>();
- for(const [kind,found] of [['order',ordered],['porder',coming],['delivery',ordered]] as [string,Map<string,bigint>][])for(const row of self.rows(`SELECT payload FROM documents WHERE kind = ? AND site IN (${marks(sites)})`,kind,...sites)){
-  const document=JSON.parse(row.payload);if(kind==='delivery'?document.validated:document.closed||document.category!=='Normal')continue;
-  for(const line of document.lines){const key=`${line.product}\n${document.site}`;found.set(key,(found.get(key)??ZERO)+(saved(line.quantity)-(kind==='delivery'?ZERO:saved(line.delivered)))*BigInt(line.size))}
+ for(const [kind,found] of [['order',ordered],['porder',coming],['delivery',ordered]] as [string,Map<string,bigint>][])for(const row of self.rows(`SELECT payload FROM documents WHERE kind = ? AND (site IN (${marks(sites)})${kind==='porder'?` OR json_extract(payload,'$.from') IN (${marks(sites)})`:''})`,kind,...sites,...(kind==='porder'?sites:[]))){
+  const document=JSON.parse(row.payload);if(kind==='delivery'?document.validated:document.closed||document.category==='Direct invoicing')continue;
+  // What a branch ordered from the head office comes to the branch, and is ordered at the head office
+  for(const line of document.lines)for(const [site,sums] of [[document.site,found],...(document.from?[[document.from,ordered]]:[])] as [string,Map<string,bigint>][])if(sites.includes(site)){const key=`${line.product}\n${site}`;sums.set(key,(sums.get(key)??ZERO)+(saved(line.quantity)-(kind==='delivery'?ZERO:saved(line.delivered)))*BigInt(line.size))}
  }
  return [ordered,coming];
 }
@@ -111,23 +113,16 @@ function activity(self:Request,r:Json):Json{
  return {total:self.row(`SELECT count(*) AS n ${where}`,...values)!.n,events:self.rows(`SELECT * ${where} ORDER BY id DESC LIMIT ?`,...values,LISTED).map(row=>told(self,row))};
 }
 /** What needs doing now: goods that expire, stock that is too low, and discounts to approve. */
-function pending(self:Request,sites:string[]):Json{
- const now={expired:0,expiring:0,short:0,discounts:0};
+export function pending(self:Request,sites:string[]):Json{
+ const now={expired:0,expiring:0,short:0,discounts:0,branches:0};
  if(self.can('stock.view')){
   for(const row of batches(self,sites,away(self.company!.expiryDays)))now[row.expiry<today()?'expired':'expiring']++;
   const there=held(self,sites);for(const p of self.all('products'))if(p.active)for(const [site,wanted] of Object.entries(p.minimums) as [string,string][])if(sites.includes(site)&&(there.get(`${p.code}\n${site}`)??ZERO)<saved(wanted))now.short++;
  }
  if(self.can('discounts.validate'))now.discounts=self.row(`SELECT count(*) AS n FROM documents WHERE kind = 'invoice' AND json_extract(payload,'$.askedDiscount.state') = 'Waiting' AND site IN (${marks(sites)})`,...sites)!.n;
+ if(self.can('transfers.create'))now.branches=self.row(`SELECT count(*) AS n FROM documents WHERE kind = 'porder' AND json_extract(payload,'$.from') IN (${marks(sites)}) AND ${WAITING[0][2]}`,...sites)!.n;
  return now;
 }
-/** The bell: what happened that this person may know about, and what needs doing now. */
-function alerts(self:Request):Json{
- const sites=self.mine(),wanted=["type IN ('Discount approved','Discount refused') AND person = ?"],now=pending(self,sites),days=self.company!.expiryDays;
- if(self.can('invoices.view'))wanted.push("type IN ('Created','Posted') AND kind = 'invoice'");if(self.can('orders.view'))wanted.push("type = 'Samples'");if(self.can('discounts.validate'))wanted.push("type = 'Discount asked'");
- const where=`FROM events WHERE (${wanted.map(one=>`(${one})`).join(' OR ')}) AND site IN (${marks(sites)})`,values=[self.user!.username,...sites],seen=self.row("SELECT value FROM prefs WHERE user = ? AND key = 'seen'",self.user!.id);
- return {events:self.rows(`SELECT * ${where} ORDER BY id DESC LIMIT 50`,...values).map(row=>told(self,row)),now,days,unread:self.row(`SELECT count(*) AS n ${where} AND id > ?`,...values,seen?JSON.parse(seen.value):0)!.n};
-}
-function alertsSeen(self:Request,r:Json):Json{self.keepPref('seen',String(count(String(r.id),'Alert',0,999999999)));return {}}
 function discounts(self:Request,r:Json):Json{
  self.need('discounts.view');const sites=self.scope(r);
  return {documents:self.rows(`SELECT payload FROM documents WHERE kind = 'invoice' AND json_extract(payload,'$.askedDiscount.state') IS NOT NULL AND date BETWEEN ? AND ? AND site IN (${marks(sites)}) ORDER BY id DESC LIMIT ?`,...period(r),...sites,LISTED).map(row=>self.named(JSON.parse(row.payload)))};
@@ -196,7 +191,7 @@ function cashiers(self:Request,r:Json):Json{
 /** The balance of one account in the posted journals. */
 const balanceOf=(self:Request,account:string,sites:string[])=>self.rows(`SELECT debit,credit FROM entries WHERE account = ? AND site IN (${marks(sites)})`,account,...sites).reduce((sum,row)=>sum+saved(row.debit)-saved(row.credit),ZERO);
 const best=(self:Request,by:'product'|'customer'|'site',table:string,most:number,from:string,to:string,sites:string[],party='')=>self.big(`SELECT ${by} AS code,sum(net) AS net,sum(quantity) AS quantity FROM sales WHERE date BETWEEN ? AND ? AND (? = '' OR customer = ?) AND site IN (${marks(sites)}) GROUP BY ${by} ORDER BY sum(net) DESC,${by} LIMIT ?`,from,to,party,party,...sites,most).map(row=>({code:row.code,name:self.record(table,row.code)?.name||'',net:text(row.net),quantity:text(row.quantity)}));
-const WAITING=[['deliveries.create','order',"json_extract(payload,'$.category') = 'Normal' AND json_extract(payload,'$.closed') = 0 AND EXISTS (SELECT 1 FROM json_each(payload,'$.lines') WHERE CAST(json_extract(value,'$.delivered') AS REAL) < CAST(json_extract(value,'$.quantity') AS REAL))"],
+const WAITING=[['deliveries.create','order',"json_extract(payload,'$.category') <> 'Direct invoicing' AND json_extract(payload,'$.closed') = 0 AND EXISTS (SELECT 1 FROM json_each(payload,'$.lines') WHERE CAST(json_extract(value,'$.delivered') AS REAL) < CAST(json_extract(value,'$.quantity') AS REAL))"],
   ['deliveries.validate','delivery',"json_extract(payload,'$.validated') = 0"],['invoices.create','delivery',"json_extract(payload,'$.validated') = 1 AND json_extract(payload,'$.bill') = '' AND EXISTS (SELECT 1 FROM json_each(payload,'$.lines') WHERE CAST(json_extract(value,'$.deducted') AS REAL) < CAST(json_extract(value,'$.quantity') AS REAL))"],
   ['invoices.post','invoice',"json_extract(payload,'$.posted') = 0"],['payments.post','payment',"json_extract(payload,'$.posted') = 0"],['expenses.post','expense',"json_extract(payload,'$.posted') = 0"],['registers.modify','register',"json_extract(payload,'$.state') = 'Open'"]];
 /** The figures of the home page, each only for those who may see what it comes from. */

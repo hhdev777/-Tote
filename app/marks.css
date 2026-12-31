@@ -1,0 +1,37 @@
+/* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
+.mk{position:relative;flex:none;align-items:center;height:100%}
+.application .mk button{display:grid;place-items:center}
+.application .mk .mk-star{width:32px;height:100%;color:#0010d0}
+.application .mk .mk-star:disabled{color:#a3a3a3}
+.application .mk .mk-arrow{width:24px;height:100%;color:#404040}
+.mk>button:not(:disabled):hover,.mk-arrow[aria-expanded=true]{background:#e6e9fd}
+.mk-list{position:fixed;z-index:70;top:82px;right:8px;width:min(300px,calc(100vw - 16px));max-height:calc(100dvh - 96px);overflow:auto;padding:8px;border:1px solid #cfd9df;border-radius:8px;background:#fff;box-shadow:0 8px 24px #0003}
+.application .mk .mk-list button{display:block;width:100%;min-height:34px;padding:7px 8px;border-radius:6px;font:400 14px/20px OpenSans,sans-serif;text-align:left;overflow-wrap:anywhere}
+.mk-list button:is(:hover,:focus-visible){background:#e6e9fd;color:#0010d0}
+.mk-list hr{margin:4px 8px;border:0;border-top:1px solid #dce2e5}
+.mk-list p{margin:8px;color:#595959;font:400 14px/20px OpenSans,sans-serif}
+.mk-list footer{margin-top:4px;padding-top:4px;border-top:1px solid #dce2e5}
+.application .mk .mk-list footer button{color:#0010d0;font-weight:700}
+.mk-manage{box-sizing:border-box;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 32px);margin:auto;padding:16px;overflow:auto;border:0;border-radius:8px;background:#fff;color:#191919;font:400 14px/20px OpenSans,sans-serif;container-type:inline-size}
+.mk-manage::backdrop{background:#0006}
+.mk-manage header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mk-manage h2{margin:0;font:700 18px/24px OpenSans,sans-serif}
+.mk-manage p{margin:4px 0 12px;color:#595959}
+.mk-row{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;min-width:0;padding:4px 0;border-top:1px solid #eceff1}
+.mk-row>i{flex:none;color:#668494;cursor:grab}
+.mk-row>span,.mk-row>form{flex:1 1 150px;min-width:0;overflow-wrap:anywhere}
+.mk-row input{box-sizing:border-box;width:100%;min-height:32px;padding:0 8px;border:1px solid #0010d0;border-radius:4px;font:inherit}
+.mk-row .mk-line{height:0;border-top:2px solid #99adb7}
+.mk-held{opacity:.4}
+.mk-tools{display:flex;flex:none;margin-left:auto}
+.mk-tool{display:grid;place-items:center;width:32px;height:32px;border-radius:6px;color:#0010d0}
+.mk-tool:hover{background:#e6e9fd}
+.mk-tool:disabled{opacity:.3}
+.mk-manage footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.mk-manage footer .sx-pill{min-height:36px;padding:0 18px;border:1px solid #0010d0;border-radius:18px;color:#0010d0;font-weight:700}
+.mk-manage footer .cw-main{background:#0010d0;color:#fff}
+.cw-nobar{--tote-header-height:48px}
+.cw-nobar :is(.ta-panel,.mk-list){top:52px}
+@media(max-width:770px){.cw-nobar{--tote-header-height:54px}.mk-bar{display:none!important}.cw-nobar :is(.ta-panel,.mk-list),.mk-list{top:58px}}
+@media(max-width:480px){.application .mk .mk-star{width:26px}.application .mk .mk-arrow{width:18px}}
+@media print{.mk{display:none!important}}

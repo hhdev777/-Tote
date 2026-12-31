@@ -44,7 +44,7 @@ TABLES = {"customers": "Customer", "suppliers": "Supplier", "products": "Product
 CREDITS, KEPT = ("Free", "Controlled", "Blocked"), ("Asset", "Liability", "Equity", "Income", "Expense")
 METHODS = ("Cash", "Bank transfer", "Card", "POS1", "POS2", "POS3", "Cheque")  # How money is received or paid. Cash goes through the cash register of the person who takes it.
 LONG = 4000  # What a person's own choices on a screen may take
-PREFS = {**dict.fromkeys(("ceo", "sites", "home", "dash", "rail", "cards", "map", "exec"), LONG), "board": 20000}  # What people set up for themselves, and how long it may be
+PREFS = {**dict.fromkeys(("ceo", "sites", "home", "dash", "rail", "cards", "map", "exec"), LONG), "marks": 20000, "board": 20000}  # What people set up for themselves, and how long it may be
 LISTED = 500
 COUNTED = 2000  # Lines on one stock count or price list
 
@@ -195,18 +195,18 @@ def mail_of(given):
     on = given.get("on") is True
     host, sender = words(given.get("host"), "Mail server", 200, on), mail(given.get("from"))
     copy = [mail(one) for one in re.split(r"[\s,;]+", words(given.get("copy"), "Send to", 500)) if one]
-    customers, security = given.get("customers") is True, given.get("security") or "STARTTLS"
+    customers, people, security = given.get("customers") is True, given.get("people") is True, given.get("security") or "STARTTLS"
     if host and not re.fullmatch(r"[A-Za-z0-9.-]+", host):
         raise Refused("Mail server is not valid")
     if security not in ("STARTTLS", "TLS", "None"):
         raise Refused("Choose how the mail server is secured")
     if on and not sender:
         raise Refused("Enter the email address the emails come from")
-    if on and not copy and not customers:
+    if on and not copy and not customers and not people:
         raise Refused("Choose who gets the emails")
     if len(copy) > 10:
         raise Refused("Enter at most 10 addresses")
-    return {"on": on, "host": host, "port": count(given.get("port") or "587", "Mail port", 1, 65535), "security": security, "user": words(given.get("user"), "Mail user", 200), "from": sender, "copy": ", ".join(copy), "customers": customers}
+    return {"on": on, "host": host, "port": count(given.get("port") or "587", "Mail port", 1, 65535), "security": security, "user": words(given.get("user"), "Mail user", 200), "from": sender, "copy": ", ".join(copy), "customers": customers, "people": people}
 
 
 def company_of(given):
@@ -243,7 +243,7 @@ def company_of(given):
         "email": mail(given.get("email")), "registrationNumber": words(given.get("registrationNumber"), "Registration number", 40),
         "taxNumber": words(given.get("taxNumber"), "Tax number", 40), "website": words(given.get("website"), "Website", 120), "installPhone": words(given.get("installPhone"), "Phone for installation", 40),
         "deliveryPhone": words(given.get("deliveryPhone"), "Phone for delivery", 40), "supportPhone": words(given.get("supportPhone"), "Phone for complaints", 80), "invoiceTerms": words(given["invoiceTerms"], "Text at the foot of invoices", 1000) if "invoiceTerms" in given else INVOICE_TERMS, "country": country, "currency": currency, "fiscalYearStart": start, "site": site,
-        "siteName": words(given.get("siteName"), "Site name", 80, True), "prefixes": prefixes, "expiryDays": count(given.get("expiryDays") or "90", "Days of warning before expiry", 1, 3650),
+        "headOffice": words(given.get("headOffice"), "Head office", 5).upper(), "siteName": words(given.get("siteName"), "Site name", 80, True), "prefixes": prefixes, "expiryDays": count(given.get("expiryDays") or "90", "Days of warning before expiry", 1, 3650),
         **{key: account(key, name) for key, name in ACCOUNTS.items()}, "mail": mail_of(obj(given.get("mail") or {}, "Email")),
     }
 
@@ -262,7 +262,7 @@ def person(row):
             "permissions": json.loads(row["permissions"]), "sites": json.loads(row["sites"]), "active": bool(row["active"])}
 
 
-NORMAL, DIRECT = "Normal", "Direct invoicing"
+NORMAL, DIRECT, BRANCH = "Normal", "Direct invoicing", "Head office"
 
 
 def flow_of(d):
@@ -356,12 +356,13 @@ def marks(values):
 
 
 # What the documents leave behind. The rest is set up once: products, customers, prices, users.
-CLEARED = ("documents", "movements", "stock", "costs", "sales", "entries", "events", "counters", "counting", "periods", "mails")
+CLEARED = ("documents", "movements", "stock", "costs", "sales", "entries", "events", "counters", "counting", "periods", "mails", "notices", "outbox")
 
 
 class Store:
     def __init__(self, path=None):
         self.path = Path(path or database_path())
+        self.leaves = False  # Whether something waits to be sent (port/push.py)
 
     def handle(self, request, token="", caller=watch.NOBODY_THERE):
         """Carry out one request and give (status, body, token). Everything it changes is kept, or nothing."""
@@ -378,6 +379,26 @@ class Store:
             return 200, {}, None
         if self.path.exists():
             self.within(work)
+
+    def quiet(self, work):
+        """Work of the app itself, for nobody in particular. Nothing happens before there is a company."""
+        def run(one):
+            if one.company:
+                work(one)
+            return 200, {}, None
+        if self.path.exists():
+            self.within(run)
+
+    def clock(self):
+        """What the clock brings. Tells whether anything waits to be sent."""
+        waits = []
+
+        def work(one):
+            notices.tick(one)
+            notices.gather(one)
+            waits.append(one.leaves or bool(one.row("SELECT 1 AS n FROM outbox WHERE state = 'Waiting' LIMIT 1")))
+        self.quiet(work)
+        return any(waits)
 
     def within(self, work, refused=lambda one, error: None):
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -407,6 +428,8 @@ class Store:
             ):
                 db.execute(f"CREATE TABLE IF NOT EXISTS {table}")
             db.execute("CREATE INDEX IF NOT EXISTS sales_date ON sales (date)")
+            for one in notices.TABLES:
+                db.execute(f"CREATE TABLE IF NOT EXISTS {one}")
             for one in watch.TABLES:
                 db.execute(f"CREATE {one}")
             db.execute("BEGIN IMMEDIATE")
@@ -414,6 +437,7 @@ class Store:
             try:
                 reply = work(one)
                 db.execute("COMMIT")
+                self.leaves = one.leaves
                 return reply
             except Refused as error:
                 db.execute("ROLLBACK")
@@ -428,7 +452,7 @@ class Store:
 
 class Request:
     def __init__(self, db, now, path):
-        self.db, self.now, self.path, self.user = db, now, path, None
+        self.db, self.now, self.path, self.user, self.leaves = db, now, path, None, False  # leaves: something was left for the phone or email of someone
         company = self.stored("SELECT payload FROM company")
         self.company = company and {"cashAccount": "", "website": "", "installPhone": "", "deliveryPhone": "", "supportPhone": "", "invoiceTerms": INVOICE_TERMS, **company}  # A company from before the cash registers has no cash account
 
@@ -453,6 +477,10 @@ class Request:
                 watch.sign(self, caller, "Guesses passwords", who["username"] if who else "")
         elif status == 200 and self.user and not (action == "clear" and r.get("what") == "all"):
             watch.watched(self, r, body, digest(fresh or token), caller)
+        if status == 200 and self.company and not (action == "clear" and r.get("what") == "all"):
+            notices.gather(self)
+            if action == "alerts":
+                notices.tick(self)
         return reply
 
     def answer(self, r, token, caller):
@@ -472,6 +500,9 @@ class Request:
         if action == "signout":
             self.db.execute("DELETE FROM sessions WHERE token = ?", (digest(token),))
             return 200, {}, ""
+        if action in ("device.read", "device.do"):
+            self.user = None
+            return 200, notices.by_device(self, r), None
         if not self.user:
             raise Refused("Sign in first", 401)
         if action == "clear":
@@ -559,6 +590,8 @@ class Request:
             return {"document": self.ask(r) if action == "discount.ask" else self.decide(r)}
         if action == "prefs.save":
             return self.prefer(r)
+        if action in NOTICES:
+            return NOTICES[action](self, r)
         if action == "rates.today":
             self.need("currencies.modify")
             return self.rate_today(r)
@@ -647,7 +680,7 @@ class Request:
         part = lambda *keys: {key: self.company[key] for key in keys}
         if not self.user:
             return {"state": "signin", "company": part("name", "logo")}
-        return {"state": "ready", "company": part("name", "logo", "currency", "site", "siteName", "legalName", "address", "phone", "email", "registrationNumber", "taxNumber", "website", "installPhone", "deliveryPhone", "supportPhone", "invoiceTerms", "customerAccount", "supplierAccount", "bankAccount", "cashAccount", "expiryDays", "fiscalYearStart"), "user": self.user,
+        return {"state": "ready", "company": part("name", "logo", "currency", "site", "siteName", "legalName", "address", "phone", "email", "registrationNumber", "taxNumber", "website", "installPhone", "deliveryPhone", "supportPhone", "invoiceTerms", "customerAccount", "supplierAccount", "bankAccount", "cashAccount", "expiryDays", "fiscalYearStart") | {"headOffice": self.company.get("headOffice") or "", "headOfficeName": (self.record("sites", self.company.get("headOffice") or "") or {}).get("name", "")}, "user": self.user,
                 "sites": [{**{key: site[key] for key in ("code", "name", "region", "active")}, "address": site.get("address") or "", "phone": site.get("phone") or ""} for site in self.all("sites") if site["code"] in self.mine()],
                 "rates": self.rates_now(),
                 "prefs": {row["key"]: json.loads(row["value"]) for row in self.rows("SELECT key,value FROM prefs WHERE user = ? ORDER BY key", self.user["id"])}}
@@ -672,6 +705,8 @@ class Request:
                 self.save_record(table, {**given_record, "active": True}, True)
         if r.get("sites") and not self.record("sites", company["site"]):
             raise Refused("The first branch must be one of the branches")
+        if company["headOffice"] and not self.record("sites", company["headOffice"]) and company["headOffice"] != company["site"]:
+            raise Refused("The head office must be one of the branches")
         self.chart()
         user = self.write({"username": given.get("username"), "name": given.get("name"), "role": ADMIN, "permissions": [], "active": True, "password": given.get("password")})
         self.user = self.find(user)
@@ -735,6 +770,7 @@ class Request:
             self.stop_link(user)
         if not after["active"] or given.get("password"):
             self.db.execute("DELETE FROM sessions WHERE user = ? AND token <> ?", (user, digest(token)))
+            self.db.execute("DELETE FROM devices WHERE user = ?", (user,))
         return {"user": after}
 
     # A link that signs one person in for some days, without a password. Only its digest is kept, so it shows once
@@ -756,6 +792,7 @@ class Request:
         """Ends the link of someone, and whoever is signed in with it: their session ends at the same second as the link."""
         self.db.execute("DELETE FROM sessions WHERE user = ? AND expires IN (SELECT expires FROM links WHERE user = ?)", (user, user))
         self.db.execute("DELETE FROM links WHERE user = ?", (user,))
+        self.db.execute("DELETE FROM devices WHERE user = ? AND ends > 0", (user,))
 
     def by_link(self, r):
         given = r["link"] if isinstance(r.get("link"), str) and re.fullmatch("[0-9a-f]{64}", r["link"]) else ""
@@ -792,11 +829,11 @@ class Request:
                 raise Refused("The copy could not be made, so nothing was cleared")
         finally:
             made.close()
-        for table in (*CLEARED, *((*TABLES, "company", "users", "sessions", "failures", "links", "prefs", "visits", "acts", "signs") if everything else ())):
+        for table in (*CLEARED, *((*TABLES, "company", "users", "sessions", "failures", "links", "prefs", "visits", "acts", "signs", "devices", "pushkey") if everything else ())):
             self.db.execute(f"DELETE FROM {table}")
         if everything:
             return 200, {"copy": str(copy)}, ""
-        self.db.execute("DELETE FROM prefs WHERE key NOT IN (" + ",".join(f"'{key}'" for key in PREFS) + ")")  # What the bell had shown is gone
+        self.db.execute("DELETE FROM prefs WHERE key NOT IN (" + ",".join(f"'{key}'" for key in (*PREFS, "notify")) + ")")  # What the bell had shown is gone
         return 200, {"copy": str(copy)}, None
 
     def change_password(self, r, token):
@@ -805,6 +842,7 @@ class Request:
             raise Refused("The current password is wrong")
         self.db.execute("UPDATE users SET password=? WHERE id=?", (new_password(r.get("password")), user))
         self.db.execute("DELETE FROM sessions WHERE user = ? AND token <> ?", (user, digest(token)))
+        self.db.execute("DELETE FROM devices WHERE user = ?", (user,))
         return {}
 
     def prefer(self, r):
@@ -825,6 +863,8 @@ class Request:
             raise Refused("The currency cannot change once there are documents")
         if company["site"] != self.company["site"] and not self.record("sites", company["site"]):
             raise Refused(f"Branch {company['site']} does not exist")
+        if company["headOffice"] and not self.record("sites", company["headOffice"]):
+            raise Refused(f"Branch {company['headOffice']} does not exist")
         self.db.execute("UPDATE company SET payload = ?", (dump(company),))
         self.company = company
         self.chart()
@@ -1019,7 +1059,7 @@ class Request:
         found = self.stored("SELECT payload FROM documents WHERE number = ? AND kind = ?", str(number if number is not None else ""), kind)
         if not found:
             raise Refused(f"This {KINDS[kind]['title'].lower()} does not exist", 404)
-        if not {found["site"], found.get("to")} & {*self.mine()}:  # A transfer is also seen where the goods arrive
+        if not {found["site"], found.get("to"), found.get("from")} & {*self.mine()}:  # A transfer is also seen where the goods arrive, and the order of a branch at the head office
             raise Refused("You have no access to this branch", 403)
         if kind == "register" and found["createdBy"] != self.user["username"] and not self.can("registers.modify"):
             raise Refused("This is the cash register of someone else", 403)
@@ -1045,7 +1085,8 @@ class Request:
     def named(self, document):
         side = SIDES.get(KINDS[document["kind"]]["side"])
         found = self.record(side["parties"], document["party"]) if side and document["party"] else None
-        document = {**document, "partyName": found["name"] if found else ""}
+        head = self.record("sites", document["from"]) if document.get("from") else None
+        document = {**document, "partyName": found["name"] if found else f"{head['name']} (head office)" if head else ""}
         if document.get("lines") and not self.can("margins.view"):  # What the goods cost is not for everyone
             document["lines"] = [{key: value for key, value in line.items() if key != "unitCost"} for line in document["lines"]]
         return document
@@ -1054,9 +1095,13 @@ class Request:
         """Who a document is for, how an invoice stands, and every document of the same order, from the quote to the payments, of the branches and kinds one may see."""
         kind = KINDS[d["kind"]]
         side = SIDES.get(kind["side"])
+        find = lambda number, kind: self.stored("SELECT payload FROM documents WHERE number = ? AND kind = ?", number, kind) if number else None
+        own = d if d.get("from") else find(d.get("order"), "porder") if d["kind"] == "transfer" else None
+        if own:
+            mine, sent = {*self.mine()}, [json.loads(row["payload"]) for row in self.rows("SELECT payload FROM documents WHERE kind = 'transfer' AND json_extract(payload,'$.order') = ? ORDER BY id", own["number"])]
+            return {"related": [self.named(one) for one in [own, *sent] if {one["site"], one.get("from"), one.get("to")} & mine and self.can(f"{KINDS[one['kind']]['key']}.view")]}
         if not side:
             return {"related": []}
-        find = lambda number, kind: self.stored("SELECT payload FROM documents WHERE number = ? AND kind = ?", number, kind) if number else None
         party = self.record(side["parties"], d["party"]) if d["party"] else None
         order = find(d["number"] if kind["role"] == "order" else d["order"], side["order"])
         later = [side[role] for role in ("move", "back", "bill", "credit", "pay")]
@@ -1094,9 +1139,9 @@ class Request:
         self.need(f"{self.kind(r.get('kind'))['key']}.view")
         start, end = date_of(r.get("from"), "Start date"), date_of(r.get("to"), "End date") or "9999-12-31"
         sites = self.scope(r)
-        arriving, mine = r["kind"] == "transfer", r["kind"] == "register" and not self.can("registers.modify")
-        where = f"FROM documents WHERE kind = ? AND date BETWEEN ? AND ? AND (site IN ({marks(sites)}){f" OR json_extract(payload,'$.to') IN ({marks(sites)})" if arriving else ''}){" AND json_extract(payload,'$.createdBy') = ?" if mine else ''}"
-        values = (r["kind"], start, end, *sites, *(sites if arriving else []), *([self.user["username"]] if mine else []))
+        other, mine = {"transfer": "to", "porder": "from"}.get(r["kind"], ""), r["kind"] == "register" and not self.can("registers.modify")
+        where = f"FROM documents WHERE kind = ? AND date BETWEEN ? AND ? AND (site IN ({marks(sites)}){f" OR json_extract(payload,'$.{other}') IN ({marks(sites)})" if other else ''}){" AND json_extract(payload,'$.createdBy') = ?" if mine else ''}"
+        values = (r["kind"], start, end, *sites, *(sites if other else []), *([self.user["username"]] if mine else []))
         return {"total": self.row(f"SELECT count(*) AS n {where}", *values)["n"],
                 "documents": [self.named(json.loads(row["payload"])) for row in self.rows(f"SELECT payload {where} ORDER BY id DESC LIMIT ?", *values, LISTED)]}
 
@@ -1217,6 +1262,10 @@ class Request:
 
     def order(self, kind, side, r):
         """A Normal order is delivered and its deliveries are invoiced. A Direct invoicing order is invoiced and not delivered."""
+        if kind == "porder":
+            head, before = self.company.get("headOffice"), self.load(r["number"], kind) if r.get("number") else None
+            if before.get("from") if before else head and (self.load(r["first"], side["first"])["site"] if r.get("first") else self.place(r)) != head:
+                return self.branch_order(kind, side, r, before)
         name, category = KINDS[kind]["title"], r.get("category") if kind == "order" else NORMAL
         source = self.load(r["first"], side["first"]) if r.get("first") else None
         if category not in (NORMAL, DIRECT):
@@ -1256,8 +1305,43 @@ class Request:
             self.change(source)
         return order
 
+    def branch_order(self, kind, side, r, before):
+        """A branch orders from the head office and not from a supplier: no prices, no invoice and no payment. The head office sends the goods with a stock transfer."""
+        name, source, nil = KINDS[kind]["title"], self.load(r["first"], side["first"]) if r.get("first") else None, text(0)
+        origin = before["from"] if before else self.active("sites", self.company["headOffice"])["code"]
+        if source and source["order"]:
+            raise Refused(f"{KINDS[side['first']]['title']} {source['number']} is already ordered by {source['order']}")
+        if before:
+            if source:
+                raise Refused("The order is there already")
+            self.by_branch(before)
+            if before["closed"] or self.follows(side, before["number"]):
+                raise Refused(f"{name} {before['number']} is closed or has other documents")
+        lines = []
+        for index, line in enumerate(self.lines(r.get("lines")), 1):
+            at, product, quantity = f"Line {index}", self.active("products", line.get("product")), money(line.get("quantity"), f"Line {index} quantity")
+            if not product["stock"]:
+                raise Refused(f"Product {product['code']} is not managed in stock, so the head office cannot send it")
+            if quantity <= 0:
+                raise Refused(f"{at}: quantity must be above 0")
+            packed = self.packed(product, line, at)
+            pieces(packed, quantity, at)
+            lines.append({"product": product["code"], "description": product["name"], **packed, "sample": False, "quantity": text(quantity), "grossPrice": nil, "discount": nil, "netPrice": nil, "amount": nil, "tax": "", "rate": nil, "taxAmount": nil, "delivered": nil})
+        order = self.keep(kind, "", r, {"from": origin, "currency": self.company["currency"], "rate": text(UNIT), "category": BRANCH, "terms": "", "lines": lines, "net": nil, "tax": nil, "total": nil},
+                          {"first": source["number"] if source else "", "reduced": nil, "paid": nil, "bill": "", "closed": False}, source["site"] if source else "")
+        if not before:
+            self.log("Branch order", {**order, "site": origin, "party": order["site"], "total": "", "currency": ""})
+        if source:
+            source["order"] = order["number"]
+            self.change(source)
+        return order
+
+    def by_branch(self, order):
+        if order["site"] not in self.mine():
+            raise Refused("Only the branch that ordered can change its order", 403)
+
     def follows(self, side, order):
-        return any(document["order"] == order for role in ("move", "pay", "bill") for document in self.every(side[role]))
+        return any(document.get("order") == order for kind in (side["move"], side["pay"], side["bill"], "transfer") for document in self.every(kind))
 
     def taken(self, source, given, done):
         """Takes the wanted quantities from the lines of the document they come from."""
@@ -1283,6 +1367,8 @@ class Request:
         order = self.load(r.get("order"), side["order"])
         if order["category"] == DIRECT:
             raise Refused(f"Order {order['number']} is for direct invoicing: it is invoiced, not delivered")
+        if order.get("from"):
+            raise Refused(f"Order {order['number']} is for the head office: its goods arrive with a stock transfer")
         if order["closed"]:
             raise Refused(f"{KINDS[side['order']]['title']} {order['number']} is closed")
         lines = []
@@ -1664,6 +1750,8 @@ class Request:
             if d["order"]:
                 raise Refused(f"{name} is ordered by {d['order']}")
         elif role == "order":
+            if d.get("from"):
+                self.by_branch(d)
             if self.follows(side, d["number"]):
                 raise Refused(f"{name} has other documents")
             if d["first"]:
@@ -1826,26 +1914,34 @@ class Request:
     def adjust(self, kind, r):
         """A miscellaneous receipt or issue, or a transfer that leaves one branch and arrives at another at once, with its batches and its cost."""
         arriving = kind == "transfer"
-        description, lines, wanted, site = words(r.get("description"), "Description", 200, not arriving), [], [], self.place(r)
-        to = self.active("sites", r.get("to"))["code"] if arriving else ""
+        description, lines, wanted, source = words(r.get("description"), "Description", 200, not arriving), [], [], self.load(r["order"], "porder") if arriving and r.get("order") else None
+        if source and not source.get("from"):
+            raise Refused(f"Order {source['number']} is for a supplier, not for the head office")
+        if source and source["closed"]:
+            raise Refused(f"{KINDS['porder']['title']} {source['number']} is closed")
+        site = self.place({"site": source["from"]} if source else r)
+        to = self.active("sites", source["site"] if source else r.get("to"))["code"] if arriving else ""
+        given = [{**{key: line[key] for key in ("product", "pack", "unit", "size")}, "quantity": text(quantity), "lot": wish.get("lot")} for _, line, quantity, wish in self.taken(source, r.get("lines"), "delivered")] if source else self.lines(r.get("lines"))
         if to == site:
             raise Refused("Choose another branch for the goods to go to")
-        for index, line in enumerate(self.lines(r.get("lines")), 1):
+        for index, line in enumerate(given, 1):
             at, product, quantity = f"Line {index}", self.active("products", line.get("product")), money(line.get("quantity"), f"Line {index} quantity")
             if not product["stock"]:
                 raise Refused(f"Product {product['code']} is not managed in stock")
             if quantity <= 0:
                 raise Refused(f"{at}: quantity must be above 0")
-            packed = self.packed(product, line, at)
+            packed = {key: line[key] for key in ("pack", "unit", "size")} if source else self.packed(product, line, at)
             size = pieces(packed, quantity, at)
             wanted.append(words(line.get("lot"), f"{at} batch", 30).upper())
             lines.append({"product": product["code"], "description": product["name"], **packed, "quantity": text(quantity), "lots": self.batch(product, line, size, at) if kind == "stockin" else []})
-        made = self.make(kind, site, "", r, {**({"to": to} if arriving else {}), "description": description, "lines": lines})
+        made = self.make(kind, site, "", r, {**({"to": to} if arriving else {}), **({"order": source["number"]} if source else {}), "description": description, "lines": lines})
         if kind == "stockin":
             return self.moved(made, 1)
         self.send(made := self.load(made["number"], kind), wanted, False)
         for index in range(len(lines) if arriving else 0):
             self.shift_line(made, index, 1, to)
+        if source:
+            self.change(source)
         return self.named(made)
 
     # Stock counts: what should be there is listed, the goods stand still, and the differences go into the stock
@@ -2101,6 +2197,11 @@ class Request:
         def item(p, *more):
             return {name: p[name] for name in ("code", "name", "unit", "boxUnit", "boxSize", *more)}
 
+        def left(document, done):
+            return [{"line": at, "product": line["product"], "description": line["description"], "unit": line["unit"], "left": text(saved(line["quantity"]) - saved(line[done])),
+                     **({"expiry": self.record("products", line["product"])["expiry"]} if kind in ("receipt", "transfer") else {})}
+                    for at, line in enumerate(document["lines"], 1) if saved(line["quantity"]) > saved(line[done])]
+
         if role == "till":
             return {"places": [{"site": site, "open": (self.till_of(site) or {}).get("number", ""), "opening": (self.till_last(site) or {}).get("counted", "")} for site in mine]}
         tills = self.tills() if role in ("spend", "pay") else {}
@@ -2108,7 +2209,8 @@ class Request:
             usable = [row for row in map(self.typed_account, self.all("accounts")) if row["active"] and (row["type"] == "Expense" or row["code"] == self.company["bankAccount"])]
             return {"tills": tills, "accounts": [{key: row[key] for key in ("code", "name", "type")} for row in usable], "currencies": [{"code": c["code"], "rates": c["rates"]} for c in self.all("currencies") if c["active"]]}
         if role == "stock":
-            return {"products": [{**item(p, "expiry"), "held": held.get(p["code"], {})} for p in products if p["stock"]], **({"sites": [{"code": site["code"], "name": site["name"]} for site in self.all("sites") if site["active"]]} if kind == "transfer" else {})}
+            return {"products": [{**item(p, "expiry"), "held": held.get(p["code"], {})} for p in products if p["stock"]], **({"sites": [{"code": site["code"], "name": site["name"]} for site in self.all("sites") if site["active"]],
+                    "from": [d for d in (brief(d, lines=left(d, "delivered"), site=d["from"], to=d["site"], partyName=(self.record("sites", d["site"]) or {}).get("name", d["site"])) for d in self.every("porder") if d.get("from") in mine and not d["closed"]) if d["lines"]]} if kind == "transfer" else {})}
         if role == "count":
             return {"products": [item(p) for p in products if p["stock"]], "categories": [{"code": c["code"], "name": c["name"], "group": c["group"]} for c in self.all("categories")], "brands": [{"code": b["code"], "name": b["name"]} for b in self.all("brands")]}
         if kind == "request":
@@ -2124,11 +2226,6 @@ class Request:
                     "products": [{**item(p, "taxLevel", "stock"), "price": p[side["price"]], "boxPrice": p["boxPrice"] if side["price"] == "price" else "", "held": held.get(p["code"], {})} for p in products], "taxes": taxes,
                     "currencies": [{"code": c["code"], "rates": c["rates"]} for c in self.all("currencies") if c["active"]],
                     "from": [brief(d, lines=d["lines"], **({"total": d["total"], "currency": d["currency"], "rate": d["rate"]} if d.get("total") else {})) for d in self.near(side["first"], r) if not d["order"]] if role == "order" else []}
-
-        def left(document, done):
-            return [{"line": at, "product": line["product"], "description": line["description"], "unit": line["unit"], "left": text(saved(line["quantity"]) - saved(line[done])),
-                     **({"expiry": self.record("products", line["product"])["expiry"]} if kind == "receipt" else {})}
-                    for at, line in enumerate(document["lines"], 1) if saved(line["quantity"]) > saved(line[done])]
 
         if role == "pay":
             return {"from": [brief(d, total=d["total"], refund=self.balance(d) < 0, left=text(abs(self.balance(d))), currency=d["currency"]) for d in self.near(side["order"], r) if self.balance(d)], "tills": tills}
@@ -2148,4 +2245,8 @@ class Request:
 
 from port.bank import BANK, alone  # noqa: E402
 from port.figures import FIGURES, whereabouts  # noqa: E402
-from port.reports import REPORTS  # noqa: E402  They use what is above
+from port import notices  # noqa: E402  They use what is above
+from port.reports import REPORTS  # noqa: E402
+
+NOTICES = {"alerts.do": notices.change, "notices.get": lambda self, r: notices.settings(self), "notices.save": notices.choose, "notices.test": lambda self, r: notices.test(self),
+           "device.add": notices.add_device, "device.remove": notices.remove_device}

@@ -8,10 +8,10 @@ import {DatabaseSync} from 'node:sqlite';
 import {accounts,company,secret,start,stop} from './servers.mjs';
 
 const access=JSON.parse(readFileSync(new URL('../lib/permissions.json',import.meta.url),'utf8'));let checks=0;
-const PAST=['documents','movements','stock','costs','sales','entries','events','counters','counting','periods','mails'],KEPT=['company','users','visits','sites','products','customers','suppliers','categories','accounts','currencies','prices'];
+const PAST=['documents','movements','stock','costs','sales','entries','events','counters','counting','periods','mails','notices','outbox'],KEPT=['company','users','visits','sites','products','customers','suppliers','categories','accounts','currencies','prices'];
 async function flow(app,keys){
  const said=[],go=async(who,action,rest={},status=200)=>{const {status:got,body}=await who.send(action,rest);assert.equal(got,status,`${action}: ${JSON.stringify(body)}`);checks++;said.push([action,got,JSON.parse(JSON.stringify(body).replace(/"(now|made|expires|used|time)":[1-9]\d*/g,'"$1":1').replace(/"token":"[0-9a-f]{64}"/,'"token":"x"').replace(/"(last|first|seconds|started|hits|id)":\d+/g,'"$1":1').replace(/"copy":"[^"]*"/,'"copy":"x"'))]);return body};
- const db=(work,write)=>{const open=new DatabaseSync(app.path,{readOnly:!write});try{return work(open)}finally{open.close()}},counts=(names,path=app.path)=>{const open=new DatabaseSync(path,{readOnly:true});try{return Object.fromEntries(names.map(name=>[name,open.prepare(`SELECT COUNT(*) AS n FROM ${name}`).get().n]))}finally{open.close()}};
+ const db=(work,write)=>{const open=new DatabaseSync(app.path,{readOnly:!write});try{return work(open)}finally{open.close()}},counts=(names,path=app.path)=>{const open=new DatabaseSync(path,{readOnly:true});try{return Object.fromEntries(names.map(name=>[name,open.prepare(`SELECT COUNT(*) AS n FROM ${name}${name==='notices'?' WHERE user > 0':''}`).get().n]))}finally{open.close()}};
  const made=async()=>go(app,'setup',{company:company({...accounts,name:'Fresh & Co'}),administrator:{name:'Test Admin',username:'admin',password:keys.admin},categories:[{code:'FOOD',name:'Food',group:'Grocery'}]});await made();
  for(const [name,role] of [['cashier','Cashier'],['sales','Sales'],['gone','Sales']])await go(app,'users.save',{user:{username:name,name:'Test '+name,role,permissions:access.roles[role],sites:['T1'],active:name!=='gone',password:keys.other}});
  const people=Object.fromEntries((await go(app,'users.list')).users.map(user=>[user.username,user]));

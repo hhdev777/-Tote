@@ -1,7 +1,8 @@
 // © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
-import {useCallback,useEffect,useMemo,useState} from 'react';
+import {useCallback,useEffect,useMemo,useState,type ReactNode} from 'react';
 import Alerts from './Alerts';
+import {forget} from './device';
 import {api,pickSites,SessionContext,type Boot} from './api';
 import Bank from './Bank';
 import Board from './Board';
@@ -19,6 +20,7 @@ import Hub from './Hub';
 import Inquiries,{INQUIRIES,Journal} from './Inquiries';
 import ItemList from './ItemList';
 import Margins from './Margins';
+import {MarksProvider,StarMenu,Toolbar,useMarks} from './marks';
 import Links from './Links';
 import {linksOf,Menu,menuFor} from './menu';
 import {Message,Page} from './parts';
@@ -42,6 +44,8 @@ import './company.css';
 
 const TABLES:Record<string,string>={CUSTOMERS:'customers',SUPPLIERS:'suppliers',PRODUCTS:'products',TAXES:'taxes',TAX_RULES:'rules',ACCOUNTS:'accounts',CATEGORIES:'categories',BRANDS:'brands',CURRENCIES:'currencies',BRANCHES:'sites',PAYMENT_TERMS:'terms',PRICE_LISTS:'prices'};
 const query=()=>new URLSearchParams(location.search);
+/** The frame around everything. Without the toolbar the header is lower. */
+function Shell({out,children}:{out:boolean;children:ReactNode}){const {bar}=useMarks();return <div className={'application'+(out?' cw-out':'')+(bar||out?'':' cw-nobar')}>{children}</div>}
 export default function Workspace(){
  const [boot,setBoot]=useState<Boot|null>(null),[failed,setFailed]=useState(''),[params,setParams]=useState(()=>new URLSearchParams()),[nav,setNav]=useState(false),[picked,setPicked]=useState<string[]>([]),[money,setMoney]=useState(''),[ended,setEnded]=useState('');
  const refresh=useCallback(async()=>{try{const got:Boot=await api('boot'),kept=((got.prefs?.sites||[]) as string[]).filter(code=>got.sites?.some(site=>site.code===code));pickSites(kept);setPicked(kept);setMoney(got.prefs?.home?.currency||'');setBoot(got);setFailed('')}catch(error){setFailed((error as Error).message)}},[]);
@@ -58,16 +62,16 @@ export default function Workspace(){
   :kind==='count'?<Counts/>:kind==='expense'?<Expenses/>:kind==='register'?<Registers/>:code==='CASHIERS'?<CashierReport/>:code==='CUSTOMER_HUB'?<Hub/>:code==='EMAILS'?<Mails/>:code==='PERIODS'?<Periods/>:kind?<Documents key={code} kind={kind}/>:table?<Records key={code} table={table} code={code}/>:INQUIRIES[code]?<Inquiries key={code} code={code}/>:code==='BANK_RECEIPTS'||code==='BANK_PAYMENTS'?<Bank key={code} way={code==='BANK_PAYMENTS'?'out':'in'}/>:code==='BOARD'?<Board/>:code==='OVERVIEW'?<Overview/>:code==='BRIEF'?<Brief/>:code==='MAP'?<CustomerMap/>:code==='CEO'?<Ceo/>:code==='MARGINS'?<Margins/>:code==='ITEM_LIST'?<ItemList/>:code==='JOURNAL'?<Journal/>:code==='COMPANY'?<CompanyProfile/>:AREAS[code]?<Dashboard key={code} code={code}/>:code==='USER_LOG'?<UserLog/>:code==='LINKS'?<Links/>:code==='CLEAR'?<Fresh/>:<Users/>;
  const look=(currency:string)=>{setMoney(currency);api('prefs.save',{key:'home',value:{currency}}).catch(()=>{})};
  const choose=(sites:string[])=>{pickSites(sites);setPicked(sites);api('prefs.save',{key:'sites',value:sites}).catch(()=>{})};
- async function leave(){try{await api('signout')}finally{history.replaceState(null,'','/');setParams(new URLSearchParams());await refresh()}}
- return <SessionContext.Provider value={{boot,can,go,params,picked,refresh,money,setMoney:look}}><Menu.Provider value={menu}><ToteGo.Provider value={go}><div className={'application'+(boot.state==='ready'?'':' cw-out')}><Update/>{boot.state==='ready'&&<Watch screen={code}/>}
+ async function leave(){try{await forget();await api('signout')}finally{history.replaceState(null,'','/');setParams(new URLSearchParams());await refresh()}}
+ return <SessionContext.Provider value={{boot,can,go,params,picked,refresh,money,setMoney:look}}><Menu.Provider value={menu}><ToteGo.Provider value={go}><MarksProvider boot={boot} links={links}><Shell out={boot.state!=='ready'}><Update/>{boot.state==='ready'&&<Watch screen={code}/>}
   {boot.state==='setup'?<CreateCompany/>:boot.state==='signin'?<SignIn ended={ended}/>:<>
-   <nav className="tote-bookmarks" aria-label="Functions">{links.map(item=><button type="button" key={item.id} aria-current={item.code===code?'page':undefined} onClick={()=>go(item.code!)}>{item.label}</button>)}</nav>
+   <Toolbar code={code} go={go}/>
    <header className="tote-profile-row cw-bar"><button type="button" className="cw-brand" title={boot.company!.name} onClick={()=>go('HOME')}><img src="/assets/tote-logo.png" alt="Tote"/><b>{boot.company!.name}</b></button>
     {boot.sites!.length>1&&<Pick className="cw-sites" label="Branch" all="All branches" options={boot.sites!.map(site=>({value:site.code,label:`${site.name} (${site.code})`}))} picked={picked} onPick={choose}/>}
     <span className="cw-who" title={`${user!.name}, ${user!.role}`}><b>{user!.name}</b><small>{user!.role}</small></span>
     <button type="button" className="cw-word" onClick={()=>go('PASSWORD')}>Password</button><button type="button" className="cw-word" onClick={leave}>Sign out</button>
-    <Alerts/>
+    <StarMenu code={code} go={go}/><Alerts/>
     <button type="button" className="tote-profile-icon" aria-label="Open navigation menu" title="Menu" onClick={()=>setNav(true)}><MenuIcon size={22}/></button></header>
    <div className="cw-body">{links.length>0&&<Rail code={code} onAll={()=>setNav(true)}/>}<div className="cw-screen">{screen}</div></div>{nav&&links.length>0&&<ToteNavigation currentCode={code} onNavigate={go} onClose={()=>setNav(false)}/>}</>}
- </div></ToteGo.Provider></Menu.Provider></SessionContext.Provider>
+ </Shell></MarksProvider></ToteGo.Provider></Menu.Provider></SessionContext.Provider>
 }

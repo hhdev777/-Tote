@@ -2,30 +2,26 @@
 // Sends the emails that wait in the database, in the background. port/mail.py does the same in Python: change both together.
 import {randomUUID} from 'node:crypto';
 import {connect as plain,type Socket} from 'node:net';
-import {DatabaseSync} from 'node:sqlite';
 import {connect as secure} from 'node:tls';
-import {databasePath} from './store';
+import {kept} from './cloud';
+import {Store} from './store';
 
 type Json=Record<string,any>;
 const TRIES=3,STUCK=300,AT_ONCE=20,WAIT=20000;
-const seconds=()=>Math.floor(Date.now()/1000),fail=(message:string):never=>{throw new Error(message)};
+const fail=(message:string):never=>{throw new Error(message)};
 
 /** Takes the emails that wait, so that no other program sends them too, and sends them one after the other. */
 export async function deliver(){
- const db=new DatabaseSync(databasePath());
- try{
-  db.exec('PRAGMA busy_timeout=10000; BEGIN IMMEDIATE');let company:Json,rows:Json[]=[];
-  try{
-   company=JSON.parse((db.prepare('SELECT payload FROM company').get() as Json).payload);
-   if(company.mail?.on)rows=db.prepare("SELECT * FROM mails WHERE state = 'Waiting' OR state = 'Sending' AND changed < ? ORDER BY id LIMIT ?").all(seconds()-STUCK,AT_ONCE) as Json[];
-   for(const row of rows)db.prepare("UPDATE mails SET state = 'Sending', changed = ? WHERE id = ?").run(seconds(),row.id);db.exec('COMMIT');
-  }catch(error){db.exec('ROLLBACK');throw error}
-  for(const row of rows){
-   let state='Sent',error='';
-   try{await send(company.mail,company.name,row)}catch(problem){state=row.tries+1<TRIES?'Waiting':'Failed';error=((problem as Error).message||'The mail server did not answer').replace(/\s+/g,' ').trim().slice(0,300)} // Whatever went wrong is shown on the list of emails
-   db.prepare('UPDATE mails SET state = ?, tries = tries + 1, changed = ?, error = ? WHERE id = ?').run(state,seconds(),error,row.id);
-  }
- }finally{db.close()}
+ let company:Json={},rows:Json[]=[];
+ await kept(()=>new Store().quiet(self=>{
+  company=self.company!;rows=company.mail?.on?self.rows("SELECT * FROM mails WHERE state = 'Waiting' OR state = 'Sending' AND changed < ? ORDER BY id LIMIT ?",self.now-STUCK,AT_ONCE):[];
+  for(const row of rows)self.set("UPDATE mails SET state = 'Sending', changed = ? WHERE id = ?",self.now,row.id);
+ }));
+ for(const row of rows){
+  let state='Sent',error='';
+  try{await send(company.mail,company.name,row)}catch(problem){state=row.tries+1<TRIES?'Waiting':'Failed';error=((problem as Error).message||'The mail server did not answer').replace(/\s+/g,' ').trim().slice(0,300)} // Whatever went wrong is shown on the list of emails
+  await kept(()=>new Store().quiet(self=>{self.set('UPDATE mails SET state = ?, tries = tries + 1, changed = ?, error = ? WHERE id = ?',state,self.now,error,row.id)}));
+ }
 }
 /** One conversation with the mail server (SMTP, RFC 5321). */
 async function send(set:Json,name:string,row:Json){

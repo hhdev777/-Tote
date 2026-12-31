@@ -21,7 +21,7 @@ try{
   // A copy without who is signed in, the links and the log of this computer
   const copy=join(tmpdir(),`tote-${randomBytes(6).toString('hex')}.sqlite`),from=new DatabaseSync(file,{readOnly:true});from.prepare('VACUUM INTO ?').run(copy);from.close();
   try{
-   const made=new DatabaseSync(copy);for(const table of ['sessions','links','failures','visits','acts','signs'])made.exec(`DELETE FROM ${table}`);made.exec('PRAGMA journal_mode=DELETE; VACUUM');
+   const made=new DatabaseSync(copy);for(const table of ['sessions','links','failures','visits','acts','signs','devices','outbox','pushkey','notices'].filter(name=>made.prepare("SELECT name FROM sqlite_master WHERE name = ?").get(name)))made.exec(`DELETE FROM ${table}`);made.exec('PRAGMA journal_mode=DELETE; VACUUM');
    const {page_size}=made.prepare('PRAGMA page_size').get(),{integrity_check}=made.prepare('PRAGMA integrity_check').get();made.close();if(page_size!==PAGE||integrity_check!=='ok')throw new Error('That database cannot be used');
    const all=readFileSync(copy),pages=all.length/PAGE;
    await db.query('BEGIN; CREATE TABLE IF NOT EXISTS tote_state (id int PRIMARY KEY CHECK (id = 1), version bigint NOT NULL, pages int NOT NULL); CREATE TABLE IF NOT EXISTS tote_pages (no int PRIMARY KEY, version bigint NOT NULL, data bytea NOT NULL); CREATE TABLE IF NOT EXISTS tote_copies (name text PRIMARY KEY, made timestamptz NOT NULL DEFAULT now(), data bytea NOT NULL)');

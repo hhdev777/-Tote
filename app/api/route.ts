@@ -1,7 +1,8 @@
 // © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 import {kept} from '../../lib/cloud';
-import {deliver} from '../../lib/mail';
-import {callerOf,CLOUD,isHere} from '../../lib/watch';
+import {after} from 'next/server';
+import {leave} from '../../lib/push';
+import {callerOf,isHere} from '../../lib/watch';
 import {outside,Store,REMEMBER_SECONDS} from '../../lib/store';
 
 export const runtime='nodejs';
@@ -26,7 +27,7 @@ export async function POST(request:Request){
  try{
   // Without Remember me the cookie goes when the browser closes, and the session ends after 12 hours in any case.
   const reply=await kept(()=>new Store().handle(given,token,caller));
-  if(!CLOUD&&reply.status===200&&MAILS.includes(String((given as {action?:unknown}).action)))deliver().catch(console.error); // The answer does not wait for the mail server
+  if(reply.status===200&&(reply.leaves||MAILS.includes(String((given as {action?:unknown}).action))))after(leave); // The answer does not wait for the mail server, nor for the phones
   return answer(reply.status,reply.body,reply.token===undefined?{}:{'Set-Cookie':`${COOKIE}=${reply.token}; Path=/; HttpOnly; SameSite=Strict${here?'':'; Secure'}${reply.token?(given as {remember?:unknown}).remember===true?`; Max-Age=${REMEMBER_SECONDS}`:'':'; Max-Age=0'}`});
  }catch(error){console.error(error);return answer(500,{error:'Something went wrong. Nothing was saved.'})}
 }

@@ -40,13 +40,16 @@ def promised(self, sites):
     """What customers ordered and did not get yet, and what suppliers still have to bring, in units."""
     ordered, coming = {}, {}
     for kind, found in (("order", ordered), ("porder", coming), ("delivery", ordered)):
-        for row in self.rows(f"SELECT payload FROM documents WHERE kind = ? AND site IN ({marks(sites)})", kind, *sites):
+        more = f" OR json_extract(payload,'$.from') IN ({marks(sites)})" if kind == "porder" else ""
+        for row in self.rows(f"SELECT payload FROM documents WHERE kind = ? AND (site IN ({marks(sites)}){more})", kind, *sites, *(sites if more else [])):
             document = json.loads(row["payload"])
-            if document["validated"] if kind == "delivery" else document["closed"] or document["category"] != "Normal":
+            if document["validated"] if kind == "delivery" else document["closed"] or document["category"] == "Direct invoicing":
                 continue
             for line in document["lines"]:
-                key = line["product"], document["site"]
-                found[key] = found.get(key, 0) + (saved(line["quantity"]) - (0 if kind == "delivery" else saved(line["delivered"]))) * line["size"]
+                for site, sums in ((document["site"], found), (document.get("from"), ordered)):  # What a branch ordered from the head office comes to the branch, and is ordered at the head office
+                    if site in sites:
+                        key = line["product"], site
+                        sums[key] = sums.get(key, 0) + (saved(line["quantity"]) - (0 if kind == "delivery" else saved(line["delivered"]))) * line["size"]
     return ordered, coming
 
 
@@ -202,7 +205,7 @@ def activity(self, r):
 
 def pending(self, sites):
     """What needs doing now: goods that expire, stock that is too low, and discounts to approve."""
-    now = {"expired": 0, "expiring": 0, "short": 0, "discounts": 0}
+    now = {"expired": 0, "expiring": 0, "short": 0, "discounts": 0, "branches": 0}
     if self.can("stock.view"):
         for row in batches(self, sites, away(self.company["expiryDays"])):
             now["expired" if row["expiry"] < today() else "expiring"] += 1
@@ -210,27 +213,9 @@ def pending(self, sites):
         now["short"] = sum(there.get((p["code"], site), 0) < saved(least) for p in self.all("products") if p["active"] for site, least in p["minimums"].items() if site in sites)
     if self.can("discounts.validate"):
         now["discounts"] = self.row(f"SELECT count(*) AS n FROM documents WHERE kind = 'invoice' AND json_extract(payload,'$.askedDiscount.state') = 'Waiting' AND site IN ({marks(sites)})", *sites)["n"]
+    if self.can("transfers.create"):
+        now["branches"] = self.row(f"SELECT count(*) AS n FROM documents WHERE kind = 'porder' AND json_extract(payload,'$.from') IN ({marks(sites)}) AND {WAITING[0][2]}", *sites)["n"]
     return now
-
-
-def alerts(self, r):
-    """The bell: what happened that this person may know about, and what needs doing now."""
-    sites, wanted, values = self.mine(), ["type IN ('Discount approved','Discount refused') AND person = ?"], [self.user["username"]]
-    if self.can("invoices.view"):
-        wanted.append("type IN ('Created','Posted') AND kind = 'invoice'")
-    if self.can("orders.view"):
-        wanted.append("type = 'Samples'")
-    if self.can("discounts.validate"):
-        wanted.append("type = 'Discount asked'")
-    where, values = f"FROM events WHERE ({' OR '.join(f'({one})' for one in wanted)}) AND site IN ({marks(sites)})", [*values, *sites]
-    seen = self.row("SELECT value FROM prefs WHERE user = ? AND key = 'seen'", self.user["id"])
-    return {"events": [told(self, row) for row in self.rows(f"SELECT * {where} ORDER BY id DESC LIMIT 50", *values)], "now": pending(self, sites), "days": self.company["expiryDays"],
-            "unread": self.row(f"SELECT count(*) AS n {where} AND id > ?", *values, json.loads(seen["value"]) if seen else 0)["n"]}
-
-
-def alerts_seen(self, r):
-    self.keep_pref("seen", str(count(str(r.get("id")), "Alert", 0, 999999999)))
-    return {}
 
 
 def discounts(self, r):
@@ -387,7 +372,7 @@ def best(self, by, table, most, start, end, sites, party=""):
 
 
 WAITING = (
-    ("deliveries.create", "order", "json_extract(payload,'$.category') = 'Normal' AND json_extract(payload,'$.closed') = 0 AND EXISTS (SELECT 1 FROM json_each(payload,'$.lines') WHERE CAST(json_extract(value,'$.delivered') AS REAL) < CAST(json_extract(value,'$.quantity') AS REAL))"),
+    ("deliveries.create", "order", "json_extract(payload,'$.category') <> 'Direct invoicing' AND json_extract(payload,'$.closed') = 0 AND EXISTS (SELECT 1 FROM json_each(payload,'$.lines') WHERE CAST(json_extract(value,'$.delivered') AS REAL) < CAST(json_extract(value,'$.quantity') AS REAL))"),
     ("deliveries.validate", "delivery", "json_extract(payload,'$.validated') = 0"),
     ("invoices.create", "delivery", "json_extract(payload,'$.validated') = 1 AND json_extract(payload,'$.bill') = '' AND EXISTS (SELECT 1 FROM json_each(payload,'$.lines') WHERE CAST(json_extract(value,'$.deducted') AS REAL) < CAST(json_extract(value,'$.quantity') AS REAL))"),
     ("invoices.post", "invoice", "json_extract(payload,'$.posted') = 0"), ("payments.post", "payment", "json_extract(payload,'$.posted') = 0"), ("expenses.post", "expense", "json_extract(payload,'$.posted') = 0"),
@@ -538,6 +523,8 @@ def dashboard(self, r):
 def year_before(day):
     return f"{int(day[:4]) - 1}-02-28" if day[5:] == "02-29" else f"{int(day[:4]) - 1}{day[4:]}"
 
+
+from port.notices import alerts, alerts_seen  # noqa: E402  It uses what is above
 
 REPORTS = {"stock.list": stock_list, "stock.expiry": expiry, "stock.speed": speed, "statement": statement, "invoices.daily": daily, "events.list": activity, "alerts": alerts, "alerts.seen": alerts_seen,
            "discounts.list": discounts, "sales.table": sales_table, "sales.detail": sales_detail,

@@ -6,7 +6,7 @@ import {Triangle} from './ToteIcons';
 /** The currency the figures are looked at in. Nothing that is kept changes: every amount stays in the currency of the company. */
 export function useMoney(){
  const {boot,money,setMoney}=useSession(),own=boot.company!.currency,rates=(boot.rates||[]).filter(one=>one.rate),found=rates.find(one=>one.code===money),code=found?found.code:own,rate=found?Number(found.rate):1;
- return {own,code,rate,rates,set:setMoney,/** An amount of the company, in that currency. */show:(value:string|undefined)=>value?amount(rate===1?value:(Number(value)/rate).toFixed(2)):''};
+ return {own,code,rate,rates,set:setMoney,/** An amount of the company, in that currency. */show:(value:string|undefined)=>value?amount((Number(value)/rate).toFixed(2)):''};
 }
 /** Switches between the currencies, at the rate that is set for today. */
 export function Currency(){

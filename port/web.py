@@ -10,11 +10,12 @@ from pathlib import Path
 import re
 from socketserver import ThreadingMixIn
 import sys
+import threading
 import traceback
 from urllib.parse import unquote
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-from port import mail, watch
+from port import push, watch
 from port.store import REMEMBER_SECONDS, Store, outside
 
 PAGES = Path(__file__).resolve().parents[1] / "ui-build"
@@ -71,12 +72,13 @@ def application(environ, start_response):
             return answer(400, {"error": "Request is not valid"})
         cookie = re.search(rf"(?:^|; ){COOKIE}=([0-9a-f]{{64}})(?:;|$)", environ.get("HTTP_COOKIE", ""))
         try:
-            status, body, token = Store().handle(given, cookie[1] if cookie else "", caller)
+            store = Store()
+            status, body, token = store.handle(given, cookie[1] if cookie else "", caller)
         except Exception:
             traceback.print_exc()
             return answer(500, {"error": "Something went wrong. Nothing was saved."})
-        if status == 200 and given.get("action") in MAILS:
-            mail.start()  # The answer does not wait for the mail server
+        if status == 200 and (store.leaves or isinstance(given, dict) and given.get("action") in MAILS):
+            push.start()
         # Without Remember me the cookie goes when the browser closes, and the session ends after 12 hours in any case.
         age = "; Max-Age=0" if not token else f"; Max-Age={REMEMBER_SECONDS}" if given.get("remember") is True else ""
         keep = [] if token is None else [("Set-Cookie", f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict{'' if here else '; Secure'}{age}")]
@@ -86,7 +88,7 @@ def application(environ, start_response):
     file = (PAGES / ("index.html" if path == "/" else unquote(path).lstrip("/"))).resolve()
     if not file.is_relative_to(PAGES) or not file.is_file():
         return answer(404, b"Not found", "text/plain")
-    kind = {".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".js": "text/javascript"}.get(file.suffix) or mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+    kind = {".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".js": "text/javascript", ".webmanifest": "application/manifest+json"}.get(file.suffix) or mimetypes.guess_type(file.name)[0] or "application/octet-stream"
     kind += "; charset=utf-8" if kind.startswith("text/") else ""
     return answer(200, file.read_bytes(), kind, *([("Cache-Control", "public, max-age=31536000, immutable")] if path.startswith("/_next/static/") else []))
 
@@ -106,4 +108,5 @@ if __name__ == "__main__":
         sys.exit("The pages are not built yet. Run: npm run build")
     port = int(os.environ.get("PORT", "3410"))
     print(f"http://127.0.0.1:{port}")
+    threading.Thread(target=push.clock, daemon=True).start()
     make_server("127.0.0.1", port, application, server_class=Server, handler_class=Handler).serve_forever()

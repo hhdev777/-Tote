@@ -49,13 +49,13 @@
 .sf-box{display:flex;align-items:stretch;width:calc(100% + 2px);max-width:calc(100% + 2px);height:26px;border:1px solid var(--sx-icon);border-radius:4px;background:#fff}
 .sf-readonly>.sf-box{border-color:#66849459}
 .sf-box:focus-within{outline:2px solid var(--sx-focus);outline-offset:0}
-.sf .sf-box :is(input,select){flex:1;width:0;min-width:0;height:100%;margin:0;padding:0 4px 0 8px;border:0!important;border-radius:4px;outline:0;background:none;color:var(--sx-ink);box-shadow:none;text-overflow:ellipsis}
+:is(.sf,.ta-set) .sf-box :is(input,select){flex:1;width:0;min-width:0;height:100%;margin:0;padding:0 4px 0 8px;border:0!important;border-radius:4px;outline:0;background:none;color:var(--sx-ink);box-shadow:none;text-overflow:ellipsis}
 .sf .sf-number input{text-align:right}
 .sf-box>:is(button,a,i){display:grid;flex:none;place-items:center;width:20px;height:100%;padding:0;border:0;border-radius:2px;background:none;color:var(--sx-icon)}
 .sf-box>:is(button,a) svg{width:13px;height:13px}
 .sf-box>i svg{width:10px;height:10px}
 .sf-box>button:disabled{opacity:1}
-.sf .sf-box select{appearance:none;padding-right:20px;margin-right:-20px}
+:is(.sf,.ta-set) .sf-box select{appearance:none;padding-right:20px;margin-right:-20px}
 .sf-box>select+i{pointer-events:none}
 .sf .sf-field>small{display:block;height:21px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 14px/21px var(--sx-ui);color:var(--sx-ink)}
 .sf .sf-readonly>small{color:#0000008c}

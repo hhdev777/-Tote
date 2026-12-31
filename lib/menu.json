@@ -1,83 +1,146 @@
 [
  {
-  "id": "m100",
-  "label": "Reports",
+  "id": "m25",
+  "label": "Purchasing",
   "groups": [
    {
-    "id": "g113",
-    "label": "Management",
+    "id": "g26",
+    "label": "Purchase requests",
     "columns": [
      [
       {
        "kind": "link",
-       "id": "f146",
-       "label": "Executive board",
-       "code": "BOARD",
-       "needs": "ceo.view"
-      },
-      {
-       "kind": "link",
-       "id": "f147",
-       "label": "Executive overview",
-       "code": "OVERVIEW",
-       "needs": "ceo.view"
-      },
-      {
-       "kind": "link",
-       "id": "f148",
-       "label": "Weekly brief",
-       "code": "BRIEF",
-       "needs": "ceo.view"
-      },
-      {
-       "kind": "link",
-       "id": "f111",
-       "label": "CEO table",
-       "code": "CEO",
-       "needs": "ceo.view"
-      },
-      {
-       "kind": "link",
-       "id": "f112",
-       "label": "Margins",
-       "code": "MARGINS",
-       "needs": "margins.view"
+       "id": "f27",
+       "label": "Purchase requests",
+       "code": "REQUESTS",
+       "needs": "requests.view"
       }
      ]
     ]
    },
    {
-    "id": "g116",
-    "label": "Daily",
+    "id": "g28",
+    "label": "Orders",
     "columns": [
      [
       {
        "kind": "link",
-       "id": "f114",
-       "label": "Invoices per day",
-       "code": "DAILY",
-       "needs": "invoices.view"
+       "id": "f29",
+       "label": "Purchase orders",
+       "code": "PURCHASE_ORDERS",
+       "needs": "porders.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g30",
+    "label": "Receipts",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f31",
+       "label": "Purchase receipts",
+       "code": "RECEIPTS",
+       "needs": "receipts.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g32",
+    "label": "Returns",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f33",
+       "label": "Purchase returns",
+       "code": "PURCHASE_RETURNS",
+       "needs": "preturns.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g34",
+    "label": "Invoices",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f35",
+       "label": "Purchase invoices",
+       "code": "PURCHASE_INVOICES",
+       "needs": "pinvoices.view"
       },
       {
        "kind": "link",
-       "id": "f115",
-       "label": "Company activity",
-       "code": "ACTIVITY",
-       "needs": "activity.view"
-      },
+       "id": "f36",
+       "label": "Purchase credit memos",
+       "code": "PURCHASE_CREDITS",
+       "needs": "pcredits.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g37",
+    "label": "Inquiries",
+    "columns": [
+     [
+      {
+       "kind": "block",
+       "id": "b38",
+       "label": "Orders",
+       "children": [
+        {
+         "kind": "link",
+         "id": "f39",
+         "label": "List of purchase orders",
+         "code": "PURCHASE_ORDER_LIST",
+         "needs": "porders.view"
+        },
+        {
+         "kind": "link",
+         "id": "f40",
+         "label": "Purchase order lines",
+         "code": "PURCHASE_ORDER_LINES",
+         "needs": "porders.view"
+        }
+       ]
+      }
+     ],
+     [
+      {
+       "kind": "block",
+       "id": "b41",
+       "label": "Receipts",
+       "children": [
+        {
+         "kind": "link",
+         "id": "f42",
+         "label": "List of receipts",
+         "code": "RECEIPT_LIST",
+         "needs": "receipts.view"
+        }
+       ]
+      }
+     ]
+    ]
+   },
+   {
+    "id": "gf141",
+    "label": "Dashboard",
+    "columns": [
+     [
       {
        "kind": "link",
-       "id": "f131",
-       "label": "Cashier report",
-       "code": "CASHIERS",
-       "needs": "registers.view"
-      },
-      {
-       "kind": "link",
-       "id": "f136",
-       "label": "Emails sent",
-       "code": "EMAILS",
-       "needs": "mails.view"
+       "id": "f141",
+       "label": "Purchasing dashboard",
+       "code": "PURCHASE_DASHBOARD",
+       "needs": "pinvoices.view|porders.view|receipts.view|requests.view"
       }
      ]
     ]
@@ -88,21 +151,6 @@
   "id": "m1",
   "label": "Sales",
   "groups": [
-   {
-    "id": "gf140",
-    "label": "Dashboard",
-    "columns": [
-     [
-      {
-       "kind": "link",
-       "id": "f140",
-       "label": "Sales dashboard",
-       "code": "SALES_DASHBOARD",
-       "needs": "invoices.view|orders.view|deliveries.view|quotes.view"
-      }
-     ]
-    ]
-   },
    {
     "id": "g2",
     "label": "Quotes",
@@ -293,151 +341,18 @@
       }
      ]
     ]
-   }
-  ]
- },
- {
-  "id": "m25",
-  "label": "Purchasing",
-  "groups": [
+   },
    {
-    "id": "gf141",
+    "id": "gf140",
     "label": "Dashboard",
     "columns": [
      [
       {
        "kind": "link",
-       "id": "f141",
-       "label": "Purchasing dashboard",
-       "code": "PURCHASE_DASHBOARD",
-       "needs": "pinvoices.view|porders.view|receipts.view|requests.view"
-      }
-     ]
-    ]
-   },
-   {
-    "id": "g26",
-    "label": "Purchase requests",
-    "columns": [
-     [
-      {
-       "kind": "link",
-       "id": "f27",
-       "label": "Purchase requests",
-       "code": "REQUESTS",
-       "needs": "requests.view"
-      }
-     ]
-    ]
-   },
-   {
-    "id": "g28",
-    "label": "Orders",
-    "columns": [
-     [
-      {
-       "kind": "link",
-       "id": "f29",
-       "label": "Purchase orders",
-       "code": "PURCHASE_ORDERS",
-       "needs": "porders.view"
-      }
-     ]
-    ]
-   },
-   {
-    "id": "g30",
-    "label": "Receipts",
-    "columns": [
-     [
-      {
-       "kind": "link",
-       "id": "f31",
-       "label": "Purchase receipts",
-       "code": "RECEIPTS",
-       "needs": "receipts.view"
-      }
-     ]
-    ]
-   },
-   {
-    "id": "g32",
-    "label": "Purchase returns",
-    "columns": [
-     [
-      {
-       "kind": "link",
-       "id": "f33",
-       "label": "Purchase returns",
-       "code": "PURCHASE_RETURNS",
-       "needs": "preturns.view"
-      }
-     ]
-    ]
-   },
-   {
-    "id": "g34",
-    "label": "Invoices",
-    "columns": [
-     [
-      {
-       "kind": "link",
-       "id": "f35",
-       "label": "Purchase invoices",
-       "code": "PURCHASE_INVOICES",
-       "needs": "pinvoices.view"
-      },
-      {
-       "kind": "link",
-       "id": "f36",
-       "label": "Purchase credit memos",
-       "code": "PURCHASE_CREDITS",
-       "needs": "pcredits.view"
-      }
-     ]
-    ]
-   },
-   {
-    "id": "g37",
-    "label": "Purchase inquiries",
-    "columns": [
-     [
-      {
-       "kind": "block",
-       "id": "b38",
-       "label": "Orders",
-       "children": [
-        {
-         "kind": "link",
-         "id": "f39",
-         "label": "List of purchase orders",
-         "code": "PURCHASE_ORDER_LIST",
-         "needs": "porders.view"
-        },
-        {
-         "kind": "link",
-         "id": "f40",
-         "label": "Purchase order lines",
-         "code": "PURCHASE_ORDER_LINES",
-         "needs": "porders.view"
-        }
-       ]
-      }
-     ],
-     [
-      {
-       "kind": "block",
-       "id": "b41",
-       "label": "Receipts",
-       "children": [
-        {
-         "kind": "link",
-         "id": "f42",
-         "label": "List of receipts",
-         "code": "RECEIPT_LIST",
-         "needs": "receipts.view"
-        }
-       ]
+       "id": "f140",
+       "label": "Sales dashboard",
+       "code": "SALES_DASHBOARD",
+       "needs": "invoices.view|orders.view|deliveries.view|quotes.view"
       }
      ]
     ]
@@ -445,107 +360,79 @@
   ]
  },
  {
-  "id": "m43",
-  "label": "Stock",
+  "id": "m56",
+  "label": "Financials",
   "groups": [
    {
-    "id": "gf142",
-    "label": "Dashboard",
+    "id": "g57",
+    "label": "Journals",
     "columns": [
      [
       {
        "kind": "link",
-       "id": "f142",
-       "label": "Stock dashboard",
-       "code": "STOCK_DASHBOARD",
-       "needs": "stock.view"
+       "id": "f58",
+       "label": "Journal entry",
+       "code": "JOURNAL",
+       "needs": "entries.view"
       }
      ]
     ]
    },
    {
-    "id": "g44",
-    "label": "Movements",
+    "id": "g59",
+    "label": "Inquiries",
     "columns": [
      [
       {
        "kind": "link",
-       "id": "f45",
-       "label": "Miscellaneous receipts",
-       "code": "STOCK_IN",
-       "needs": "stock.view"
+       "id": "f61",
+       "label": "Balance inquiry",
+       "code": "BALANCES",
+       "needs": "entries.view"
       },
       {
        "kind": "link",
-       "id": "f46",
-       "label": "Miscellaneous issues",
-       "code": "STOCK_OUT",
-       "needs": "stock.view"
-      },
-      {
-       "kind": "link",
-       "id": "f119",
-       "label": "Stock transfers",
-       "code": "STOCK_TRANSFERS",
-       "needs": "transfers.view"
+       "id": "f60",
+       "label": "Account inquiry",
+       "code": "ACCOUNT_INQUIRY",
+       "needs": "entries.view"
       }
      ]
     ]
    },
    {
-    "id": "g121",
-    "label": "Stock counts",
+    "id": "g127",
+    "label": "Financial statements",
     "columns": [
      [
       {
        "kind": "link",
-       "id": "f120",
-       "label": "Stock counts",
-       "code": "STOCK_COUNTS",
-       "needs": "counts.view"
+       "id": "f125",
+       "label": "Profit and loss",
+       "code": "PROFIT",
+       "needs": "entries.view"
+      },
+      {
+       "kind": "link",
+       "id": "f126",
+       "label": "Balance sheet",
+       "code": "BALANCE_SHEET",
+       "needs": "entries.view"
       }
      ]
     ]
    },
    {
-    "id": "g47",
-    "label": "Stock inquiries",
+    "id": "g129",
+    "label": "Closing",
     "columns": [
      [
       {
        "kind": "link",
-       "id": "f48",
-       "label": "Stock by product",
-       "code": "STOCK",
-       "needs": "stock.view"
-      },
-      {
-       "kind": "link",
-       "id": "f49",
-       "label": "Stock transactions",
-       "code": "MOVEMENTS",
-       "needs": "stock.view"
-      },
-      {
-       "kind": "link",
-       "id": "f102",
-       "label": "Expiry dates",
-       "code": "EXPIRY",
-       "needs": "stock.view"
-      },
-      {
-       "kind": "link",
-       "id": "f103",
-       "label": "Minimum stock",
-       "code": "MINIMUM",
-       "needs": "stock.view"
-      },
-      {
-       "kind": "link",
-       "id": "f104",
-       "label": "Fast-moving and dormant items",
-       "code": "SPEED",
-       "needs": "stock.view"
+       "id": "f128",
+       "label": "Period closing",
+       "code": "PERIODS",
+       "needs": "periods.view"
       }
      ]
     ]
@@ -556,21 +443,6 @@
   "id": "m50",
   "label": "A/P-A/R accounting",
   "groups": [
-   {
-    "id": "gf143",
-    "label": "Dashboard",
-    "columns": [
-     [
-      {
-       "kind": "link",
-       "id": "f143",
-       "label": "Accounting dashboard",
-       "code": "MONEY_DASHBOARD",
-       "needs": "credit.view|entries.view|payments.view|ppayments.view|expenses.view"
-      }
-     ]
-    ]
-   },
    {
     "id": "g51",
     "label": "Payments",
@@ -671,83 +543,211 @@
       }
      ]
     ]
+   },
+   {
+    "id": "gf143",
+    "label": "Dashboard",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f143",
+       "label": "Accounting dashboard",
+       "code": "MONEY_DASHBOARD",
+       "needs": "credit.view|entries.view|payments.view|ppayments.view|expenses.view"
+      }
+     ]
+    ]
    }
   ]
  },
  {
-  "id": "m56",
-  "label": "Financials",
+  "id": "m100",
+  "label": "Reports",
   "groups": [
    {
-    "id": "g57",
-    "label": "Journals",
+    "id": "g113",
+    "label": "Management",
     "columns": [
      [
       {
        "kind": "link",
-       "id": "f58",
-       "label": "Journal entry",
-       "code": "JOURNAL",
-       "needs": "entries.view"
-      }
-     ]
-    ]
-   },
-   {
-    "id": "g59",
-    "label": "Account inquiries",
-    "columns": [
-     [
-      {
-       "kind": "link",
-       "id": "f60",
-       "label": "Account inquiry",
-       "code": "ACCOUNT_INQUIRY",
-       "needs": "entries.view"
+       "id": "f146",
+       "label": "Executive board",
+       "code": "BOARD",
+       "needs": "ceo.view"
       },
       {
        "kind": "link",
-       "id": "f61",
-       "label": "Balance inquiry",
-       "code": "BALANCES",
-       "needs": "entries.view"
-      }
-     ]
-    ]
-   },
-   {
-    "id": "g127",
-    "label": "Financial statements",
-    "columns": [
-     [
-      {
-       "kind": "link",
-       "id": "f125",
-       "label": "Profit and loss",
-       "code": "PROFIT",
-       "needs": "entries.view"
+       "id": "f147",
+       "label": "Executive overview",
+       "code": "OVERVIEW",
+       "needs": "ceo.view"
       },
       {
        "kind": "link",
-       "id": "f126",
-       "label": "Balance sheet",
-       "code": "BALANCE_SHEET",
-       "needs": "entries.view"
+       "id": "f148",
+       "label": "Weekly brief",
+       "code": "BRIEF",
+       "needs": "ceo.view"
+      },
+      {
+       "kind": "link",
+       "id": "f111",
+       "label": "CEO table",
+       "code": "CEO",
+       "needs": "ceo.view"
+      },
+      {
+       "kind": "link",
+       "id": "f112",
+       "label": "Margins",
+       "code": "MARGINS",
+       "needs": "margins.view"
       }
      ]
     ]
    },
    {
-    "id": "g129",
-    "label": "Closing",
+    "id": "g116",
+    "label": "Daily",
     "columns": [
      [
       {
        "kind": "link",
-       "id": "f128",
-       "label": "Period closing",
-       "code": "PERIODS",
-       "needs": "periods.view"
+       "id": "f114",
+       "label": "Invoices per day",
+       "code": "DAILY",
+       "needs": "invoices.view"
+      },
+      {
+       "kind": "link",
+       "id": "f115",
+       "label": "Company activity",
+       "code": "ACTIVITY",
+       "needs": "activity.view"
+      },
+      {
+       "kind": "link",
+       "id": "f131",
+       "label": "Cashier report",
+       "code": "CASHIERS",
+       "needs": "registers.view"
+      },
+      {
+       "kind": "link",
+       "id": "f136",
+       "label": "Emails sent",
+       "code": "EMAILS",
+       "needs": "mails.view"
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "m43",
+  "label": "Stock",
+  "groups": [
+   {
+    "id": "g44",
+    "label": "Movements",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f45",
+       "label": "Miscellaneous receipts",
+       "code": "STOCK_IN",
+       "needs": "stock.view"
+      },
+      {
+       "kind": "link",
+       "id": "f46",
+       "label": "Miscellaneous issues",
+       "code": "STOCK_OUT",
+       "needs": "stock.view"
+      },
+      {
+       "kind": "link",
+       "id": "f119",
+       "label": "Stock transfers",
+       "code": "STOCK_TRANSFERS",
+       "needs": "transfers.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g121",
+    "label": "Stock counts",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f120",
+       "label": "Stock counts",
+       "code": "STOCK_COUNTS",
+       "needs": "counts.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "g47",
+    "label": "Inquiries",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f48",
+       "label": "Stock by product",
+       "code": "STOCK",
+       "needs": "stock.view"
+      },
+      {
+       "kind": "link",
+       "id": "f49",
+       "label": "Stock transactions",
+       "code": "MOVEMENTS",
+       "needs": "stock.view"
+      },
+      {
+       "kind": "link",
+       "id": "f102",
+       "label": "Expiry dates",
+       "code": "EXPIRY",
+       "needs": "stock.view"
+      },
+      {
+       "kind": "link",
+       "id": "f103",
+       "label": "Minimum stock",
+       "code": "MINIMUM",
+       "needs": "stock.view"
+      },
+      {
+       "kind": "link",
+       "id": "f104",
+       "label": "Fast-moving and dormant items",
+       "code": "SPEED",
+       "needs": "stock.view"
+      }
+     ]
+    ]
+   },
+   {
+    "id": "gf142",
+    "label": "Dashboard",
+    "columns": [
+     [
+      {
+       "kind": "link",
+       "id": "f142",
+       "label": "Stock dashboard",
+       "code": "STOCK_DASHBOARD",
+       "needs": "stock.view"
       }
      ]
     ]

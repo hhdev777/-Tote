@@ -48,6 +48,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   Changing terms and credit needs its own permission.
 - Price lists: for one customer or for all, from a date, by unit or box, and by quantity. They replace the price of the product.
 - Stock transfers: one document takes goods from one branch to another at once, with batch, expiry date and cost.
+- Head office (company profile): when one is chosen, every other branch places its purchase orders with it, without supplier or prices, and only the
+  head office orders from suppliers. It sees them under Purchase orders and sends the goods, whole or in parts, with a stock transfer made from the order.
 - Stock counts: list what should be there, enter what was found, and validate. Until then the counted products do not move in that branch.
 - Aged balances and open items show who owes what and since when. Profit and loss and the balance sheet come from the posted journals and the
   type of each account.
@@ -66,7 +68,13 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Email: when an invoice is posted, one goes to the people named on the company profile and, if ticked, to the customer. It is off until it is
   set up there. The password of the mail user is never kept in Tote: start it with `TOTE_MAIL_PASSWORD` set. Emails sent (Reports) shows
   each one; it is tried three times.
-- The bell: new and posted invoices (checked every 20 seconds), samples, discounts, goods that expire, stock below its minimum.
+- The bell: new and posted invoices, samples, orders of branches, discounts, goods that expire, stock below its minimum. Each person keeps, snoozes,
+  clears or deletes their own, one or all, and chooses how long the rest stays (30 days at first). The activity report is not touched by it.
+- Notifications on phones and computers, also when Tote is closed, and by email: each person turns them on under the bell, Settings. An iPhone needs
+  Tote on its home screen first, and any phone needs the https address. What leaves only wakes the phone; it then reads the words from Tote itself.
+  Email needs the mail server and the tick "Let people get their notifications by email" on the company profile.
+- Favorites: the star at the top keeps the open function, the arrow beside it lists them, shows or hides the toolbar, and opens Manage bookmarks (order,
+  names, separators, remove, clear all). "Arrange" at the foot of the side bar moves, hides or adds functions there. Both belong to the login.
 
 ## On paper
 
@@ -95,7 +103,7 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Exchange gains and losses when a payment is made at another rate. Bank reconciliation, budgets and commissions.
 - Posting the cost of sales and the value of the stock, and the closing journal of a year: your accountant enters them with a journal.
 - Goods on the way between branches, serial numbers and places inside a warehouse. Reserving goods for an order (what is ordered is only shown).
-- Alerts on a phone; emails for anything but invoices; attachments; other devices (it answers only on this computer).
+- Attachments on emails. A payment between branches for what the head office sends.
 - Backups that run by themselves. A lone administrator who forgets the password has no way back in.
 - Whether taxes and invoices meet Nigerian law: ask an accountant before real use.
 
@@ -146,7 +154,7 @@ computer; what is entered in one does not appear in the other. The real company 
 - `DATABASE_URL=… npm run cloud:fill -- file.sqlite` puts a company there once (without sessions, links and log) and refuses if one is there.
   `npm run cloud:save -- file.sqlite` brings a copy back. `node scripts/check-cloud.mjs` proves two running copies agree.
 - `vercel deploy --prod` publishes an update; people who have Tote open are offered to load it.
-- Emails that wait are not sent from there.
+- There is no clock there: what waits (a snooze that ends, goods that expired, an email that failed) goes out with the next request of anyone.
 
 `npm run share` is the other way: it opens the trial on this computer to other places for 3 days, through a temporary Cloudflare address
 (needs `cloudflared`; the computer must stay on, and the address must answer before links are made).

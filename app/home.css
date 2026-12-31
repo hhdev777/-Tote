@@ -9,9 +9,9 @@
 .mo i{position:absolute;right:10px;top:50%;display:flex;transform:translateY(-50%);pointer-events:none}
 .mo small{min-width:0;overflow-wrap:anywhere}
 .ho-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:16px;margin-bottom:16px}
-.cw .ho-tile{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:2px;min-width:0;padding:16px;border-radius:8px;background:#fff;box-shadow:0 1px 3px #0000002e;text-align:left;font:400 14px/20px var(--sx-ui);overflow-wrap:anywhere}
+.cw .ho-tile{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:2px;min-width:0;padding:16px;border-radius:8px;background:#fff;box-shadow:0 1px 3px #0000002e;text-align:left;font:400 14px/20px var(--sx-ui);overflow-wrap:anywhere}
 .ho-tile>span,.ho-tile>small{min-width:0;color:#595959}
-.ho-tile>b{min-width:0;color:#191919;font:700 22px/30px var(--sx-title);font-variant-numeric:tabular-nums}
+.ho-tile>b{min-width:0;color:#191919;font:700 22px/30px var(--sx-title);font-size:min(22px,12.5cqi);font-variant-numeric:tabular-nums}
 .ho-tile>small{font-size:13px;line-height:18px}
 button.ho-tile:hover{box-shadow:0 0 0 2px var(--sx-brand)}
 .ho-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}

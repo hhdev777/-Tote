@@ -88,7 +88,9 @@
 .tote-phone-rows>*>span{min-width:0;overflow-wrap:anywhere}
 .tote-phone-rows i{flex:none;color:#668494;font:400 12px/12px OpenSans}
 .tote-phone-rows:has(>.tote-phone-function){padding-top:5px}
-.tote-phone-rows>.tote-phone-function{color:#0010d0}
+.tote-phone-rows>.tote-phone-function{display:flex;align-items:stretch;color:#0010d0}
+.tote-phone-function>button:first-child{flex:1;min-width:0;min-height:48.5px;padding:10px 16px;color:#0010d0;font:400 15px/20px OpenSans;text-align:left;overflow-wrap:anywhere}
+.tote-phone-function>.tote-phone-star{flex:none;width:52px;color:#0010d0}
 .tote-phone-rows>.tote-phone-function i{color:#0010d0;font-size:16px;transform:none}
 @media(max-width:770px){
 :root{--tote-header-height:54px}

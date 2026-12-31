@@ -7,7 +7,6 @@ import os
 import smtplib
 import sqlite3
 import ssl
-import threading
 import time
 
 from port.store import database_path
@@ -22,7 +21,11 @@ def deliver():
     try:
         now = int(time.time())
         db.execute("BEGIN IMMEDIATE")
-        company = json.loads(db.execute("SELECT payload FROM company").fetchone()["payload"])
+        found = db.execute("SELECT payload FROM company").fetchone()
+        if not found:
+            db.execute("ROLLBACK")
+            return
+        company = json.loads(found["payload"])
         rows = db.execute("SELECT * FROM mails WHERE state = 'Waiting' OR state = 'Sending' AND changed < ? ORDER BY id LIMIT ?", (now - STUCK, AT_ONCE)).fetchall()
         wanted = company.get("mail") or {}
         if not wanted.get("on"):
@@ -60,7 +63,3 @@ def send(wanted, name, row):
             server.login(wanted["user"], password)
         server.send_message(message)
 
-
-def start():
-    """The answer to the person does not wait for the mail server."""
-    threading.Thread(target=deliver, daemon=True).start()

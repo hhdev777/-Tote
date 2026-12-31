@@ -12,7 +12,7 @@ const PREFIXES:[string,string,string][]=[...Object.entries(flow.kinds).map(([key
 export const NEW:Company={name:'',legalName:'',logo:'',address:'',phone:'',email:'',registrationNumber:'',taxNumber:'',country:'',currency:'',fiscalYearStart:'',prefixes:Object.fromEntries(PREFIXES.map(([key,,example])=>[key,example])),...Object.fromEntries(ACCOUNTS.map(([key])=>[key,''])),...profile.company};
 type Branch={code:string;name:string;region:string};
 
-const TABS=['Contact','On invoices','Branches and money','Number prefixes','Accounts','Email'],MAIL={on:false,host:'',port:587,security:'STARTTLS',user:'',from:'',copy:'',customers:false};
+const TABS=['Contact','On invoices','Branches and money','Number prefixes','Accounts','Email'],MAIL={on:false,host:'',port:587,security:'STARTTLS',user:'',from:'',copy:'',customers:false,people:false};
 /** Shrinks the picture so it fits the profile. */
 async function picture(file:File):Promise<string>{
  const image=await createImageBitmap(file).catch(()=>{throw new Error('This file is not a picture that can be read')}),scale=Math.min(1,400/Math.max(image.width,image.height)),canvas=document.createElement('canvas');
@@ -37,6 +37,7 @@ function CompanyFields({company,onChange,branches,onBranches}:{company:Company;o
   <Section title="Branches and money" note={branches?'Each branch has its own warehouse, stock, document numbers and people. The first one is the main branch. You can add more later.':undefined}>
    {branches&&<><Table label="Branches" rows={branches} empty="" onRemove={at=>onBranches!(branches.filter((_,i)=>i!==at))} columns={[{label:'Code',show:(_,at)=>cell(at,'code','Code',5)},{label:'Name',show:(_,at)=>cell(at,'name','Name',80)},{label:'Region',show:(_,at)=>cell(at,'region','Region',40)}]}/><button type="button" className="sx-pill cw-suggest cw-gap" onClick={()=>onBranches!([...branches,{code:'',name:'',region:''}])}>Add branch</button></>}<Fields>
    {!branches&&<Choice label="Main branch" required options={sites.map(site=>[site.code,`${site.name} (${site.code})`])} value={company.site} onChange={site=>onChange({...company,site,siteName:sites.find(one=>one.code===site)?.name||''})}/>}
+   <Choice label="Head office" width={240} empty="None: every branch orders from suppliers" help={company.headOffice?'The other branches order from it. Only it orders from suppliers.':undefined} options={(branches||sites).filter(site=>site.code).map(site=>[site.code.toUpperCase(),`${site.name} (${site.code.toUpperCase()})`])} {...at('headOffice')}/>
    <Choice label="Currency" required options={(lists.currencies as [string,string][]).map(([key,name])=>[key,`${key} - ${name}`])} help="Cannot change after the first document" {...at('currency')}/>
    <Text label="Fiscal year start" required limit={5} width={140} placeholder="DD/MM" {...at('fiscalYearStart')}/><Text label="Expiry warning (days)" required number limit={4} width={180} help="Alert this long before goods expire" value={String(company.expiryDays??'')} onChange={set('expiryDays')}/></Fields></Section>
   <Section title="Number prefixes" note="Each document number is the prefix, the branch code and 8 digits. Every prefix must be different.">
@@ -47,7 +48,8 @@ function CompanyFields({company,onChange,branches,onBranches}:{company:Company;o
    <Tick label="Send an email for each posted invoice" checked={!!post.on} onChange={on=>mail({on})}/>
    {post.on&&<><Fields><Text label="Mail server" required limit={200} width={280} value={post.host} onChange={host=>mail({host})}/><Text label="Mail port" required number limit={5} width={120} value={String(post.port)} onChange={port=>mail({port})}/><Choice must label="Security" width={180} options={['STARTTLS','TLS','None'].map(one=>[one,one])} value={post.security} onChange={security=>mail({security})}/><Text label="Mail user" limit={200} width={280} value={post.user} onChange={user=>mail({user})}/>
     <Text label="From" required type="email" limit={120} width={280} help="The address the emails come from" value={post.from} onChange={from=>mail({from})}/><Text label="Send to" limit={500} width={400} help="The people of the company who get every invoice, with commas between them" value={post.copy} onChange={copy=>mail({copy})}/></Fields>
-    <Tick label="Also send it to the customer" help="Only when the customer has an email address" checked={!!post.customers} onChange={customers=>mail({customers})}/></>}</Section>
+    <Tick label="Also send it to the customer" help="Only when the customer has an email address" checked={!!post.customers} onChange={customers=>mail({customers})}/>
+    <Tick label="Let people get their notifications by email" help="Each person turns it on, and enters the address, under the bell" checked={!!post.people} onChange={people=>mail({people})}/></>}</Section>
  </>
 }
 

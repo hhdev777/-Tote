@@ -53,7 +53,7 @@ async function more(admin){
 async function fill(){
  const admin=new Person(),secrets={},secret=name=>secrets[name]=randomBytes(6).toString('hex'),save=(table,record)=>admin.do(table+'.save',{record:{active:true,...record},isNew:true}),sites=profile.sites.map(one=>one.code);
  const prefixes=Object.fromEntries([...Object.entries(flow.kinds).map(([key,kind])=>[key,kind.example]),['entry','ENT']]);
- await admin.do('setup',{company:{...profile.company,name:'Tote Trial Company',legalName:'Tote Trial Company (sample data)',logo:'',address:'1 Sample Street, Lagos',phone:'',email:'',registrationNumber:'',taxNumber:'',prefixes,customerAccount:'1200',supplierAccount:'2100',salesAccount:'4000',purchaseAccount:'5000',bankAccount:'1000',cashAccount:'1010',taxCollected:'2200',taxDeductible:'1300'},
+ await admin.do('setup',{company:{...profile.company,headOffice:'',name:'Tote Trial Company',legalName:'Tote Trial Company (sample data)',logo:'',address:'1 Sample Street, Lagos',phone:'',email:'',registrationNumber:'',taxNumber:'',prefixes,customerAccount:'1200',supplierAccount:'2100',salesAccount:'4000',purchaseAccount:'5000',bankAccount:'1000',cashAccount:'1010',taxCollected:'2200',taxDeductible:'1300'},
   administrator:{name:'Trial Administrator',username:'admin',password:secret('admin')},sites:profile.sites});
  for(const [name,role,where] of [['lagos.admin','Branch admin',['LAG']],['lagos.sales','Sales',['LAG']],['abuja.sales','Sales',['ABJ']],['phc.sales','Sales',['PHC']],['accounts','Accounts',sites],['lagos.warehouse','Warehouse',['LAG']],['cashier','Cashier',['LAG']],['purchasing','Purchasing',sites]])
   await admin.do('users.save',{user:{username:name,name:`Trial ${role}`,role,permissions:access.roles[role],sites:where,active:true,password:secret(name)}});
@@ -107,6 +107,10 @@ async function fill(){
  for(const [n,method] of ['Cash','Card','Cash','Bank transfer'].entries()){const shop=`C-LAG${n%3+1}`,item=[['COLA-50',24,600],['CREAM-D',4,5200],['JUICE-1',12,1800],['SOAP-3',10,1500]][n],ordered=await make('order',{party:shop,site:'LAG',category:'Normal',lines:[line(...item)]}),paid=(await cashier.do('create',{kind:'payment',order:ordered.number,amount:ordered.total,method})).document;if(n===1)await post('payment',paid.number)}
  await cashier.do('create',{kind:'expense',site:'LAG',account:'6200',amount:'7500',description:'Fuel for the generator',method:'Cash'});await make('expense',{site:'LAG',account:'6400',amount:'120',currency:'EUR',description:'Part for the cold room',method:'Card'});
  await more(admin);
+ // From now on the branches order from the head office in Abuja: one order waits there, and one was sent in part
+ await admin.do('company.save',{company:{...(await admin.do('company.get')).company,headOffice:'ABJ'}});
+ await make('porder',{site:'LAG',reference:'For the weekend',lines:[{product:'RICE-5',pack:'unit',quantity:'20'},{product:'COLA-50',pack:'box',quantity:'2'}]});
+ const south=await make('porder',{site:'PHC',lines:[{product:'SOAP-3',pack:'unit',quantity:'24'},{product:'OIL-1',pack:'unit',quantity:'12'}]});await make('transfer',{order:south.number,description:'First part',lines:[{line:1,quantity:'12'}]});
  writeFileSync(join(folder,'sign-in.txt'),`Trial company, sample data only: http://127.0.0.1:${PORT}\n\n${Object.entries(secrets).map(([name,secret])=>`${name.padEnd(18)}${secret}`).join('\n')}\n`,{mode:0o600});
 }
 if(!existsSync(path)){

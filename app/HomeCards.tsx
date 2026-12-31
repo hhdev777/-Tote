@@ -6,7 +6,8 @@ import {change,COLORS,full,short} from './charts';
 import {MapView} from './CustomerMap';
 import {linksOf,useMenu} from './menu';
 import {useMoney} from './Money';
-import {marked,often} from './Rail';
+import {often} from './Rail';
+import {useMarks} from './marks';
 import {addMonths,Bunches,Card,Delta,type Dim,type Look,Meter,monthStart,moved,nameOf,net,now,num,plural,stretches,stretchText,useFigures} from './sales';
 
 type Row=Record<string,any>;
@@ -45,8 +46,8 @@ export function Vat({tell:_,onOpen:__,...rest}:Tools){
 }
 /** The marked functions and those opened the most. */
 export function Shortcuts({tell:_,onOpen:__,...rest}:Tools){
- const {go}=useSession(),links=linksOf(useMenu()),most=often(links),marks=marked(links).filter(item=>!most.includes(item)),part=(title:string,items:typeof links)=>items.length>0&&<><h3 className="ho-sub">{title}</h3><div className="ho-short">{items.map(item=><button type="button" key={item.id} className="sx-pill" onClick={()=>go(item.code!)}>{item.label}</button>)}</div></>;
- return <Card title="Shortcuts" {...rest}>{part('Opened the most',most)}{part('Bookmarks',marks)}{!most.length&&!marks.length&&<p className="cw-note">What you open often shows here, and what you mark with a star under All apps.</p>}</Card>
+ const {go}=useSession(),links=linksOf(useMenu()),most=often(links),marks=useMarks().shown.filter(item=>!most.some(one=>one.code===item.code)).map(item=>({...item,label:item.own})),part=(title:string,items:typeof links)=>items.length>0&&<><h3 className="ho-sub">{title}</h3><div className="ho-short">{items.map(item=><button type="button" key={item.id} className="sx-pill" onClick={()=>go(item.code!)}>{item.label}</button>)}</div></>;
+ return <Card title="Shortcuts" {...rest}>{part('Opened the most',most)}{part('Favorites',marks)}{!most.length&&!marks.length&&<p className="cw-note">What you open often shows here, and what you mark with a star.</p>}</Card>
 }
 export const MapCard=({tell:_,onOpen:__,tools,wide}:Tools)=>{const {go}=useSession();return <Card title="Customer map" wide={wide} tools={tools||<button type="button" className="sx-pill" onClick={()=>go('MAP')}>Open</button>}><MapView height={460}/></Card>};
 export {day,moved};
