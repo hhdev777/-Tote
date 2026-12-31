@@ -171,15 +171,17 @@ an administrator. Whoever is signed in with it is signed out at the same time.
 
 ### On the internet
 
-The trial company is at https://tote-trial.vercel.app (Vercel project `tote-trial`, free Neon Postgres `tote-trial-db`, both in Frankfurt).
-Sign in there and make the links there: they carry that address and work anywhere. It has its own data, started as a copy of the trial on this
-computer; what is entered in one does not appear in the other. The real company is not on the internet.
+The trial company is on a server of one's own (below), with its own data; what is entered there does not appear on this computer, or the
+other way round. Sign in there and make the links there: they carry that address and work anywhere. The real company is not on the internet.
+Its first address, https://tote-trial.vercel.app, only sends people on to the server since 31 December 2026: its front page is a redirect and
+nothing else is there. Do not publish Tote to that project again, and do not delete it, or a stranger could take the name. Its old data is
+still in Neon (`tote-trial-db`).
 
 - `lib/cloud.ts` keeps the database in Postgres: a request takes the pages that changed, does its work and saves what it changed, one request
   at a time. `TOTE_CLOUD=1` turns it on; without it nothing changes. Only the React version runs there.
 - `DATABASE_URL=… npm run cloud:fill -- file.sqlite` puts a company there once (without sessions, links and log) and refuses if one is there.
   `npm run cloud:save -- file.sqlite` brings a copy back. `node scripts/check-cloud.mjs` proves two running copies agree.
-- `vercel deploy --prod` publishes an update; people who have Tote open are offered to load it.
+- On Vercel, `vercel deploy --prod` publishes an update; people who have Tote open are offered to load it.
 - There is no clock there: what waits (a snooze that ends, goods that expired, an email that failed) goes out with the next request of anyone.
 
 #### On a server of one's own
