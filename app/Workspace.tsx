@@ -26,7 +26,7 @@ import Links from './Links';
 import {linksOf,Menu,menuFor} from './menu';
 import {Moves,Screen} from './Moves';
 import {Message,Page} from './parts';
-import {ADMIN,ChangePassword,SignIn,Users} from './People';
+import {ADMIN,Profile,SignIn,Users} from './People';
 import Overview from './Overview';
 import Periods from './Periods';
 import Pick from './Pick';
@@ -54,24 +54,24 @@ export default function Workspace(){
  useEffect(()=>{
   const link=/^#link=([0-9a-f]{64})$/.exec(location.hash)?.[1];if(link)history.replaceState(null,'',location.pathname); // The link does not stay in the address bar
   setParams(query());(link?api('signin.link',{link,remember:true}).catch(problem=>setEnded((problem as Error).message)):Promise.resolve()).then(refresh);const back=()=>setParams(query());addEventListener('popstate',back);addEventListener('tote-rates',refresh);return()=>{removeEventListener('popstate',back);removeEventListener('tote-rates',refresh)}},[refresh]);
- const go=useCallback((code:string,rest:Record<string,string>={})=>{const next=new URLSearchParams(code==='HOME'?{}:{screen:code,...rest});history.pushState(null,'',next.size?'?'+next:'/');setParams(next);setNav(false);if(code!=='HOME'&&code!=='PASSWORD')often([],code)},[]);
+ const go=useCallback((code:string,rest:Record<string,string>={})=>{const next=new URLSearchParams(code==='HOME'?{}:{screen:code,...rest});history.pushState(null,'',next.size?'?'+next:'/');setParams(next);setNav(false);if(code!=='HOME'&&code!=='PROFILE')often([],code)},[]);
  const user=boot?.user,admin=user?.role===ADMIN,can=useCallback((permission:string)=>admin||!!user?.permissions.includes(permission),[admin,user]);
  const menu=useMemo(()=>menuFor(item=>item.needs==='admin'?admin:item.needs!.split('|').some(can)),[admin,can]),links=useMemo(()=>linksOf(menu),[menu]);
  useEffect(()=>{if(boot?.company?.name)document.title=`${boot.company.name} - Tote`},[boot]);
  if(!boot)return <div className="application">{failed&&<Message bad>{failed} <button type="button" className="sx-pill" onClick={refresh}>Try again</button></Message>}</div>;
  const code=params.get('screen')||'HOME',link=links.find(item=>item.code===code),kind=Object.keys(DOCUMENTS).find(key=>DOCUMENTS[key].code===code),table=TABLES[code];
- const screen=code==='HOME'?<Home/>:code==='PASSWORD'?<ChangePassword/>:!link?<Page crumbs={['All']} title="Not available" onClose={()=>go('HOME')}><Message>You are not authorised to open this function. Ask an administrator for access.</Message></Page>
+ const screen=code==='HOME'?<Home/>:code==='PROFILE'||code==='PASSWORD'?<Profile/>:!link?<Page crumbs={['All']} title="Not available" onClose={()=>go('HOME')}><Message>You are not authorised to open this function. Ask an administrator for access.</Message></Page>
   :kind==='count'?<Counts/>:kind==='expense'?<Expenses/>:kind==='register'?<Registers/>:code==='CASHIERS'?<CashierReport/>:code==='CUSTOMER_HUB'?<Hub/>:code==='EMAILS'?<Mails/>:code==='PERIODS'?<Periods/>:kind?<Documents key={code} kind={kind}/>:table?<Records key={code} table={table} code={code}/>:INQUIRIES[code]?<Inquiries key={code} code={code}/>:code==='BANK_RECEIPTS'||code==='BANK_PAYMENTS'?<Bank key={code} way={code==='BANK_PAYMENTS'?'out':'in'}/>:code==='BOARD'?<Board/>:code==='OVERVIEW'?<Overview/>:code==='BRIEF'?<Brief/>:code==='MAP'?<CustomerMap/>:code==='CEO'?<Ceo/>:code==='MARGINS'?<Margins/>:code==='ITEM_LIST'?<ItemList/>:code==='JOURNAL'?<Journal/>:code==='COMPANY'?<CompanyProfile/>:AREAS[code]?<Dashboard key={code} code={code}/>:code==='USER_LOG'?<UserLog/>:code==='LINKS'?<Links/>:code==='CLEAR'?<Fresh/>:<Users/>;
  const look=(currency:string)=>{setMoney(currency);api('prefs.save',{key:'home',value:{currency}}).catch(()=>{})};
  const choose=(sites:string[])=>{pickSites(sites);setPicked(sites);api('prefs.save',{key:'sites',value:sites}).catch(()=>{})};
  async function leave(){try{await forget();await api('signout')}finally{history.replaceState(null,'','/');setParams(new URLSearchParams());await refresh()}}
- return <SessionContext.Provider value={{boot,can,go,params,picked,refresh,money,setMoney:look}}><Menu.Provider value={menu}><ToteGo.Provider value={go}><Moves boot={boot}><MarksProvider boot={boot} links={links}><Shell out={boot.state!=='ready'}><Update/>{boot.state==='ready'&&<Watch screen={code}/>}
+ return <SessionContext.Provider value={{boot,can,go,params,picked,refresh,leave,money,setMoney:look}}><Menu.Provider value={menu}><ToteGo.Provider value={go}><Moves boot={boot}><MarksProvider boot={boot} links={links}><Shell out={boot.state!=='ready'}><Update/>{boot.state==='ready'&&<Watch screen={code}/>}
   {boot.state==='setup'?<CreateCompany/>:boot.state==='signin'?<SignIn ended={ended}/>:<>
    <Toolbar code={code} go={go}/>
    <header className="tote-profile-row cw-bar"><button type="button" className="cw-brand" title={boot.company!.name} onClick={()=>go('HOME')}><img src="/assets/tote-logo.png" alt="Tote"/><b>{boot.company!.name}</b></button>
     {boot.sites!.length>1&&<Pick className="cw-sites" label="Branch" all="All branches" options={boot.sites!.map(site=>({value:site.code,label:`${site.name} (${site.code})`}))} picked={picked} onPick={choose}/>}
-    <span className="cw-who" title={`${user!.name}, ${user!.role}`}><b>{user!.name}</b><small>{user!.role}</small></span>
-    <button type="button" className="cw-word cw-pass" onClick={()=>go('PASSWORD')}>Password</button><button type="button" className="cw-word" onClick={leave}>Sign out</button>
+    <button type="button" className="cw-who" title={`${user!.name}, ${user!.username}, ${user!.role}: your profile`} onClick={()=>go('PROFILE')}><b>{user!.name}</b><small>{user!.username} · {user!.role}</small></button>
+    <button type="button" className="cw-word cw-pass" onClick={()=>go('PROFILE')}>Profile</button><button type="button" className="cw-word" onClick={leave}>Sign out</button>
     <StarMenu code={code} go={go}/><Alerts/>{boot.state==='ready'&&<Learn key={user!.id} code={code}/>}
     <button type="button" className="tote-profile-icon" aria-label="Open navigation menu" title="Menu" onClick={()=>setNav(true)}><MenuIcon size={22}/></button></header>
    <div className="cw-body">{links.length>0&&<Rail code={code} onAll={()=>setNav(true)}/>}<Screen code={code}>{screen}</Screen></div>{nav&&links.length>0&&<ToteNavigation currentCode={code} onNavigate={go} onClose={()=>setNav(false)}/>}</>}

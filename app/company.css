@@ -86,6 +86,8 @@
 .cw-who{flex:0 1 auto;flex-direction:column;justify-content:center;min-width:0;max-width:20%;line-height:16px}
 .cw-who>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cw-who small{color:#595959}
+.application .cw-bar>button.cw-who{height:100%;padding:0 8px;border:0;border-radius:0;background:none;color:inherit;font:inherit;line-height:16px;align-items:stretch;text-align:left;cursor:pointer}
+.application .cw-bar>button.cw-who:hover{background:#e6e9fd}
 .application .cw-word{flex:none;height:100%;padding:0 8px;font:400 13px/16px var(--sx-ui)}
 @media(max-width:900px){.application .cw-bar>.cw-who{display:none}}
 @media(max-width:700px){.cw-brand b{display:none}}

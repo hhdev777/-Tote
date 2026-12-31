@@ -5,12 +5,13 @@ import access from '../lib/permissions.json';
 import {api,useLoad,useSave,useSession,type User} from './api';
 import {Passwords} from './CompanyForm';
 import Legal from './Legal';
-import {crumbsOf} from './menu';
-import {Choice,Fields,Message,Page,Section,Text,Tick} from './parts';
+import {crumbsOf,linksOf,menuFor,useMenu} from './menu';
+import {Choice,Fields,Message,Page,Section,Table,Text,Tick} from './parts';
 import ToteSidebar from './ToteSidebar';
 
 export const ADMIN='Administrator';
 const roles=access.roles as Record<string,string[]>,ACTIONS:[string,string][]=[['view','See'],['create','Create'],['modify','Change'],['validate','Validate or approve'],['post','Post'],['delete','Delete']];
+const whole=menuFor(()=>true);
 const NEW:User={username:'',name:'',role:'',permissions:[],sites:[],active:true};
 
 /** The app's own name and logo. */
@@ -23,10 +24,24 @@ export function SignIn({ended}:{/** Why the link did not sign anyone in. */ended
   <Tick label="Remember me on this computer" checked={remember} onChange={setRemember}/><button className="sx-pill cw-main" disabled={busy}>{busy?'Signing in…':'Sign in'}</button></form><Legal door/></div>
 }
 
-export function ChangePassword(){
- const {go}=useSession(),[current,setCurrent]=useState(''),[password,setPassword]=useState(''),[again,setAgain]=useState(''),[done,setDone]=useState(''),{error,busy,save,setError}=useSave();
- return <Page crumbs={['All']} title="Change password" error={error} notice={done} onClose={()=>go('HOME')}><form onSubmit={(event:FormEvent)=>{event.preventDefault();setDone('');if(password!==again)return setError('The two passwords are not the same');save(async()=>{await api('password.change',{current,password});setCurrent('');setPassword('');setAgain('');setDone('Your password is changed')})}}>
-  <Section title="Your password"><Fields><Text label="Current password" type="password" required complete="current-password" value={current} onChange={setCurrent}/><Passwords required password={password} again={again} onPassword={setPassword} onAgain={setAgain}/></Fields><button className="sx-pill cw-main" disabled={busy}>Change password</button></Section></form></Page>
+type Right={module:string;name:string;/** The screen it opens. */code?:string;/** The permission it goes by; none for what only an administrator does. */key?:string;actions:string[]};
+/** Every function as the function profile lists it: its module, its name and what can be done there. */
+const RIGHTS:Right[]=(()=>{
+ const links=whole.flatMap(area=>linksOf([area]).map(link=>({area:area.label,link})));
+ return [...access.functions.map(f=>{const found=links.find(({link})=>link.needs?.split('|').includes(`${f.key}.view`));return {module:found?.area||'',name:f.label,key:f.key,actions:f.actions,code:found?.link.code}}),
+  ...links.filter(({link})=>link.needs==='admin').map(({area,link})=>({module:area,name:link.label,code:link.code,actions:[]}))].sort((a,b)=>whole.findIndex(area=>area.label===a.module)-whole.findIndex(area=>area.label===b.module));
+})();
+/** What a person sees of themselves: who they are, their branches, their password and what they may do. Role and access are given by an administrator. */
+export function Profile(){
+ const {go,boot,can,leave}=useSession(),[current,setCurrent]=useState(''),[password,setPassword]=useState(''),[again,setAgain]=useState(''),[done,setDone]=useState(''),[only,setOnly]=useState(false),{error,busy,save,setError}=useSave(),menu=useMenu();
+ const user=boot.user!,admin=user.role===ADMIN,open=linksOf(menu),may=(row:Right)=>row.key?can(`${row.key}.view`):admin,rows=RIGHTS.filter(row=>!only||may(row)),yes=RIGHTS.filter(may).length;
+ return <Page crumbs={['All']} title="Your profile" error={error} notice={done} onClose={()=>go('HOME')} tabs={['Branches','Password','Function profile']} buttons={[...(admin?[{label:'Users and access',run:()=>go('USERS',{number:user.username})}]:[]),{label:'Sign out',run:leave}]}>
+  <Section title="User" home note={admin?undefined:'An administrator gives the role, the branches and the access. Ask one if something is missing.'}><Fields><Text label="Name" value={user.name}/><Text label="Login" value={user.username}/><Text label="Role" value={user.role}/><Text label="Functions you may use" value={`${yes} of ${RIGHTS.length}`}/></Fields></Section>
+  <Section title="Branches" note={admin?'An administrator works in every branch.':'You see and work in these branches only.'}><Table label="Your branches" rows={boot.sites||[]} empty="No branch yet." columns={[{label:'Code',show:site=>site.code},{label:'Name',show:site=>site.name},{label:'Region',show:site=>site.region},{label:'Active',show:site=>site.active?'Yes':'No'}]}/></Section>
+  <Section title="Password" note="After the change, your other devices are signed out."><form onSubmit={(event:FormEvent)=>{event.preventDefault();setDone('');if(password!==again)return setError('The two passwords are not the same');save(async()=>{await api('password.change',{current,password});setCurrent('');setPassword('');setAgain('');setDone('Your password is changed')})}}>
+   <Fields><Text label="Current password" type="password" required complete="current-password" value={current} onChange={setCurrent}/><Passwords required password={password} again={again} onPassword={setPassword} onAgain={setAgain}/></Fields><div className="cw-row"><button className="sx-pill cw-main" disabled={busy}>Change password</button></div></form></Section>
+  <Section title="Function profile" note={admin?'An administrator can do everything, and gives the others their access.':'What you may do in each function. One without access does not show in your menu.'}><Tick label="Only what I may use" checked={only} onChange={setOnly}/>
+   <Table label="Function profile" rows={rows} empty="Nothing yet. Ask an administrator for access." columns={[{label:'Module',show:row=>row.module},{label:'Function',show:row=>open.some(link=>link.code===row.code)?<button type="button" onClick={()=>go(row.code!)}>{row.name}</button>:row.name},{label:'Access',show:row=>may(row)?'Yes':'No'},{label:'Options',show:row=>row.key?ACTIONS.filter(([action])=>row.actions.includes(action)&&can(`${row.key}.${action}`)).map(([,label])=>label).join(', '):may(row)?'Everything':''}]}/></Section></Page>
 }
 
 export function Users(){

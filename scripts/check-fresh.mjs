@@ -67,7 +67,7 @@ async function flow(app,keys){
   // Under another login, after signing out, it is still the owner's device
   await from(boss,'signout');test.cookie=boss.cookie;await from(test,'signin',{username:'cashier',password:keys.other});await from(test,'log.note',{what:'screen',detail:'CASHIERS'});await from(test,'signin',{username:'admin',password:keys.admin});list=await from(test,'log.list');assert.ok(!agents(list).includes(mac)&&!list.acts.some(row=>row.detail==='CASHIERS'));
   // The same kind of browser at the same address, without the mark, is somebody else
-  const like=app.other();await from(like,'signin',{username:'cashier',password:keys.other});await from(like,'log.note',{what:'screen',detail:'PRODUCTS'});list=await from(test,'log.list');const theirs=list.visits.find(row=>row.agent===mac);assert.ok(theirs&&theirs.way==='Signed in'&&theirs.steps===2);
+  const like=app.other();await from(like,'signin',{username:'cashier',password:keys.other});await from(app.other(),'signin',{username:'cashier',password:'wrong'},at,401);await from(like,'log.note',{what:'screen',detail:'PRODUCTS'});list=await from(test,'log.list');const theirs=list.visits.find(row=>row.agent===mac);assert.ok(theirs&&theirs.way==='Signed in'&&theirs.steps===2,JSON.stringify([theirs,list.acts.slice(0,8)]));
   const steps=(await from(test,'log.list',{visit:theirs.id})).acts;assert.deepEqual(steps.map(row=>row.did),['Signed in','Opened'],'What one visit did, in order');
   const false_=app.other('tote_session_own='+'0'.repeat(64));await from(false_,'signin',{username:'cashier',password:keys.other});assert.equal((await from(test,'log.list')).visits.filter(row=>row.agent===mac).length,2,'A made-up mark hides nothing');
   // One visit moved by hand, and back; and everything is still there

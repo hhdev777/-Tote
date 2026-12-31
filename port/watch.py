@@ -62,7 +62,8 @@ def text(value):
 
 
 def act(self, caller, did, thing="", detail="", who=None):
-    visit = None if who else self.row("SELECT id FROM visits WHERE session = ? AND ip = ? ORDER BY id DESC LIMIT 1", self.session, caller["ip"])
+    # Refused at the door is in nobody's visit (-1). 0 is only what was kept before visits were
+    visit = {"id": -1} if who else self.row("SELECT id FROM visits WHERE session = ? AND ip = ? ORDER BY id DESC LIMIT 1", self.session, caller["ip"])
     who = who or self.user
     if did in (DID["documents.get"], TOLD["screen"]) and self.row("SELECT id FROM acts WHERE username = ? AND did = ? AND thing = ? AND detail = ? AND time > ?", who["username"], did, thing, detail, self.now - 60):
         return

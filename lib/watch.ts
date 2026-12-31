@@ -43,7 +43,8 @@ const text=(value:unknown)=>typeof value==='string'||typeof value==='number'?Str
 export function act(self:Request,caller:Caller,did:string,thing='',detail='',who?:{username:string;name:string}){
  const {username,name}=who||self.user!;
  if((did===DID['documents.get']||did===TOLD.screen)&&self.row('SELECT id FROM acts WHERE username = ? AND did = ? AND thing = ? AND detail = ? AND time > ?',username,did,thing,detail,self.now-60))return;
- const visit=who?0:self.row('SELECT id FROM visits WHERE session = ? AND ip = ? ORDER BY id DESC LIMIT 1',self.session,caller.ip)?.id||0;
+ // Refused at the door is in nobody's visit (-1). 0 is only what was kept before visits were
+ const visit=who?-1:self.row('SELECT id FROM visits WHERE session = ? AND ip = ? ORDER BY id DESC LIMIT 1',self.session,caller.ip)?.id||0;
  self.set('INSERT INTO acts (time,username,name,ip,did,thing,detail,own,visit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',self.now,username,name,caller.ip,did,thing,detail,own(self,caller),visit);
 }
 /** Keeps one line an hour for the same thing from the same place, with how often. */
