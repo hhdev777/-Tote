@@ -99,14 +99,14 @@ export function log(self:Request,r:Json,caller:Caller):Json{
  return {people:self.rows(`SELECT username, name, COUNT(*) AS visits, SUM(seconds) AS seconds, MAX(last) AS last, COUNT(DISTINCT ip) AS places FROM visits WHERE ${within('started')} AND ${mine} GROUP BY username ORDER BY seconds DESC, username`,from,to,who,who),
   visits:self.rows(`SELECT id,username,name,ip,agent,started,last,seconds,own,(SELECT a.did FROM acts a WHERE ${OF} AND a.did IN ('Signed in','Signed in with a link') ORDER BY a.id LIMIT 1) AS way,(SELECT count(*) FROM acts a WHERE ${OF}) AS steps FROM visits v WHERE ${within('started')} AND ${mine} ORDER BY id DESC LIMIT 500`,from,to,who,who),
   acts:visit?self.rows(`SELECT a.id,a.time,a.username,a.name,a.ip,a.did,a.thing,a.detail FROM acts a, visits v WHERE v.id = ? AND ${OF} ORDER BY a.id LIMIT 1000`,visit):self.rows(`SELECT id,time,username,name,ip,did,thing,detail FROM acts WHERE ${within('time')} AND ${mine} ORDER BY id DESC LIMIT 1000`,from,to,who,who),
-  signs:self.rows(`SELECT * FROM signs WHERE ${within('last')}${r.mine===true?'':' AND own = 0'}${NOISE} ORDER BY last DESC, id DESC LIMIT 200`,from,to),
+  signs:self.owner()?self.rows(`SELECT * FROM signs WHERE ${within('last')}${r.mine===true?'':' AND own = 0'}${NOISE} ORDER BY last DESC, id DESC LIMIT 200`,from,to):[],
   devices:self.rows('SELECT id,agent,name,made,key = ? AS this FROM mine ORDER BY id',digest(caller.own||''))};
 }
-/** For the bell of an administrator: the signs of copying since they last opened the log. */
+/** For the bell of the owner: the signs of copying since they last opened the log. */
 export function signs(self:Request):Json{
- self.admin();const seen=Number(self.row("SELECT value FROM prefs WHERE user = ? AND key = 'signs'",self.user!.id)?.value||0),fresh=self.rows('SELECT id,last,what,ip,name,count FROM signs WHERE last > ? AND own = 0'+NOISE+' ORDER BY last DESC, id DESC',seen);return {unread:fresh.length,signs:fresh.slice(0,3)};
+ self.onlyOwner();const seen=Number(self.row("SELECT value FROM prefs WHERE user = ? AND key = 'signs'",self.user!.id)?.value||0),fresh=self.rows('SELECT id,last,what,ip,name,count FROM signs WHERE last > ? AND own = 0'+NOISE+' ORDER BY last DESC, id DESC',seen);return {unread:fresh.length,signs:fresh.slice(0,3)};
 }
-export function signsSeen(self:Request):Json{self.admin();self.keepPref('signs',String(self.now));return {}}
+export function signsSeen(self:Request):Json{self.onlyOwner();self.keepPref('signs',String(self.now));return {}}
 /** Where a request comes from, for counting: with the longer kind of address, one line gets very many of them that begin alike. */
 export function placeOf(ip:string):string{if(!ip.includes(':'))return ip;const [left,right]=ip.toLowerCase().split('::'),first=left?left.split(':'):[],last=right?right.split(':'):[];return [...first,...Array(Math.max(0,8-first.length-last.length)).fill('0'),...last].slice(0,4).map(part=>part.replace(/^0+(?=.)/,'')).join(':')}
 /** How often each place did something strange this minute. After 60 times it is known well enough, and costs no more work. */

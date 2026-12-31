@@ -3,7 +3,7 @@
 // email. port/notices.py does the same in Python: change both together. A message to a phone carries no content: the phone asks for
 // it with a key of its own (public/sw.js), so nothing of the company passes through the services of the phone makers.
 import {createHash,generateKeyPairSync,randomBytes} from 'node:crypto';
-import {ADMIN,mail,no,outside,person,words,type Request} from './store';
+import {mail,no,outside,person,words,type Request} from './store';
 import {pending} from './reports';
 
 type Json=Record<string,any>;
@@ -82,7 +82,7 @@ export function change(self:Request,r:Json):Json{
 
 // ---- What each person chose, and their devices
 export function settings(self:Request):Json{
- const user=self.user!.id;return {choices:choicesOf(self,user),kinds:KINDS.filter(kind=>kind!=='signs'||self.user!.role===ADMIN),mailReady:mailReady(self),publicKey:publicOf(self),address:outside(),devices:self.rows('SELECT id,name,made FROM devices WHERE user = ? ORDER BY id',user)};
+ const user=self.user!.id;return {choices:choicesOf(self,user),kinds:KINDS.filter(kind=>kind!=='signs'||self.owner()),mailReady:mailReady(self),publicKey:publicOf(self),address:outside(),devices:self.rows('SELECT id,name,made FROM devices WHERE user = ? ORDER BY id',user)};
 }
 export function choose(self:Request,r:Json):Json{
  const given=r.choices&&typeof r.choices==='object'?r.choices:{},email=mail(given.email),on=given.mail===true,keep=KEEPS.includes(given.keep)?given.keep:no('Choose how long they stay'),kinds=KINDS.filter(kind=>Array.isArray(given.kinds)&&given.kinds.includes(kind));
@@ -128,7 +128,7 @@ export function gather(self:Request){
   const people=listening(self);if(!people.length)continue;
   for(const row of self.rows(`SELECT * FROM ${table} WHERE id > ? ORDER BY id LIMIT ?`,was,MOST))for(const one of people){
    const choices=choicesOf(self,one.id);
-   if(table==='signs'){if(!row.own&&one.role===ADMIN&&choices.kinds.includes('signs'))tell(self,one.id,'n:signs',row.what,[row.name||'Not signed in',row.ip==='127.0.0.1'?'This computer':row.ip].join(' · '),'?screen=USER_LOG');continue}
+   if(table==='signs'){if(!row.own&&self.owner(one.id)&&choices.kinds.includes('signs'))tell(self,one.id,'n:signs',row.what,[row.name||'Not signed in',row.ip==='127.0.0.1'?'This computer':row.ip].join(' · '),'?screen=USER_LOG');continue}
    if(!choices.kinds.includes(kindOf(row))||row.user===one.username&&!choices.own)continue;
    as(self,one,()=>{const [may,values]=known(self);if(self.row(`SELECT id FROM events WHERE id = ? AND ${may}`,row.id,...values))tell(self,one.id,'e'+row.id,...saying(self,row))});
   }
@@ -140,7 +140,7 @@ export function tick(self:Request){
   if(row.item.startsWith('n:'))self.set('DELETE FROM notices WHERE user = ? AND item = ?',row.user,row.item);else put(self,row.user,row.item,'back');
   const one=self.row('SELECT * FROM users WHERE id = ? AND active = 1',row.user);if(!one)continue;
   if(row.item.startsWith('e')){const event=self.row('SELECT * FROM events WHERE id = ?',Number(row.item.slice(1)));if(event)tell(self,one.id,row.item,...saying(self,event))}
-  else if(row.item==='n:signs')tell(self,one.id,row.item,'Signs that someone copies the app','You asked to be told again.','?screen=USER_LOG');
+  else if(row.item==='n:signs'){if(self.owner(one.id))tell(self,one.id,row.item,'Signs that someone copies the app','You asked to be told again.','?screen=USER_LOG')}
   else as(self,one,()=>{const now=pending(self,self.mine()),key=row.item.slice(2);if(now[key])tell(self,one.id,row.item,need(self,key,now[key]),'You asked to be told again.',`?screen=${PLACE[key]}`)});
  }
  for(const one of listening(self)){

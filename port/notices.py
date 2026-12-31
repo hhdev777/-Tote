@@ -13,7 +13,7 @@ import secrets
 from urllib.parse import quote
 
 from port import p256
-from port.store import ADMIN, Refused, digest, dump, mail, outside, person, whole, words
+from port.store import Refused, digest, dump, mail, outside, person, whole, words
 
 TABLES = (
     "notices (user INTEGER NOT NULL, item TEXT NOT NULL, state TEXT NOT NULL, until INTEGER NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (user, item))",
@@ -186,7 +186,7 @@ def change(self, r):
 # ---- What each person chose, and their devices
 def settings(self):
     user = self.user["id"]
-    return {"choices": choices_of(self, user), "kinds": [kind for kind in KINDS if kind != "signs" or self.user["role"] == ADMIN], "mailReady": mail_ready(self), "publicKey": public_of(self),
+    return {"choices": choices_of(self, user), "kinds": [kind for kind in KINDS if kind != "signs" or self.owner()], "mailReady": mail_ready(self), "publicKey": public_of(self),
             "address": outside(), "devices": [dict(row) for row in self.rows("SELECT id,name,made FROM devices WHERE user = ? ORDER BY id", user)]}
 
 
@@ -305,7 +305,7 @@ def gather(self):
             for one in people:
                 chosen = choices_of(self, one["id"])
                 if table == "signs":
-                    if not row["own"] and one["role"] == ADMIN and "signs" in chosen["kinds"]:
+                    if not row["own"] and self.owner(one["id"]) and "signs" in chosen["kinds"]:
                         tell(self, one["id"], "n:signs", row["what"], f"{row['name'] or 'Not signed in'} · {'This computer' if row['ip'] == '127.0.0.1' else row['ip']}", "?screen=USER_LOG")
                     continue
                 if kind_of(row) not in chosen["kinds"] or row["user"] == one["username"] and not chosen["own"]:
@@ -331,7 +331,8 @@ def tick(self):
             if event:
                 tell(self, one["id"], row["item"], *saying(self, event))
         elif row["item"] == "n:signs":
-            tell(self, one["id"], row["item"], "Signs that someone copies the app", "You asked to be told again.", "?screen=USER_LOG")
+            if self.owner(one["id"]):
+                tell(self, one["id"], row["item"], "Signs that someone copies the app", "You asked to be told again.", "?screen=USER_LOG")
         else:
             with acting(self, one):
                 now, key = pending(self, self.mine()), row["item"][2:]

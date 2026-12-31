@@ -734,6 +734,15 @@ class Request:
         if self.user["role"] != ADMIN:
             raise Refused("Only an administrator can do this", 403)
 
+    def owner(self, user=None):
+        """Whose Tote this is: the login the company was created with. Another administrator does not see the signs of copying, and cannot become the owner."""
+        return bool(self.row("SELECT 1 AS n FROM users WHERE id = ? AND role = ? AND id = (SELECT MIN(id) FROM users)", self.user["id"] if user is None else user, ADMIN))
+
+    def only_owner(self):
+        self.admin()
+        if not self.owner():
+            raise Refused("Only the owner can see this", 403)
+
     def signed_in(self, token):
         found = self.row("SELECT users.* FROM sessions JOIN users ON users.id = sessions.user WHERE token = ? AND expires > ? AND active = 1", digest(token), self.now)
         return person(found) if found else None
@@ -754,7 +763,7 @@ class Request:
                 "sites": [{**{key: site[key] for key in ("code", "name", "region", "active")}, "address": site.get("address") or "", "phone": site.get("phone") or ""} for site in self.all("sites") if site["code"] in self.mine()],
                 "colors": self.colors(self.mine()),
                 "rates": self.rates_now(),
-                "prefs": {row["key"]: json.loads(row["value"]) for row in self.rows("SELECT key,value FROM prefs WHERE user = ? ORDER BY key", self.user["id"])}}
+                "prefs": {row["key"]: json.loads(row["value"]) for row in self.rows("SELECT key,value FROM prefs WHERE user = ? ORDER BY key", self.user["id"])}, **({"owner": True} if self.owner() else {})}
 
     def rates_now(self):
         """The rate each currency has today."""

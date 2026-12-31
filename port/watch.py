@@ -273,19 +273,19 @@ def log(self, r, caller):
     return {"people": found(f"SELECT username, name, COUNT(*) AS visits, SUM(seconds) AS seconds, MAX(last) AS last, COUNT(DISTINCT ip) AS places FROM visits WHERE {within('started')} AND {mine} GROUP BY username ORDER BY seconds DESC, username", start, end, who, who),
             "visits": found(f"SELECT id,username,name,ip,agent,started,last,seconds,own,(SELECT a.did FROM acts a WHERE {OF} AND a.did IN ('Signed in','Signed in with a link') ORDER BY a.id LIMIT 1) AS way,(SELECT count(*) FROM acts a WHERE {OF}) AS steps FROM visits v WHERE {within('started')} AND {mine} ORDER BY id DESC LIMIT 500", start, end, who, who),
             "acts": found(f"SELECT a.id,a.time,a.username,a.name,a.ip,a.did,a.thing,a.detail FROM acts a, visits v WHERE v.id = ? AND {OF} ORDER BY a.id LIMIT 1000", visit) if visit else found(f"SELECT id,time,username,name,ip,did,thing,detail FROM acts WHERE {within('time')} AND {mine} ORDER BY id DESC LIMIT 1000", start, end, who, who),
-            "signs": found(f"SELECT * FROM signs WHERE {within('last')}{apart} ORDER BY last DESC, id DESC LIMIT 200", start, end),
+            "signs": found(f"SELECT * FROM signs WHERE {within('last')}{apart} ORDER BY last DESC, id DESC LIMIT 200", start, end) if self.owner() else [],
             "devices": found("SELECT id,agent,name,made,key = ? AS this FROM mine ORDER BY id", digest(caller.get("own", "")))}
 
 
 def signs(self):
-    """For the bell of an administrator: the signs of copying since they last opened the log."""
-    self.admin()
+    """For the bell of the owner: the signs of copying since they last opened the log."""
+    self.only_owner()
     seen = self.row("SELECT value FROM prefs WHERE user = ? AND key = 'signs'", self.user["id"])
     fresh = [dict(row) for row in self.rows("SELECT id,last,what,ip,name,count FROM signs WHERE last > ? AND own = 0 ORDER BY last DESC, id DESC", int(seen["value"]) if seen else 0)]
     return {"unread": len(fresh), "signs": fresh[:3]}
 
 
 def signs_seen(self):
-    self.admin()
+    self.only_owner()
     self.keep_pref("signs", str(self.now))
     return {}

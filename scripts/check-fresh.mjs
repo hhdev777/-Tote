@@ -57,6 +57,14 @@ async function flow(app,keys){
  const time=()=>db(open=>open.prepare("SELECT seconds FROM visits WHERE username = 'admin' AND ip = '127.0.0.1' ORDER BY id DESC LIMIT 1").get().seconds),back=many=>db(open=>open.prepare("UPDATE visits SET last = last - ? WHERE username = 'admin'").run(many),true);
  let was=time();back(60);await go(app,'alerts');assert.ok(Math.abs(time()-was-60)<=2);was=time();back(600);await go(app,'alerts');assert.ok(time()-was<=2);back(60);await go(app,'alerts',{idle:true});assert.ok(time()-was<=2);
  db(open=>open.exec("UPDATE signs SET last = last - 5, first = first - 5"),true);await go(app,'signs.seen');assert.equal((await go(app,'signs.list')).unread,0);checks+=30;
+ // Signs of copying are for the owner, the login the company was created with. Another administrator sees the log without them
+ {
+  const partner=app.other(),{user:{id}}=await go(app,'users.save',{user:{username:'partner',name:'Partner',role:'Administrator',permissions:[],sites:[],active:true,password:keys.other}}),{owner,user}=await go(partner,'signin',{username:'partner',password:keys.other});
+  assert.equal(user.role,'Administrator');assert.equal(owner,undefined);assert.equal((await go(app,'boot')).owner,true);for(const action of ['signs.list','signs.seen'])await go(partner,action,{},403);
+  const theirs=(await partner.send('log.list')).body,ours=await seen();assert.ok(ours.signs.length>=7&&theirs.visits.length>0);for(const rest of [{},{mine:true},{visit:1}])assert.deepEqual((await partner.send('log.list',rest)).body.signs,[]);
+  assert.ok((await app.send('notices.get')).body.kinds.includes('signs')&&!(await partner.send('notices.get')).body.kinds.includes('signs'));await go(partner,'signout');
+  await go(app,'users.save',{user:{id,username:'partner',name:'Partner',role:'Sales',permissions:[],sites:['T1'],active:false}});checks+=8;
+ }
  // An administrator looks at someone's account: what they see, no more and no less, and nothing of it is kept anywhere
  {
   const whole=()=>db(open=>JSON.stringify(open.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all().map(({name})=>[name,open.prepare(`SELECT * FROM ${name}`).all()]))),watch=JSON.parse(readFileSync(new URL('../lib/watch.json',import.meta.url),'utf8')),as='cashier',own=await go(byPassword,'boot'),lists={};

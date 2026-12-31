@@ -87,6 +87,14 @@ async function flow(app,keys,ports){
  const heard=(await read()).notices;assert.equal(heard.length,1);assert.equal(heard[0].title,`North orders from the head office: ${others.number}`);assert.match(heard[0].query,/^\?screen=PURCHASE_ORDERS&number=/);assert.ok(own.number);
  await go(device,'device.do',{key,what:'clear',item:heard[0].item});assert.ok((await ids('cleared')).includes(Number(heard[0].item.slice(1))));await go(device,'device.do',{key,what:'snooze',item:heard[0].item});assert.ok((await ids('snoozed')).includes(Number(heard[0].item.slice(1))));await go(device,'device.do',{key,what:'snooze',item:'x'},400);
  await go(app,'notices.save',{choices:{...shape,keep:30,kinds:['invoices']}});await create(buyer,'porder',{site:'T1',lines});await new Promise(done=>setTimeout(done,300));assert.equal(mine().length,2,'Only what was chosen');await go(app,'notices.save',{choices:{...shape,keep:30}});
+ // A sign of copying wakes the phone of the owner, and of nobody else: not of another administrator who asked for it either
+ {
+  const partner=app.other();await go(app,'users.save',{user:{username:'partner',name:'Partner',role:'Administrator',permissions:[],sites:[],active:true,password:keys.other}});await go(partner,'signin',{username:'partner',password:keys.other});
+  const {key:theirs}=await go(partner,'device.add',{endpoint:phone+'/partner',name:'Partner'}),before=mine().length;await go(partner,'notices.save',{choices:{...shape,own:true}});await read();
+  await go(sales,'log.note',{what:'source'});await until(()=>mine().length>before,'The owner is told');await new Promise(done=>setTimeout(done,300));
+  assert.ok(mine().slice(before).every(one=>!one.path.endsWith('/partner')),'Only the owner');assert.deepEqual((await go(device,'device.read',{key:theirs})).notices,[]);assert.ok((await read()).notices.some(one=>one.title==='Asked for the source of the page'));
+  await go(partner,'device.remove',{endpoint:phone+'/partner'});await go(partner,'signout');
+ }
  // A device that is gone is forgotten; a new password and a stopped link end the others
  await go(app,'device.add',{endpoint:phone+'/gone',name:'Old'});await go(app,'notices.test');await until(()=>db(open=>open.prepare('SELECT count(*) AS n FROM devices').get().n)===1,'The device that is gone is forgotten');
  const list=(await go(app,'users.list')).users,person=list.find(user=>user.username==='south'),link=await go(app,'links.make',{user:person.id,days:'1'}),guest=app.other();await go(guest,'signin.link',{link:link.token});await go(guest,'device.add',{endpoint:phone+'/guest',name:'Guest'});await go(guest,'notices.save',{choices:{...shape,email:'guest@example.test',mail:true}},400);

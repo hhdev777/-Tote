@@ -212,10 +212,10 @@ their own; Tote answers only on 127.0.0.1:8300, where nginx passes the public ad
 ## User log and signs of copying
 
 Setup, **User log** (administrators): who, from which IP address and device, how long the app was open and in use, and what they did. Kept for
-180 days. The bell warns of signs of copying: copying tools, looking for source files, another site calling the app, reading faster than a
-person, many downloads, long copied texts, the page source or developer tools. These are signs, not proof. Nobody can be stopped from
-photographing a screen, and what a browser shows can be copied; the code that works out the figures is never
-sent to a browser.
+180 days. The bell of the owner warns of signs of copying: copying tools, looking for source files, another site calling the app, reading
+faster than a person, many downloads, long copied texts, the page source or developer tools. The owner is the login the company was created
+with; no other administrator sees these signs, in the bell, on a phone, by email or in the log. They are signs, not proof. Nobody can be
+stopped from photographing a screen, and what a browser shows can be copied; the code that works out the figures is never sent to a browser.
 
 It opens with the visits: who came in, how, when, for how long, and the steps of each visit in order. The owner marks each browser they use
 themselves, once (**This device is mine**); what is done from it, under any login, is then left out of the lists and the warnings. It is still

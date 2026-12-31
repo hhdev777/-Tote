@@ -5,7 +5,6 @@ import {amount,api,useSession} from './api';
 import {hindrance,isOn,turnOff,turnOn} from './device';
 import {DOCUMENTS,keyOf} from './Documents';
 import {Choice,Text,Tick} from './parts';
-import {ADMIN} from './People';
 import {Bell,X} from './ToteIcons';
 
 type Row=Record<string,any>;
@@ -45,14 +44,14 @@ function Settings(){
 }
 /** The bell: every new invoice as it is made, discounts to approve, goods that expire and stock that is too low. Each person keeps, clears, deletes or snoozes their own. */
 export default function Alerts(){
- const {boot,can,go,refresh}=useSession(),[told,setTold]=useState<Told|null>(null),[other,setOther]=useState<Told|null>(null),[view,setView]=useState<View>('now'),[later,setLater]=useState(''),[sure,setSure]=useState(false),[failed,setFailed]=useState(''),[signs,setSigns]=useState<{unread:number;signs:Row[]}>({unread:0,signs:[]}),moved=useRef(Date.now()),signed=useRef<number|null>(null),admin=boot.user!.role===ADMIN,[open,setOpen]=useState(false),[toasts,setToasts]=useState<Row[]>([]),last=useRef<number|null>(null),box=useRef<HTMLDivElement>(null);
+ const {boot,can,go,refresh}=useSession(),[told,setTold]=useState<Told|null>(null),[other,setOther]=useState<Told|null>(null),[view,setView]=useState<View>('now'),[later,setLater]=useState(''),[sure,setSure]=useState(false),[failed,setFailed]=useState(''),[signs,setSigns]=useState<{unread:number;signs:Row[]}>({unread:0,signs:[]}),moved=useRef(Date.now()),signed=useRef<number|null>(null),owner=boot.owner===true,[open,setOpen]=useState(false),[toasts,setToasts]=useState<Row[]>([]),last=useRef<number|null>(null),box=useRef<HTMLDivElement>(null);
  const site=(code:string)=>boot.sites?.find(one=>one.code===code)?.name||code;
  const look=useCallback(async()=>{
   if(document.hidden)return;
   try{const got=await api('alerts',{idle:Date.now()-moved.current>IDLE}) as Told,newest=Math.max(0,...got.events.map(event=>event.id));if(last.current!==null){const fresh=got.events.filter(event=>event.id>last.current!).slice(0,3);if(fresh.length){setToasts(all=>[...fresh,...all].slice(0,3));setTimeout(()=>setToasts(all=>all.filter(one=>!fresh.includes(one))),STAYS)}}last.current=Math.max(newest,last.current||0);setTold(got);
-   if(admin){const found=await api('signs.list') as {unread:number;signs:Row[]},one=found.signs[0];setSigns(found);if(one&&signed.current!==null&&one.last>signed.current){const row={...one,sign:true};setToasts(all=>[row,...all.filter(event=>!event.sign)].slice(0,3));setTimeout(()=>setToasts(all=>all.filter(event=>event!==row)),STAYS)}signed.current=one?.last||0}}
+   if(owner){const found=await api('signs.list') as {unread:number;signs:Row[]},one=found.signs[0];setSigns(found);if(one&&signed.current!==null&&one.last>signed.current){const row={...one,sign:true};setToasts(all=>[row,...all.filter(event=>!event.sign)].slice(0,3));setTimeout(()=>setToasts(all=>all.filter(event=>event!==row)),STAYS)}signed.current=one?.last||0}}
   catch(problem){if((problem as {status?:number}).status===401)refresh()}
- },[refresh,admin]);
+ },[refresh,owner]);
  const load=useCallback(async(which:View)=>{if(which==='snoozed'||which==='cleared')setOther(await api('alerts',{view:which}) as Told)},[]);
  useEffect(()=>{const move=()=>{moved.current=Date.now()};for(const kind of ['pointermove','pointerdown','keydown','wheel'])addEventListener(kind,move,{passive:true});return()=>{for(const kind of ['pointermove','pointerdown','keydown','wheel'])removeEventListener(kind,move)}},[]);
  useEffect(()=>{look();const timer=setInterval(look,EVERY);document.addEventListener('visibilitychange',look);addEventListener('tote-saved',look);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',look);removeEventListener('tote-saved',look)}},[look]);

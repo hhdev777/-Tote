@@ -317,6 +317,9 @@ export class Request{
  can(permission:string){return !!this.user&&(this.user.role===ADMIN||this.user.permissions.includes(permission))}
  need(permission:string){if(!PERMISSIONS.includes(permission))no('This is not possible here');if(!this.can(permission))no('You are not authorised to do this. Ask an administrator for access.',403)}
  admin(){if(this.user?.role!==ADMIN)no('Only an administrator can do this',403)}
+ /** Whose Tote this is: the login the company was created with. Another administrator does not see the signs of copying, and cannot become the owner. */
+ owner(id=this.user?.id):boolean{return id!==undefined&&!!this.row('SELECT 1 AS n FROM users WHERE id = ? AND role = ? AND id = (SELECT MIN(id) FROM users)',id,ADMIN)}
+ onlyOwner(){this.admin();if(!this.owner())no('Only the owner can see this',403)}
  private signedIn(token:string):User|null{
   const found=this.row('SELECT users.* FROM sessions JOIN users ON users.id = sessions.user WHERE token = ? AND expires > ? AND active = 1',digest(token),this.now);
   return found?person(found):null;
@@ -332,7 +335,7 @@ export class Request{
    colors:this.colors(mine),
    sites:this.all('sites').filter(site=>mine.includes(site.code)).map(({code,name,region,active,address,phone})=>({code,name,region,active,address:address||'',phone:phone||''})),
    rates:this.all('currencies').filter(one=>one.active).map(({code,name,rates})=>{const line=rates.filter((one:Json)=>one.from<=today()).at(-1);return {code,name,rate:line?.rate||'',from:line?.from||''}}),
-   prefs:Object.fromEntries(this.rows('SELECT key,value FROM prefs WHERE user = ? ORDER BY key',this.user.id).map(row=>[row.key,JSON.parse(row.value)]))};
+   prefs:Object.fromEntries(this.rows('SELECT key,value FROM prefs WHERE user = ? ORDER BY key',this.user.id).map(row=>[row.key,JSON.parse(row.value)])),...(this.owner()?{owner:true}:{})};
  }
  private colors(mine:string[]):Json{
   const regions=this.colorsOf('sites'),seen=new Set(this.all('sites').filter(site=>mine.includes(site.code)).map(COLORED.sites));
