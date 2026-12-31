@@ -142,7 +142,7 @@ def mine(self, r, caller):
         return {"moved": 0}
     if not own(self, caller):
         self.db.execute("DELETE FROM mine WHERE id NOT IN (SELECT id FROM mine ORDER BY id DESC LIMIT 19)")
-        self.own_key = secrets.token_hex(32)
+        caller["own"] = self.own_key = secrets.token_hex(32)
         self.db.execute("INSERT INTO mine (key,agent,name,made) VALUES (?, ?, ?, ?)", (digest(self.own_key), caller["agent"][:200], self.user["name"], self.now))
     before = self.rows("SELECT * FROM visits WHERE own = 0 AND ip = ? AND agent = ?", caller["ip"], caller["agent"][:200])
     for visit in before:

@@ -83,7 +83,7 @@ function whose(self:Request,visit:Json,mine:number){
 export function mine(self:Request,r:Json,caller:Caller):Json{
  self.admin();if(r.stop!==undefined){self.set('DELETE FROM mine WHERE id = ?',Number(r.stop)||0);return {moved:0}}
  if(!own(self,caller)){
-  self.set('DELETE FROM mine WHERE id NOT IN (SELECT id FROM mine ORDER BY id DESC LIMIT 19)');self.ownKey=randomBytes(32).toString('hex');
+  self.set('DELETE FROM mine WHERE id NOT IN (SELECT id FROM mine ORDER BY id DESC LIMIT 19)');caller.own=self.ownKey=randomBytes(32).toString('hex');
   self.set('INSERT INTO mine (key,agent,name,made) VALUES (?, ?, ?, ?)',digest(self.ownKey),caller.agent.slice(0,200),self.user!.name,self.now);
  }
  const before=self.rows('SELECT * FROM visits WHERE own = 0 AND ip = ? AND agent = ?',caller.ip,caller.agent.slice(0,200));for(const visit of before)whose(self,visit,1);return {moved:before.length};
