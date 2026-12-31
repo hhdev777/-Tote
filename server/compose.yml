@@ -1,0 +1,27 @@
+# © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
+# Tote on a server of one's own, beside other apps: only nginx on the same server reaches it. See "On a server of one's own" in the README.
+name: tote
+services:
+  app:
+    build: {context: .., dockerfile: server/Dockerfile}
+    restart: unless-stopped
+    depends_on: {db: {condition: service_healthy}}
+    env_file: .env
+    environment: {TOTE_CLOUD: "1", TOTE_DB: /tmp/tote/tote.sqlite}
+    ports: ["127.0.0.1:8300:3401"]
+    networks: [out, inside]
+    mem_limit: 1500m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+  db:
+    image: postgres:18-bookworm
+    restart: unless-stopped
+    environment: {POSTGRES_USER: tote, POSTGRES_DB: tote, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"}
+    volumes: ["data:/var/lib/postgresql"]
+    networks: [inside]
+    mem_limit: 1g
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U tote -d tote"], interval: 5s, retries: 20}
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+networks: {out: {}, inside: {internal: true}}
+volumes: {data: {}}

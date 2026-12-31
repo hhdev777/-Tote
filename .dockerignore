@@ -1,0 +1,12 @@
+node_modules
+.next
+ui-build
+.git
+.env
+**/.env
+.env*
+*.sqlite*
+.vercel
+.claude
+port
+scripts/check-*.mjs

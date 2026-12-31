@@ -170,6 +170,18 @@ computer; what is entered in one does not appear in the other. The real company 
 - `vercel deploy --prod` publishes an update; people who have Tote open are offered to load it.
 - There is no clock there: what waits (a snooze that ends, goods that expired, an email that failed) goes out with the next request of anyone.
 
+#### On a server of one's own
+
+`server/` runs the same thing on a Linux server with Docker and nginx, beside other apps. Tote and its own Postgres 18 run in containers of
+their own; Tote answers only on 127.0.0.1:8300, where nginx passes the public address to it, and Postgres is reached by Tote alone.
+
+- Copy the files to `/opt/tote`, make `server/.env` from `server/env.example`, then `docker compose up -d --build` in `server/`. `TOTE_ADDRESS`
+  is the address people use; any other is turned away. `server/nginx.conf` is the site, with the address in place of `TOTE_HOST`.
+- It must be filled before it is opened (`cloud:fill`, above). An empty one answers with an error, never with a company to set up.
+- `server/backup.sh`, every night from cron: a copy of the database in `/var/backups/tote`, kept for 14 days. They are on the same server;
+  bring one elsewhere now and then.
+- An update: copy the files again and `docker compose up -d --build`. Tote is away for some seconds.
+
 `npm run share` is the other way: it opens the trial on this computer to other places for 3 days, through a temporary Cloudflare address
 (needs `cloudflared`; the computer must stay on, and the address must answer before links are made).
 
