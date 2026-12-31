@@ -13,6 +13,7 @@ import profile from './profile.json';
 import {REPORTS} from './reports';
 import {alone,BANK} from './bank';
 import {FIGURES,whereabouts} from './figures';
+import {isColor,nextColor} from './colors';
 import {addDevice,byDevice,change,choose,gather,OWN,PAST,removeDevice,settings,TABLES as NOTICED,test,tick} from './notices';
 import {CLOUD,act,log,NOBODY_THERE,sign,signs,signsSeen,TABLES as WATCHED,told,watched,type Caller} from './watch';
 
@@ -35,6 +36,8 @@ const PREFIXES:[string,string][]=[...Object.entries(kinds).map(([key,kind]):[str
 const TABLES:Record<string,string>={customers:'Customer',suppliers:'Supplier',products:'Product',taxes:'Tax',rules:'Tax determination',accounts:'Account',categories:'Category',brands:'Brand',currencies:'Currency',sites:'Branch',terms:'Payment term',prices:'Price list'};
 const CREDITS=['Free','Controlled','Blocked'],KEPT=['Asset','Liability','Equity','Income','Expense'];
 /** Tables that share a permission. */
+/** Kept with a colour of its own. A region is what its branches say, so its colour is on each of them. */
+const COLORED:Record<string,(row:Json)=>string>={sites:row=>row.region||'',categories:row=>row.code,brands:row=>row.code};
 const HOLDERS:Record<string,string>={rules:'taxes',categories:'products',brands:'products',terms:'credit'};
 const SHORT=/^[A-Z0-9]{1,5}$/,GROUPS=profile.groups;
 /** How money is received or paid. Cash goes through the cash register of the person who takes it. */
@@ -296,9 +299,14 @@ export class Request{
   if(!this.company)return {state:'setup'};
   const {name,logo}=this.company;if(!this.user)return {state:'signin',company:{name,logo}};
   const {currency,site,headOffice='',siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,supportPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart}=this.company,mine=this.mine();return {state:'ready',company:{name,logo,currency,site,headOffice,headOfficeName:this.record('sites',headOffice)?.name||'',siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,supportPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart},user:this.user,
+   colors:this.colors(mine),
    sites:this.all('sites').filter(site=>mine.includes(site.code)).map(({code,name,region,active,address,phone})=>({code,name,region,active,address:address||'',phone:phone||''})),
    rates:this.all('currencies').filter(one=>one.active).map(({code,name,rates})=>{const line=rates.filter((one:Json)=>one.from<=today()).at(-1);return {code,name,rate:line?.rate||'',from:line?.from||''}}),
    prefs:Object.fromEntries(this.rows('SELECT key,value FROM prefs WHERE user = ? ORDER BY key',this.user.id).map(row=>[row.key,JSON.parse(row.value)]))};
+ }
+ private colors(mine:string[]):Json{
+  const regions=this.colorsOf('sites'),seen=new Set(this.all('sites').filter(site=>mine.includes(site.code)).map(COLORED.sites));
+  return {region:Object.fromEntries([...regions].filter(([name])=>seen.has(name))),category:Object.fromEntries(this.colorsOf('categories')),brand:Object.fromEntries(this.colorsOf('brands'))};
  }
  private setup(r:Json):Reply{
   if(this.company)no('The company already exists',409);
@@ -453,7 +461,24 @@ export class Request{
    if(!SHORT.test(key))no('Branch code can have 1 to 5 letters or digits');if(key===this.company!.site&&!record.active)no('The first branch stays active');
    record={...record,region:words(given.region,'Region',40)||[...record.name].slice(0,40).join(''),address:words(given.address,'Address',300),phone:words(given.phone,'Phone',40)};
   }
+  if(COLORED[table])record={...record,color:this.colorFor(table,record,before,given)};
   this.set(`INSERT INTO ${table} VALUES (?, ?) ON CONFLICT(code) DO UPDATE SET payload = excluded.payload`,key,JSON.stringify(record));return {record};
+ }
+ /** The colour of each region, category or brand. One that has none yet is given the next free one, and keeps it. */
+ private colorsOf(table:string):Map<string,string>{
+  const rows=this.all(table),of=COLORED[table],found=new Map<string,string>(),taken=new Set<string>();
+  for(const row of rows)if(row.color&&!found.has(of(row))&&!taken.has(row.color)){found.set(of(row),row.color);taken.add(row.color)}
+  for(const row of rows){let color=found.get(of(row));if(!color){color=nextColor(taken);found.set(of(row),color);taken.add(color)}if(row.color!==color)this.set(`UPDATE ${table} SET payload = ? WHERE code = ?`,JSON.stringify({...row,color}),row.code)}
+  return found;
+ }
+ /** The colour a record is saved with: the one chosen, else the one it has, else the next free one. No two of a kind have the same. */
+ private colorFor(table:string,record:Json,before:Json|null,given:Json):string{
+  const of=COLORED[table],key=of(record),held=this.colorsOf(table),was=before?held.get(of(before)):undefined,wanted=words(given.color,'Colour',7).toLowerCase(),alike=table==='sites'?this.all('sites').filter(row=>row.code!==record.code):[];let color=held.get(key);
+  if(wanted&&wanted!==was&&wanted!==color){
+   if(!isColor(wanted))no('Choose a colour from the list');const holder=[...held].find(([,one])=>one===wanted)?.[0];if(holder!==undefined)no(`${table==='sites'?holder:this.record(table,holder)!.name} already has this colour`);
+   color=wanted;for(const row of alike)if(of(row)===key)this.set('UPDATE sites SET payload = ? WHERE code = ?',JSON.stringify({...row,color}),row.code);
+  }
+  return color||(was&&!alike.some(row=>of(row)===of(before!))?was:nextColor(new Set(held.values()))); // A region that only gets another name keeps its colour
  }
  /** Prices for one customer or for all, from some quantity on, in the company's currency and without tax. */
  private priceList(given:Json):Json{

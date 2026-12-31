@@ -1,0 +1,16 @@
+/* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
+.co-mark{display:inline-block;flex:none;width:10px;height:10px;margin-right:6px;border-radius:50%;vertical-align:baseline;print-color-adjust:exact;forced-color-adjust:none}
+.cw .co-pick{max-width:100%;min-width:0;margin:12px 0 4px}
+.co-now{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.co-now span{min-width:0;color:#595959;overflow-wrap:anywhere}
+.co-chip{flex:none;width:24px;height:24px;border:1px solid #b3bcc2;border-radius:4px;forced-color-adjust:none}
+.cw .co-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(36px,1fr));gap:4px;min-width:0;max-width:640px;margin:12px 0 0;padding:0;border:0}
+.co-list legend{padding:0 0 8px;color:#595959}
+.co-list label{position:relative;display:block;height:36px;cursor:pointer}
+.co-list input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+.co-list i{position:absolute;inset:4px;border-radius:4px;pointer-events:none;forced-color-adjust:none}
+.co-list input:checked+i{outline:2px solid #191919;outline-offset:1px}
+.co-list input:focus-visible+i{box-shadow:0 0 0 2px #fff,0 0 0 4px #0010d0}
+.co-list label:has(:disabled){cursor:not-allowed}
+.co-list :disabled+i{opacity:.45}
+.co-list :disabled+i::after{position:absolute;inset:0;background:linear-gradient(to top right,transparent 46%,#191919 47% 53%,transparent 54%);content:""}

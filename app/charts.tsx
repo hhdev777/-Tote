@@ -7,10 +7,13 @@ import nigeria from '../lib/nigeria.json';
 /** Something that sells: a region, brand, category or product, with its sales in each month. */
 export type Thing={key:string;name:string;color:string;net:number;quantity:number;months:number[];/** The last full months, and as many before them. */now:number;before:number;rest?:boolean};
 export type Tell=(event:React.SyntheticEvent|null,title?:string,lines?:[string,string,string?][])=>void;
-// Eight colours that stay apart for people who see colours differently, in this order; what comes after them is grey
+// For what has no colour of its own: eight that stay apart for people who see colours differently, in this order; what comes after them is grey.
+// Regions, categories and brands have theirs from colours.tsx
 export const COLORS=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'],GREY='#8b8b8b';
 const RAMP=['#cce3fd','#b6d5f8','#9dc8f7','#84b9f3','#6aabf1','#519ced','#338ced','#257de0','#2370cd','#1b64be','#1757ac','#0f4a96','#0e3d7e'],INK='#191919',SOFT='#595959',LINE='#e4e4e4';
-const dark=(color:string)=>['#257de0','#008a17','#6a4ce2','#ec4647','#2370cd','#1b64be','#1757ac','#0f4a96','#0e3d7e'].includes(color);
+const light=(color:string)=>[1,3,5].map(n=>parseInt(color.slice(n,n+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((sum,c,at)=>sum+c*[.2126,.7152,.0722][at],0);
+/** White reads better on it than ink does. */
+const dark=(color:string)=>1.05/(light(color)+.05)>=(light(color)+.05)/(light(INK)+.05);
 export const short=(value:number)=>{const size=Math.abs(value),[by,mark]=size>=999.5e6?[1e9,'B']:size>=999.5e3?[1e6,'M']:size>=1e4?[1e3,'K']:[1,''];return (value/(by as number)).toLocaleString('en-GB',{maximumFractionDigits:by===1?0:size/(by as number)<99.5?1:0})+mark};
 export const full=(value:number)=>value.toLocaleString('en-GB',{maximumFractionDigits:2});
 export const percent=(value:number)=>`${value.toLocaleString('en-GB',{maximumFractionDigits:Math.abs(value)<10?1:0})}%`;

@@ -3,6 +3,7 @@
 import {type ReactNode} from 'react';
 import {day,quantity,useLoad,useSession} from './api';
 import {change,COLORS,full,short} from './charts';
+import {Mark,OWN,useColours} from './colours';
 import {MapView} from './CustomerMap';
 import {linksOf,useMenu} from './menu';
 import {useMoney} from './Money';
@@ -13,7 +14,7 @@ import {addMonths,Bunches,Card,Delta,type Dim,type Look,Meter,monthStart,moved,n
 type Row=Record<string,any>;
 export type Tools={tools?:ReactNode;wide?:boolean;tell:Parameters<typeof Bunches>[0]['tell'];onOpen:(look:Look)=>void};
 export const months30=()=>({from:addMonths(monthStart(now()),-29),to:now()});
-const bars=(rows:{key:string;name:string;value:number;note?:ReactNode;run?:()=>void}[],none:string)=>{const top=Math.max(1e-9,...rows.map(row=>row.value));return rows.length?<div className="ho-bars">{rows.map((row,at)=>{const inside=<><span title={row.name}><small>{at+1}</small> {row.name}</span><b title={full(row.value)}>{short(row.value)} {row.note}</b><Meter part={row.value/top}/></>;return row.run?<button type="button" key={row.key} onClick={row.run}>{inside}</button>:<div key={row.key}>{inside}</div>})}</div>:<p className="cw-note">{none}</p>};
+const bars=(rows:{key:string;name:string;value:number;note?:ReactNode;/** Region, category or brand: with its colour. */dim?:string;color?:string;run?:()=>void}[],none:string)=>{const top=Math.max(1e-9,...rows.map(row=>row.value));return rows.length?<div className="ho-bars">{rows.map((row,at)=>{const inside=<><span title={row.name}><small>{at+1}</small> {row.dim&&<Mark dim={row.dim} id={row.key}/>}{row.name}</span><b title={full(row.value)}>{short(row.value)} {row.note}</b><Meter part={row.value/top} color={row.color}/></>;return row.run?<button type="button" key={row.key} onClick={row.run}>{inside}</button>:<div key={row.key}>{inside}</div>})}</div>:<p className="cw-note">{none}</p>};
 const list=(rows:{label:string;note?:string;bad?:boolean;run?:()=>void}[],none:string)=>rows.length?<ul className="ho-list">{rows.map((row,at)=>{const inside=<>{row.label}{row.note&&<small>{row.note}</small>}</>;return <li key={at}>{row.run?<button type="button" className={row.bad?'cw-low':undefined} onClick={row.run}>{inside}</button>:<span className={row.bad?'cw-low':undefined}>{inside}</span>}</li>})}</ul>:<p className="cw-note">{none}</p>;
 const Wait=({error}:{error:string})=><p className="cw-note" role={error?'alert':undefined}>{error||'Loading…'}</p>;
 
@@ -24,8 +25,8 @@ export function Sales30({tell,onOpen,...rest}:Tools){
 }
 /** The first five of anything, over the last 30 months. */
 export function Best({dim,title,few=5,tell:_,onOpen,...rest}:Tools&{dim:Dim;title:string;few?:number}){
- const {results,error}=useFigures([{...months30(),by:dim,top:few}]),rows=results?.[0].rows;
- return <Card title={title} note="Last 30 months" {...rest}>{rows?bars(rows.map(row=>({key:row.key,name:nameOf(dim,row),value:net(row.now),run:()=>onOpen({title:nameOf(dim,row),...months30(),filters:{[dim]:[row.key]},tab:'time'})})),'Nothing was sold yet.'):<Wait error={error}/>}</Card>
+ const color=useColours(),{results,error}=useFigures([{...months30(),by:dim,top:few}]),rows=results?.[0].rows;
+ return <Card title={title} note="Last 30 months" {...rest}>{rows?bars(rows.map(row=>({key:row.key,name:nameOf(dim,row),value:net(row.now),dim,color:OWN.includes(dim)?color(dim,row.key):undefined,run:()=>onOpen({title:nameOf(dim,row),...months30(),filters:{[dim]:[row.key]},tab:'time'})})),'Nothing was sold yet.'):<Wait error={error}/>}</Card>
 }
 export function Customers({tell:_,onOpen:__,...rest}:Tools){
  const {go,can}=useSession(),data=useLoad<{customers:Row[]}>('customers.map'),owing=useLoad<{parties:Row[]}>(can('credit.view')?'aged':null,{by:'customer'}),since=addMonths(now(),-1),all=data.data?.customers;

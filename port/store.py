@@ -18,6 +18,7 @@ import time
 import unicodedata
 
 from port import watch
+from port.colors import is_color, next_color
 
 ROOT = Path(__file__).resolve().parents[1]
 ACCESS = json.loads((ROOT / "lib/permissions.json").read_text("utf-8"))
@@ -348,6 +349,8 @@ def due_of(value, term):
     return (moved_on(found, term["months"]) + timedelta(days=term["days"])).isoformat()
 
 
+# Kept with a colour of its own. A region is what its branches say, so its colour is on each of them.
+COLORED = {"sites": lambda row: row.get("region") or "", "categories": lambda row: row["code"], "brands": lambda row: row["code"]}
 HOLDERS = {"rules": "taxes", "categories": "products", "brands": "products", "terms": "credit"}  # Tables that share a permission
 
 
@@ -682,6 +685,7 @@ class Request:
             return {"state": "signin", "company": part("name", "logo")}
         return {"state": "ready", "company": part("name", "logo", "currency", "site", "siteName", "legalName", "address", "phone", "email", "registrationNumber", "taxNumber", "website", "installPhone", "deliveryPhone", "supportPhone", "invoiceTerms", "customerAccount", "supplierAccount", "bankAccount", "cashAccount", "expiryDays", "fiscalYearStart") | {"headOffice": self.company.get("headOffice") or "", "headOfficeName": (self.record("sites", self.company.get("headOffice") or "") or {}).get("name", "")}, "user": self.user,
                 "sites": [{**{key: site[key] for key in ("code", "name", "region", "active")}, "address": site.get("address") or "", "phone": site.get("phone") or ""} for site in self.all("sites") if site["code"] in self.mine()],
+                "colors": self.colors(self.mine()),
                 "rates": self.rates_now(),
                 "prefs": {row["key"]: json.loads(row["value"]) for row in self.rows("SELECT key,value FROM prefs WHERE user = ? ORDER BY key", self.user["id"])}}
 
@@ -997,8 +1001,50 @@ class Request:
             if key == self.company["site"] and not record["active"]:
                 raise Refused("The first branch stays active")
             record |= {"region": words(given.get("region"), "Region", 40) or record["name"][:40], "address": words(given.get("address"), "Address", 300), "phone": words(given.get("phone"), "Phone", 40)}
+        if table in COLORED:
+            record["color"] = self.color_for(table, record, before, given)
         self.db.execute(f"INSERT INTO {table} VALUES (?, ?) ON CONFLICT(code) DO UPDATE SET payload = excluded.payload", (key, dump(record)))
         return {"record": record}
+
+    def colors_of(self, table):
+        """The colour of each region, category or brand. One that has none yet is given the next free one, and keeps it."""
+        rows, of, found, taken = self.all(table), COLORED[table], {}, set()
+        for row in rows:
+            if row.get("color") and of(row) not in found and row["color"] not in taken:
+                found[of(row)] = row["color"]
+                taken.add(row["color"])
+        for row in rows:
+            color = found.get(of(row))
+            if not color:
+                color = found[of(row)] = next_color(taken)
+                taken.add(color)
+            if row.get("color") != color:
+                self.db.execute(f"UPDATE {table} SET payload = ? WHERE code = ?", (dump({**row, "color": color}), row["code"]))
+        return found
+
+    def color_for(self, table, record, before, given):
+        """The colour a record is saved with: the one chosen, else the one it has, else the next free one. No two of a kind have the same."""
+        of = COLORED[table]
+        key, held, wanted = of(record), self.colors_of(table), words(given.get("color"), "Colour", 7).lower()
+        was, color = held.get(of(before)) if before else None, held.get(key)
+        alike = [row for row in self.all("sites") if row["code"] != record["code"]] if table == "sites" else []
+        if wanted and wanted not in (was, color):
+            if not is_color(wanted):
+                raise Refused("Choose a colour from the list")
+            holder = next((name for name, one in held.items() if one == wanted), None)
+            if holder is not None:
+                raise Refused(f"{holder if table == 'sites' else self.record(table, holder)['name']} already has this colour")
+            color = wanted
+            for row in alike:
+                if of(row) == key:
+                    self.db.execute("UPDATE sites SET payload = ? WHERE code = ?", (dump({**row, "color": color}), row["code"]))
+        if color:
+            return color
+        return was if was and not any(of(row) == of(before) for row in alike) else next_color(set(held.values()))  # A region that only gets another name keeps its colour
+
+    def colors(self, mine):
+        regions, seen = self.colors_of("sites"), {COLORED["sites"](site) for site in self.all("sites") if site["code"] in mine}
+        return {"region": {name: color for name, color in regions.items() if name in seen}, "category": self.colors_of("categories"), "brand": self.colors_of("brands")}
 
     def price_list(self, given):
         """Prices for one customer or for all, from some quantity on, in the company's currency and without tax."""

@@ -4,6 +4,7 @@ import {useState} from 'react';
 import profile from '../lib/profile.json';
 import {amount,quantity,saveCsv,useLoad,useSession} from './api';
 import {Report,type Head} from './Print';
+import {Mark} from './colours';
 import {crumbsOf} from './menu';
 import {Choice,Fields,Page,Section,Table,Text,type Column} from './parts';
 type Row=Record<string,any>;
@@ -22,7 +23,7 @@ export default function ItemList(){
   ...(counted?[['QTY on hand',p=>p.site&&(quantity(p.quantity)||'0'),true,p=>Number(p.quantity||0)],['Available QTY',p=>p.site&&(quantity(p.available)||'0'),true,p=>Number(p.available||0)],['SO qty',p=>figure(p.ordered),true,p=>Number(p.ordered||0)],['PO qty',p=>figure(p.coming),true,p=>Number(p.coming||0)]] as Show[]:[]),
   [`Price (${currency})`,p=>amount(p.price),true],[`Box price (${currency})`,p=>box(p)&&amount(box(p)),true],...(counted?[['Stock value (retail)',p=>p.site&&amount(value(p).toFixed(4)),true,value] as Show]:[])];
  const sum=(add:(row:Row)=>number)=>rows.reduce((all,row)=>all+add(row),0),total=amount(sum(value).toFixed(4)),there=quantity(sum(p=>Number(p.quantity||0)).toFixed(4))||'0',search=()=>setAsked(typed);
- const columns:Column<Row>[]=shows.map(([label,show,right])=>({label,right,title:show,show:row=>label==='Product'?<button type="button" onClick={()=>go('PRODUCTS',{number:row.code})}>{row.code}</button>:show(row)}));
+ const columns:Column<Row>[]=shows.map(([label,show,right])=>({label,right,title:show,show:row=>label==='Product'?<button type="button" onClick={()=>go('PRODUCTS',{number:row.code})}>{row.code}</button>:label==='Category'?<><Mark dim="category" id={row.category}/>{show(row)}</>:show(row)}));
  const pick=(label:string,key:'brand'|'category',list:Row[]|undefined,width:number)=><Choice label={label} width={width} empty="All" options={(list||[]).map(one=>[one.code,one.name] as [string,string])} value={typed[key]} onChange={chosen=>set({[key]:chosen})}/>;
  return <Page crumbs={crumbsOf('ITEM_LIST')} title="Item list" error={products.error||categories.error||brands.error||stock.error} onClose={()=>go('HOME')} tabs={['Home','Detail']} buttons={[{label:'Search',main:true,off:loading,run:search},...(can('products.create')?[{label:'New product',run:()=>go('PRODUCTS',{new:'1'})}]:[])]} rail={{Refresh:()=>{products.load();stock.load()},Print:()=>window.print(),Export:rows.length>0&&(()=>saveCsv('Item list',[shows.map(one=>one[0]),...rows.map(row=>shows.map(one=>one[1](row)||''))]))}}>
   {!loading&&<Report title="Item list" asked={[['Company',boot.company!.legalName],['Branch',asked.site?named(asked.site):picked.length?sites.map(site=>site.name).join(', '):'All branches'],['Product status',asked.status],...(asked.brand?[['Brand',brand(asked.brand)] as [string,string]]:[]),...(asked.category?[['Category',category(asked.category)?.name||''] as [string,string]]:[]),...(asked.group?[['Group',asked.group] as [string,string]]:[]),...(asked.product.trim()?[['Product filter',asked.product.trim()] as [string,string]]:[]),...(code?[['Product code',code] as [string,string]]:[])]} heads={shows.map(([label,,right]):Head=>[label,right])} rows={rows.map(row=>shows.map(one=>one[1](row)||''))} total={counted&&rows.length?shows.map(([label,,,add],at)=>add?label==='Stock value (retail)'?total:quantity(sum(add).toFixed(4))||'0':at?'':'Total'):undefined}/>}

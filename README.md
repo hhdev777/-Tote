@@ -120,6 +120,10 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   address of the computer, never customers or figures. For many users, their terms ask for a map service of one's own.
 - Executive board: cards one makes oneself (figures, columns, bars, line, ring, table, head to head, every comparison), over any period and
   against the day, week, month, quarter, season or year before.
+- Colours: every region, category and brand has one of its own, kept with its record and the same on every screen, for everyone. A new one gets
+  the next free colour; change it on its screen (Categories, Brands and sub brands, or Branches and warehouses for a region, which is the Region
+  field of its branches). No two of a kind share one, and grey is only for "others" and "none". The list is `lib/colors.json`; `lib/colors.ts`
+  and `port/colors.py` give them out, `app/colours.tsx` shows them, and `scripts/check-colors.mjs` checks them.
 - Executive overview: this year or month against the same days a year before, by region, category, brand and sales rep, brand share, and which
   customers went quiet (45 days), fell (30% or more) or dropped in rank. Weekly brief: the same on one sheet to print.
 - Sales here are posted invoices less credit memos, before tax. `lib/figures.ts` and `port/figures.py` work them out.
