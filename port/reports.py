@@ -101,23 +101,34 @@ def speed(self, r):
     return {"products": rows}
 
 
+def chain_of(self, customer):
+    """A chain, its head first and then its shops, or the one customer who is in none."""
+    head, everyone = customer.get("chain") or customer["code"], self.all("customers")
+    return [one for one in everyone if one["code"] == head] + [one for one in everyone if one.get("chain") == head]
+
+
 def statement(self, r):
-    """What a customer was invoiced and paid, from the posted journals."""
+    """What a customer, or with `chain` all shops of its chain, was invoiced and paid, from the posted journals."""
     self.need("statements.view")
     party = words(r.get("party"), "Customer", 20, True).upper()
     customer, (start, end), sites = self.record("customers", party), period(r), self.scope(r)
     if not customer:
         raise Refused(f"Customer {party} does not exist")
     company = self.company
-    other = company["supplierAccount"] if company["supplierAccount"] != company["customerAccount"] and self.record("suppliers", party) else ""
-    where, values = f"FROM entries WHERE customer = ? AND account <> ? AND site IN ({marks(sites)})", (party, other, *sites)
+    everyone = chain_of(self, customer) if r.get("chain") is True else [customer]
+    codes, names = [one["code"] for one in everyone], {one["code"]: one["name"] for one in everyone}
+    both = [one for one in codes if self.record("suppliers", one)] if company["supplierAccount"] != company["customerAccount"] else []
+    apart = f" AND NOT (account = ? AND customer IN ({marks(both)}))" if both else ""
+    where, values = f"FROM entries WHERE customer IN ({marks(codes)}){apart} AND site IN ({marks(sites)})", (*codes, *([company["supplierAccount"], *both] if both else []), *sites)
     opening = sum(saved(row["debit"]) - saved(row["credit"]) for row in self.rows(f"SELECT debit,credit {where} AND date < ?", *values, start))
     balance, lines = opening, []
-    for row in self.rows(f"SELECT date,number,site,description,source,debit,credit {where} AND date BETWEEN ? AND ? ORDER BY date,id", *values, start, end):
+    for row in self.rows(f"SELECT date,number,site,description,source,debit,credit,customer {where} AND date BETWEEN ? AND ? ORDER BY date,id", *values, start, end):
         balance += saved(row["debit"]) - saved(row["credit"])
-        lines.append({**dict(row), "balance": text(balance)})
-    waiting = self.row(f"SELECT count(*) AS n FROM documents WHERE customer = ? AND kind IN ('invoice','credit','payment') AND json_extract(payload,'$.posted') = 0 AND date <= ? AND site IN ({marks(sites)})", party, end, *sites)["n"]
-    return {"customer": {key: customer[key] for key in ("code", "name", "phone", "email", "address", "taxNumber")}, "opening": text(opening), "lines": lines, "closing": text(balance), "unposted": waiting}
+        line = dict(row)
+        shop = line.pop("customer")
+        lines.append({**line, "balance": text(balance), **({"party": shop, "partyName": names[shop]} if len(everyone) > 1 else {})})
+    waiting = self.row(f"SELECT count(*) AS n FROM documents WHERE customer IN ({marks(codes)}) AND kind IN ('invoice','credit','payment') AND json_extract(payload,'$.posted') = 0 AND date <= ? AND site IN ({marks(sites)})", *codes, end, *sites)["n"]
+    return {"customer": {key: everyone[0][key] for key in ("code", "name", "phone", "email", "address", "taxNumber")}, "opening": text(opening), "lines": lines, "closing": text(balance), "unposted": waiting}
 
 
 def aged(self, r):
@@ -409,6 +420,25 @@ def home(self, r):
     return found
 
 
+def chain_figures(self, everyone, sites, now, owing):
+    """What each shop of a chain owes and bought, and all of them together."""
+    year, codes, total, shops, sold = now[:4] + "-01-01", [one["code"] for one in everyone], {}, [], None
+    net = lambda start, end: {row["customer"]: row["n"] for row in self.rows(f"SELECT customer,sum(net) AS n FROM sales WHERE customer IN ({marks(codes)}) AND date BETWEEN ? AND ? AND site IN ({marks(sites)}) GROUP BY customer", *codes, start, end, *sites)}
+    if self.can("invoices.view"):
+        sold = net(year, now), net(year_before(year), year_before(now))
+    due = {row["party"]: row for row in owing or []}
+    for one in everyone:
+        row, figures = due.get(one["code"]) or {}, {}
+        if owing is not None:
+            figures |= {"owed": saved(row.get("total", "0")), "overdue": sum(saved(row.get(key, "0")) for key in ("d30", "d60", "d90", "over"))}
+        if sold:
+            figures |= {"year": sold[0].get(one["code"], 0), "before": sold[1].get(one["code"], 0)}
+        for key, value in figures.items():
+            total[key] = total.get(key, 0) + value
+        shops.append({"code": one["code"], "name": one["name"], "area": one.get("area") or "", **{key: text(value) for key, value in figures.items()}})
+    return {"code": everyone[0]["code"], "name": everyone[0]["name"], "shops": shops, "total": {key: text(value) for key, value in total.items()}}
+
+
 def hub(self, r):
     """One customer on one page: what is owed, the credit, what they buy, and the last documents of each kind."""
     self.need("customers.view")
@@ -419,11 +449,16 @@ def hub(self, r):
     year = now[:4] + "-01-01"
     found = {"customer": {**customer, "terms": (self.record("terms", customer["terms"]) or {}).get("name") or customer["terms"] if customer.get("terms") else ""}, "last": {}}
     net = lambda start, end: text(self.row(f"SELECT coalesce(sum(net), 0) AS n FROM sales WHERE customer = ? AND date BETWEEN ? AND ? AND site IN ({marks(sites)})", party, start, end, *sites)["n"])
+    owing = None
     if self.can("credit.view"):
         got = aged(self, {**r, "by": "customer", "date": ""})
+        owing = got["parties"]
         found |= {"credit": credit(self, {"party": party}), "aged": next((row for row in got["parties"] if row["party"] == party), None), "open": [row for row in got["items"] if row["party"] == party]}
     if self.can("invoices.view"):
         found["sales"] = {"year": net(year, now), "before": net(year_before(year), year_before(now)), "products": best(self, "product", "products", 8, year, now, sites, party)}
+    everyone = chain_of(self, customer)
+    if len(everyone) > 1:
+        found["chain"] = chain_figures(self, everyone, sites, now, owing)
     for kind, key in (("quote", "quotes"), ("order", "orders"), ("delivery", "deliveries"), ("return", "returns"), ("invoice", "invoices"), ("credit", "credits"), ("payment", "payments")):
         if self.can(f"{key}.view"):
             rows = self.rows(f"SELECT payload FROM documents WHERE kind = ? AND customer = ? AND site IN ({marks(sites)}) ORDER BY id DESC LIMIT 5", kind, party, *sites)

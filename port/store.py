@@ -915,6 +915,21 @@ class Request:
             raise Refused("Two rates have the same start date")
         return rates
 
+    def chain_for(self, key, given, before):
+        """The chain a shop belongs to: another customer, such as its head office, that belongs to none itself. It gathers figures; each shop keeps its own credit."""
+        was = (before or {}).get("chain") or ""
+        chain = self.optional(given.get("chain", was), "Chain")
+        if not chain or chain == was:
+            return chain
+        if chain == key:
+            raise Refused("A customer cannot be a shop of itself")
+        head = self.active("customers", chain)
+        if head.get("chain"):
+            raise Refused(f"Customer {chain} is a shop of {head['chain']}. Choose {head['chain']}")
+        if any(one.get("chain") == key for one in self.all("customers")):
+            raise Refused(f"Customer {key} has shops of its own, so it cannot be a shop itself")
+        return chain
+
     def optional(self, value, name):
         return code(value, name) if words(value, name, 20) else ""
 
@@ -944,7 +959,7 @@ class Request:
             if terms["terms"] and terms["terms"] != before_terms["terms"]:
                 self.active("terms", terms["terms"])
             if table == "customers":
-                record |= whereabouts(given, before)
+                record |= {**whereabouts(given, before), "chain": self.chain_for(key, given, before)}
                 terms |= {"credit": given.get("credit", before_terms["credit"]), "limit": text(money(given.get("limit", before_terms["limit"]) or "0", "Authorised credit"))}
                 if terms["credit"] not in CREDITS or saved(terms["limit"]) < 0:
                     raise Refused("Choose the credit control, and an authorised credit of 0 or more")

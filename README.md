@@ -68,6 +68,9 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   the open screen, and a guide to it. A lesson only opens screens: it saves and changes nothing. The lessons are in `lib/lessons.json`, in the
   order of each role; everyone sees only those that their access allows. What is done is kept with the login. Movement can be switched off there.
 - Customer hub: one page for a customer with contact, account and credit, open items, sales and the last documents.
+- Chains: a customer with several shops has one record per shop, each with its own place, branch and credit. Every shop names the customer that
+  stands for all of them (Customers, Chain). The customer hub then shows what each shop owes and bought, with a total, and the statement can be
+  made for the whole chain. A chain has one level. It gathers figures only: invoices, payments and the authorised credit stay with the shop.
 - Bank receipts and bank payments: one receipt over several orders of a customer, or money paid back for a credit memo; posted or deleted whole.
 - Expenses: what is paid without a supplier invoice, to an expense account, by cash, bank transfer, card or cheque. Cash can also go to the bank.
 - Cash registers: each cashier opens one at their branch and closes it with the cash that was counted; a difference needs a reason. Payments

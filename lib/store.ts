@@ -422,6 +422,12 @@ export class Request{
   if(new Set(rates.map(line=>line.from)).size!==rates.length)no('Two rates have the same start date');return rates;
  }
  private optional(value:unknown,name:string):string{return words(value,name,20)?code(value,name):''}
+ /** The chain a shop belongs to: another customer, such as its head office, that belongs to none itself. It gathers figures; each shop keeps its own credit. */
+ private chainFor(key:string,given:Json,before:Json|null|undefined):string{
+  const was=before?.chain??'',chain=this.optional(given.chain===undefined?was:given.chain,'Chain');if(!chain||chain===was)return chain;
+  if(chain===key)no('A customer cannot be a shop of itself');const head=this.active('customers',chain);if(head.chain)no(`Customer ${chain} is a shop of ${head.chain}. Choose ${head.chain}`);
+  if(this.all('customers').some(one=>one.chain===key))no(`Customer ${key} has shops of its own, so it cannot be a shop itself`);return chain;
+ }
  private saveRecord(table:string,given:Json,isNew:boolean):Json{
   const what=TABLES[table];let record:Json;
   if(table==='rules'){
@@ -438,7 +444,7 @@ export class Request{
    const was:Json={terms:before?.terms??'',...(table==='customers'?{credit:before?.credit??'Free',limit:before?.limit??text(ZERO)}:{})},now:Json={terms:this.optional(given.terms===undefined?was.terms:given.terms,'Payment term')};
    if(now.terms&&now.terms!==was.terms)this.active('terms',now.terms);
    if(table==='customers'){now.credit=given.credit===undefined?was.credit:given.credit;const limit=money((given.limit===undefined?was.limit:given.limit)||'0','Authorised credit');now.limit=text(limit);if(!CREDITS.includes(now.credit)||limit<ZERO)no('Choose the credit control, and an authorised credit of 0 or more')}
-   if(table==='customers')Object.assign(record,whereabouts(given,before||undefined));if(Object.keys(now).some(name=>now[name]!==was[name]))this.need('credit.modify');Object.assign(record,now);
+   if(table==='customers')Object.assign(record,whereabouts(given,before||undefined),{chain:this.chainFor(key,given,before)});if(Object.keys(now).some(name=>now[name]!==was[name]))this.need('credit.modify');Object.assign(record,now);
   }
   if(table==='accounts'){const kept=given.type||before?.type||'';if(kept&&!KEPT.includes(kept))no('Choose the type of the account');record.type=kept}
   if(table==='terms')record={...record,days:count(given.days||'0','Days',0,3650),months:count(given.months||'0','Months',0,120),end:flag(given.end)};

@@ -281,7 +281,10 @@ async function widths(app){
   // A question before something that cannot be undone
   await page.size(1280,900);await page.open(`${at}?screen=${codes[part==='sales'?'quote':'request']}`);await page.click('Delete');await has('cannot be undone');await look(part+'-question');
  }
+ // A chain of shops with the longest names there can be: its head is made here, and the customer of this check becomes one of its shops
+ const chained=async()=>{await ok('customers.save',{record:{code:W('A'),...party,area:'W'.repeat(60),credit:'Free'},isNew:true});for(const code of [W('F'),'SMALL'])await ok('customers.save',{record:{code,...party,area:'W'.repeat(60),chain:W('A'),credit:'Free'},isNew:true});await ok('customers.save',{record:{code:W('C'),...party,chain:W('A'),credit:'Free'}})};
  if(part==='records'){
+  await chained();await open('chain-head','?screen=CUSTOMERS&number='+W('A'),'shops belong');await open('chain-shop','?screen=CUSTOMERS&number=SMALL','Shop of');
   await ok('company.save',{company:{...(await ok('company.get')).company,expiryDays:'3650',mail:{on:true,host:'a.very.long.mail.server.averyveryverylongdomainname.example.com',port:'65535',security:'STARTTLS',user:'u'.repeat(200),from:'a.very.long.address@averyveryverylongdomainname.example.com',copy:'a.very.long.address@averyveryverylongdomainname.example.com, b@example.com',customers:true}}});
   await ok('customers.save',{record:{code:W('C'),...party,credit:'Controlled'}});
   for(const [name,screen] of [['customers','CUSTOMERS'],['suppliers','SUPPLIERS'],['products','PRODUCTS'],['taxes','TAXES'],['rules','TAX_RULES'],['accounts','ACCOUNTS'],['categories','CATEGORIES'],['brands','BRANDS'],['currencies','CURRENCIES'],['branches','BRANCHES'],['terms','PAYMENT_TERMS'],['prices','PRICE_LISTS']]){await open(name,'?screen='+screen,'Active');await open(name+'-new',`?screen=${screen}&new=1`,': new')}
@@ -318,6 +321,7 @@ const long=(await ok('create',{kind:'order',party:W('C'),category:'Direct invoic
   await open('payment-new',`?screen=PAYMENTS&new=1&from=${made.order.number}`,'BP amount',()=>page.fill('Paid by','Cash'));
   await ok('close',{kind:'register',number:till.number,counted:'1',note:long});await open('CASHIERS','?screen=CASHIERS','Cash left',()=>page.until(`document.querySelectorAll('.sx-grid td').length>9`,'rows'));
   await open('HUB','?screen=CUSTOMER_HUB','Last documents',()=>page.until(`document.querySelectorAll('.sx-grid td').length>9`,'rows'));const tabs=await page.run(`document.querySelectorAll('.ho-tabs button').length`);assert.ok(tabs>4);for(let tab=0;tab<tabs;tab++){await page.run(`document.querySelectorAll('.ho-tabs button')[${tab}].click()`);await look('hub-'+tab)}
+  await chained();await open('hub-chain','?screen=CUSTOMER_HUB&number='+W('C'),'Statement of the chain');await page.click('Statement of the chain');await page.until(`location.search.includes('STATEMENT')&&!!document.querySelector('.sx-grid td')`);await has('Shop');assert.equal(await page.run(`[...document.querySelectorAll('.sx-grid th')].some(th=>th.innerText==='Shop')`),true);await look('statement-chain');await paper('statement-chain',found);await page.size(1280,900);
   await open('home','','Rates of today');await page.fill('Show in currency','EUR');await has('Today: 1 EUR');await look('home-euro');await page.click('Change');await look('home-rates');
   await ok('company.save',{company:{...(await ok('company.get')).company,expiryDays:'3650',mail:{on:true,host:'127.0.0.1',port:'9',security:'None',from:'a@example.com',copy:'a.very.long.address@averyveryverylongdomainname.example.com'}}});await ok('mails.test');await open('mails','?screen=EMAILS','Tries',()=>page.until(`document.querySelectorAll('.sx-grid td').length>3`,'rows'));
  }

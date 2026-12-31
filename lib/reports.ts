@@ -56,14 +56,17 @@ function speed(self:Request,r:Json):Json{
   return {...label(p),sold:text(quantity),quantity:text(stock),last:last.get(p.code)||'',state};
  })};
 }
-/** What a customer was invoiced and paid, from the posted journals. */
+/** A chain, its head first and then its shops, or the one customer who is in none. */
+const chainOf=(self:Request,customer:Json):Json[]=>{const head=customer.chain||customer.code,all=self.all('customers');return [...all.filter(one=>one.code===head),...all.filter(one=>one.chain===head)]};
+/** What a customer, or with `chain` all shops of its chain, was invoiced and paid, from the posted journals. */
 function statement(self:Request,r:Json):Json{
  self.need('statements.view');const party=words(r.party,'Customer',20,true).toUpperCase(),customer=self.record('customers',party),[from,to]=period(r),sites=self.scope(r);if(!customer)return no(`Customer ${party} does not exist`);
- const {supplierAccount,customerAccount}=self.company!,other=supplierAccount!==customerAccount&&self.record('suppliers',party)?supplierAccount:'',where=`FROM entries WHERE customer = ? AND account <> ? AND site IN (${marks(sites)})`,values=[party,other,...sites];
+ const {supplierAccount,customerAccount}=self.company!,all=r.chain===true?chainOf(self,customer):[customer],codes=all.map(one=>one.code),names=new Map(all.map(one=>[one.code,one.name])),both=supplierAccount!==customerAccount?codes.filter(one=>self.record('suppliers',one)):[];
+ const where=`FROM entries WHERE customer IN (${marks(codes)})${both.length?` AND NOT (account = ? AND customer IN (${marks(both)}))`:''} AND site IN (${marks(sites)})`,values=[...codes,...(both.length?[supplierAccount,...both]:[]),...sites];
  const worth=(row:Json)=>saved(row.debit)-saved(row.credit),opening=self.rows(`SELECT debit,credit ${where} AND date < ?`,...values,from).reduce((sum,row)=>sum+worth(row),ZERO);let balance=opening;
- const lines=self.rows(`SELECT date,number,site,description,source,debit,credit ${where} AND date BETWEEN ? AND ? ORDER BY date,id`,...values,from,to).map(row=>{balance+=worth(row);return {...row,balance:text(balance)}});
- const unposted=self.row(`SELECT count(*) AS n FROM documents WHERE customer = ? AND kind IN ('invoice','credit','payment') AND json_extract(payload,'$.posted') = 0 AND date <= ? AND site IN (${marks(sites)})`,party,to,...sites)!.n;
- return {customer:Object.fromEntries(['code','name','phone','email','address','taxNumber'].map(key=>[key,customer[key]])),opening:text(opening),lines,closing:text(balance),unposted};
+ const lines=self.rows(`SELECT date,number,site,description,source,debit,credit,customer ${where} AND date BETWEEN ? AND ? ORDER BY date,id`,...values,from,to).map(({customer:shop,...row})=>{balance+=worth(row);return {...row,balance:text(balance),...(all.length>1?{party:shop,partyName:names.get(shop)}:{})}});
+ const unposted=self.row(`SELECT count(*) AS n FROM documents WHERE customer IN (${marks(codes)}) AND kind IN ('invoice','credit','payment') AND json_extract(payload,'$.posted') = 0 AND date <= ? AND site IN (${marks(sites)})`,...codes,to,...sites)!.n;
+ return {customer:Object.fromEntries(['code','name','phone','email','address','taxNumber'].map(key=>[key,all[0][key]])),opening:text(opening),lines,closing:text(balance),unposted};
 }
 /** What is still to pay on every posted invoice, by how long it is overdue. A payment goes to the invoices of its order, the first due first; what is left of it is an advance. */
 function aged(self:Request,r:Json):Json{
@@ -210,12 +213,23 @@ function home(self:Request,r:Json):Json{
  if(self.can('currencies.view')||self.can('orders.create')||self.can('quotes.create'))found.rates=true;
  return found;
 }
+/** What each shop of a chain owes and bought, and all of them together. */
+function chainFigures(self:Request,all:Json[],sites:string[],now:string,aged_?:Json[]):Json{
+ const year=now.slice(0,4)+'-01-01',owing=new Map((aged_||[]).map(row=>[row.party,row])),codes=all.map(one=>one.code),total:Record<string,bigint>={};
+ const net=(from:string,to:string)=>new Map<string,bigint>(self.big(`SELECT customer,sum(net) AS n FROM sales WHERE customer IN (${marks(codes)}) AND date BETWEEN ? AND ? AND site IN (${marks(sites)}) GROUP BY customer`,...codes,from,to,...sites).map(row=>[row.customer,row.n])),sold=self.can('invoices.view')?[net(year,now),net(yearBefore(year),yearBefore(now))]:null;
+ const shops=all.map(one=>{
+  const row=owing.get(one.code),own_:Record<string,bigint>={...(aged_?{owed:saved(row?.total||'0'),overdue:['d30','d60','d90','over'].reduce((sum,key)=>sum+saved(row?.[key]||'0'),ZERO)}:{}),...(sold?{year:sold[0].get(one.code)??ZERO,before:sold[1].get(one.code)??ZERO}:{})};
+  for(const [key,value] of Object.entries(own_))total[key]=(total[key]??ZERO)+value;return {code:one.code,name:one.name,area:one.area||'',...Object.fromEntries(Object.entries(own_).map(([key,value])=>[key,text(value)]))};
+ });
+ return {code:all[0].code,name:all[0].name,shops,total:Object.fromEntries(Object.entries(total).map(([key,value])=>[key,text(value)]))};
+}
 /** One customer on one page: what is owed, the credit, what they buy, and the last documents of each kind. */
 function hub(self:Request,r:Json):Json{
  self.need('customers.view');const party=words(r.party,'Customer',20,true).toUpperCase(),customer=self.record('customers',party),sites=self.scope(r),now=today();if(!customer)return no(`Customer ${party} does not exist`);
  const found:Json={customer:{...customer,terms:customer.terms?self.record('terms',customer.terms)?.name||customer.terms:''},last:{}},year=now.slice(0,4)+'-01-01',net=(from:string,to:string)=>text(self.big(`SELECT coalesce(sum(net), 0) AS n FROM sales WHERE customer = ? AND date BETWEEN ? AND ? AND site IN (${marks(sites)})`,party,from,to,...sites)[0].n);
- if(self.can('credit.view')){const got=aged(self,{...r,by:'customer',date:''});found.credit=credit(self,{party});found.aged=got.parties.find((row:Json)=>row.party===party)||null;found.open=got.items.filter((row:Json)=>row.party===party)}
+ let aged_:Json[]|undefined;if(self.can('credit.view')){const got=aged(self,{...r,by:'customer',date:''});aged_=got.parties;found.credit=credit(self,{party});found.aged=got.parties.find((row:Json)=>row.party===party)||null;found.open=got.items.filter((row:Json)=>row.party===party)}
  if(self.can('invoices.view'))found.sales={year:net(year,now),before:net(yearBefore(year),yearBefore(now)),products:best(self,'product','products',8,year,now,sites,party)};
+ const all=chainOf(self,customer);if(all.length>1)found.chain=chainFigures(self,all,sites,now,aged_);
  for(const [kind,key] of [['quote','quotes'],['order','orders'],['delivery','deliveries'],['return','returns'],['invoice','invoices'],['credit','credits'],['payment','payments']])if(self.can(`${key}.view`))
   found.last[kind]=self.rows(`SELECT payload FROM documents WHERE kind = ? AND customer = ? AND site IN (${marks(sites)}) ORDER BY id DESC LIMIT 5`,kind,party,...sites).map(row=>{const {lines:_,...d}=self.named(JSON.parse(row.payload));return d});
  return found;
