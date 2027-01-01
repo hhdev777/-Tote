@@ -20,13 +20,16 @@
 .cw .sa-picks .sx-pill{display:inline-flex;align-items:center;gap:6px;height:32px}
 .sa-table{min-width:0;overflow-x:auto;container-type:inline-size}
 .cw .sa-table table{width:100%;border-collapse:collapse;font:400 13px/18px var(--sx-ui)}
-.cw .sa-table :is(td,th){min-width:0;padding:7px 6px;border-top:1px solid #eceff1;background:none;text-align:left;vertical-align:middle;overflow-wrap:anywhere;font:400 13px/18px var(--sx-ui)!important}
-.cw .sa-table thead th{border-top:0;color:#595959;overflow-wrap:normal}
+.cw .sa-table :is(td,th){min-width:0;padding:7px 6px;border-top:1px solid #eceff1;background:none;text-align:left;vertical-align:middle;white-space:nowrap;font:400 13px/18px var(--sx-ui)!important}
+.cw .sa-table thead th{border-top:0;color:#595959}
 .cw .sa-table thead button{color:#595959;font:inherit;text-align:inherit}
 .cw .sa-table thead button:hover{color:#0010d0;text-decoration:underline}
 .sa-table th[aria-sort]{text-decoration:underline}
-.cw .sa-table tbody th{width:40%;min-width:110px}
-.cw .sa-table tbody th>button{display:block;width:100%;color:#191919;font:inherit;text-align:left;overflow-wrap:anywhere}
+/* A name takes what is left, and ends in dots where that is too little. */
+.cw .sa-table tbody th{width:40%;min-width:110px;max-width:0}
+.sa-table .sa-name{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cw .sa-table td.sa-long{max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.cw .sa-table tbody th>button{display:block;width:100%;color:#191919;font:inherit;text-align:left;white-space:nowrap}
 .cw .sa-table .sa-n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .sa-table td small{color:#595959}
 .cw .sa-table .sa-rank{width:26px;color:#737373}
@@ -52,6 +55,7 @@
 @container (min-width:1000px){.ho-cards.sa-wide{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr)}}
 .sa .ho-cards:not(.sa-two):not(.sa-wide){grid-template-columns:minmax(0,1fr);margin-top:16px}
 .sa-name{min-width:0;overflow-wrap:anywhere}
+.wb li .sa-name{display:block}
 .sa-ring{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;justify-items:center}
 .sa-ring svg{width:min(100%,190px)}
 .sa-ring ul{width:100%;margin:0;padding:0;list-style:none}
@@ -145,7 +149,7 @@
 .wb-steps .ho-tabs,.wb-top .ho-tabs{margin:0}
 @container (min-width:620px){.wb-two{grid-template-columns:repeat(2,minmax(0,1fr))}.wb-three{grid-template-columns:repeat(2,minmax(0,1fr))}.wb-lead{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}}
 @container (min-width:900px){.wb-three{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media print{.sa-picks,.bo-when,.wb-tools,.sa .ho-tabs,.sa .da-tools,.sa .ct-more,.sa-back,.mo,.ra{display:none!important}.wb{padding:0;box-shadow:none}.wb-sec,.ho-card,.wb section{break-inside:avoid}.ho-card{box-shadow:none;border:1px solid #ccc}.sa-meter s,.sa-meter,.wb-steps i,.cw .ho-tile.sa-main{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+@media print{.cw .sa-table tbody :is(th,td:not(.sa-n)),.cw .sa-table tbody th>button,.cw .sa-table .sa-name{max-width:none;white-space:normal;overflow:visible;overflow-wrap:anywhere}.sa-picks,.bo-when,.wb-tools,.sa .ho-tabs,.sa .da-tools,.sa .ct-more,.sa-back,.mo,.ra{display:none!important}.wb{padding:0;box-shadow:none}.wb-sec,.ho-card,.wb section{break-inside:avoid}.ho-card{box-shadow:none;border:1px solid #ccc}.sa-meter s,.sa-meter,.wb-steps i,.cw .ho-tile.sa-main{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 /* On the home page */
 @container (min-width:640px){.ho-cards.ho-home{grid-template-columns:repeat(2,minmax(0,1fr))}.ho-home>.ho-wide{grid-column:1/-1}}
 @container (min-width:1080px){.ho-cards.ho-home{grid-template-columns:repeat(3,minmax(0,1fr))}}

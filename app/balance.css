@@ -2,15 +2,14 @@
 /* Balance by currency and Account inquiry: a wide table whose first columns stay, the menu of a line, and the criteria in a window. */
 .cw .bb-grid{max-height:min(70dvh,720px)}
 .cw .bb-grid :is(th,td){min-width:136px;overflow-wrap:normal;vertical-align:top}
-/* A heading is one line: the column is as wide as it needs. On paper it may take two. */
-@media screen{.cw .bb-grid th:nth-child(n){white-space:nowrap}}
-.cw .bb-grid td:nth-child(n+3):nth-child(-n+5){white-space:normal;overflow-wrap:anywhere}
-.cw .bb-grid td.sx-number{white-space:nowrap}
+/* Every cell is one line: a long text ends in dots and shows whole when pointed at. On paper it may take two. */
+.cw .bb-grid td{max-width:420px;overflow:hidden;text-overflow:ellipsis}
+.cw .bb-grid td:not(.bb-act)>button{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .cw .bb-grid .cw-index{position:sticky;left:0;box-sizing:border-box;width:40px;min-width:40px;max-width:40px}
 .cw .bb-grid .bb-act{position:sticky;left:40px;box-sizing:border-box;width:36px;min-width:36px;max-width:36px;padding:2px 6px}
 .bb-act button{display:grid;place-items:center;width:24px;height:24px;border-radius:4px}
 .bb-act button:hover{background:#e6e9fd}
-.cw .bb-grid :is(th,td):nth-child(3){position:sticky;left:76px;box-sizing:border-box;width:112px;min-width:112px;max-width:112px;overflow-wrap:anywhere}
+.cw .bb-grid :is(th,td):nth-child(3){position:sticky;left:76px;box-sizing:border-box;width:112px;min-width:112px;max-width:112px}
 .cw .bb-grid :is(th,td):nth-child(4){min-width:200px}
 .cw .bb-grid :is(th,td):nth-child(5){min-width:88px}
 .cw .bb-grid td:nth-child(-n+3){z-index:1;background:#fff}
@@ -18,7 +17,7 @@
 .cw .bb-grid tbody tr:hover td:nth-child(-n+3){background:var(--sx-head)}
 .cw .bb-grid th:nth-child(-n+3){z-index:2}
 @container sx-page (min-width:900px){
-.cw .bb-grid :is(th,td):nth-child(4){position:sticky;left:188px;box-sizing:border-box;width:220px;min-width:220px;max-width:220px;overflow-wrap:anywhere}
+.cw .bb-grid :is(th,td):nth-child(4){position:sticky;left:188px;box-sizing:border-box;width:220px;min-width:220px;max-width:220px}
 .cw .bb-grid :is(th,td):nth-child(5){position:sticky;left:408px;box-sizing:border-box;width:100px;min-width:100px;max-width:100px}
 .cw .bb-grid td:nth-child(-n+5){z-index:1;background:#fff}
 .cw .bb-grid tbody tr:nth-child(even) td:nth-child(-n+5){background:var(--sx-page)}
@@ -47,15 +46,14 @@
 .bb-view dt{min-width:0;color:#595959;overflow-wrap:anywhere}
 .bb-view dd{min-width:0;margin:0 0 0 auto;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 /* The lines of an account: the date and the document stay; the periods keep the date only. */
-.cw .bb-lines :is(th,td):nth-child(3){width:100px;min-width:100px;max-width:100px;overflow-wrap:normal}
+.cw .bb-lines :is(th,td):nth-child(3){width:100px;min-width:100px;max-width:100px}
 .cw .bb-lines :is(th,td):nth-child(4){min-width:160px}
 .cw .bb-lines :is(th,td):nth-child(n+5):nth-child(-n+7){min-width:72px}
-.cw .bb-lines :is(th,td):nth-child(8){min-width:240px;white-space:normal;overflow-wrap:anywhere}
-.cw .bb-lines td:nth-child(n+11):nth-child(-n+16){white-space:normal;overflow-wrap:anywhere}
+.cw .bb-lines :is(th,td):nth-child(8){min-width:240px}
 .cw .bb-periods{max-height:min(50dvh,480px)}
 .cw .bb-periods :is(th,td):nth-child(n+4){min-width:136px}
 /* The lines of a journal: the account stays. */
-.cw .bb-entry :is(th,td):nth-child(7){min-width:240px;white-space:normal;overflow-wrap:anywhere}
+.cw .bb-entry :is(th,td):nth-child(7){min-width:240px}
 .bb-arrows{display:inline-flex;flex:none}
 @container sx-page (min-width:900px){
 .cw .bb-lines :is(th,td):nth-child(4){left:176px;width:180px;min-width:180px;max-width:180px}
