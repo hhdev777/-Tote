@@ -72,7 +72,7 @@ export function CreateCompany(){
 export function CompanyProfile(){
  const {data,error:failed,load}=useLoad<{company:Company}>('company.get'),{refresh,go}=useSession(),[changed,setChanged]=useState<Company|null>(null),[done,setDone]=useState(''),{error,busy,save}=useSave(),company=changed||data?.company;
  const send=()=>save(async()=>{setDone('');await api('company.save',{company:{...changed,...(changed!.mail?{mail:{...changed!.mail,port:String(changed!.mail.port)}}:{})}});await load();setChanged(null);await refresh();setDone('The company profile is saved')});
- return <Page crumbs={crumbsOf('COMPANY')} tabs={TABS} rail={{Save:!!changed&&!busy&&send,Cancel:!!changed&&(()=>setChanged(null))}} title="Company profile" error={failed||error} notice={done} onClose={()=>go('HOME')}>
+ return <Page crumbs={crumbsOf('COMPANY')} tabs={TABS} rail={{Save:!!changed&&!busy&&send,Cancel:!!changed&&(()=>setChanged(null))}} title="Company profile" error={failed||error} notice={done} closes>
   {company&&<><CompanyFields company={company} onChange={value=>{setChanged(value);setDone('')}}/>{company.mail?.on&&!changed&&<div className="cw-row"><button type="button" className="sx-pill" disabled={busy} onClick={()=>save(async()=>{setDone('');const {to}=await api('mails.test');setDone(`A test email to ${to} was made. See whether it left under Emails sent.`)})}>Send a test email</button></div>}</>}
  </Page>
 }
