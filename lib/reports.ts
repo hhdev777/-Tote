@@ -201,7 +201,7 @@ const WAITING=[['deliveries.create','order',"json_extract(payload,'$.category') 
 const LATE="json_extract(payload,'$.posted') = 0",TO_BILL=WAITING[2][2],UNDONE=WAITING[0][2];
 /** The lists beside the home page: what waits for its next step, by the same rules as the dashboards. */
 const WAITS:Record<string,[kind:string,permission:string,test:string,/** Where the branch stands that has to act. */site?:string]>={orders:['order','orders.view',UNDONE],validate:['delivery','deliveries.view',WAITING[1][2]],billing:['delivery','deliveries.view',TO_BILL],posting:['invoice','invoices.view',LATE],discounts:['invoice','discounts.view',"json_extract(payload,'$.askedDiscount.state') = 'Waiting'"],returns:['return','returns.view',"json_extract(payload,'$.credit') = '' AND json_extract(payload,'$.deducted') = 0"],payments:['payment','payments.view',LATE],
- requests:['request','requests.view',"json_extract(payload,'$.order') = ''"],arriving:['porder','porders.view',UNDONE],bills:['receipt','receipts.view',TO_BILL],transfers:['porder','transfers.create',UNDONE,"json_extract(payload,'$.from')"]};
+ requests:['request','requests.view',"json_extract(payload,'$.order') = '' AND coalesce(json_extract(payload,'$.closed'),0) = 0"],arriving:['porder','porders.view',UNDONE],bills:['receipt','receipts.view',TO_BILL],transfers:['porder','transfers.create',UNDONE,"json_extract(payload,'$.from')"]};
 /** How many wait in each list, and the documents of one of them, the oldest first. */
 function waiting(self:Request,r:Json):Json{
  const sites=self.scope(r),list=r.list===undefined||r.list===''?'':String(r.list);if(list&&!Object.hasOwn(WAITS,list))no('Unknown list');if(list)self.need(WAITS[list][1]);
@@ -354,5 +354,37 @@ function dashboard(self:Request,r:Json):Json{
  }
  return found;
 }
+const paper=(self:Request,number:string):Json|null=>{const row=number?self.row('SELECT payload FROM documents WHERE number = ?',number):undefined;return row?JSON.parse(row.payload):null};
+/** The documents each list inquiry goes through. */
+const LISTS:Record<string,string[]>={order:['order'],delivery:['delivery'],return:['return'],invoice:['invoice','credit'],porder:['porder'],receipt:['receipt']};
+/** The documents of a list inquiry, with where each stands and only those that were asked for. What is left out is named by its state, such as Closed. */
+function lists(self:Request,r:Json):Json{
+ const by=typeof r.by==='string'&&Object.hasOwn(LISTS,r.by)?r.by:no('Unknown inquiry'),key=(kind:string)=>`${(flow.kinds as Json)[kind].key}.view`,may=LISTS[by].filter(kind=>self.can(key(kind)));if(!may.length)self.need(key(by));
+ const buying=by==='porder'||by==='receipt',table=buying?'suppliers':'customers',known=self.can(table+'.view'),owed=by==='invoice'&&self.can('credit.view')?new Map<string,string>(aged(self,{sites:r.sites}).items.map((one:Json)=>[one.number,one.open])):null,home=self.company!.currency;
+ const [from,to]=period(r),sites=self.scope(r),code=(name:string,label:string,most=20)=>words(r[name],label,most).toUpperCase(),party=code('party','BP'),least_=code('partyFrom','BP'),most=code('partyTo','BP'),first=code('first','Number',30),last=code('last','Number',30),product=code('product','Product'),user=words(r.user,'User',60).toLowerCase(),rep=words(r.rep,'Sales rep',80).toLowerCase();
+ if(r.without!==undefined&&(!Array.isArray(r.without)||r.without.length>20||r.without.some((one:unknown)=>typeof one!=='string')))no('Unknown state');const without=new Set<string>(r.without||[]),found:Json[]=[];let total=0;
+ const moves=new Map<string,Json[]>();if(by==='order'||by==='porder')for(const row of self.rows('SELECT payload FROM documents WHERE kind = ?',by==='order'?'delivery':'receipt')){const move=JSON.parse(row.payload);moves.set(move.order,[...(moves.get(move.order)||[]),move])}
+ const branch=by==='porder'?` OR json_extract(payload,'$.from') IN (${marks(sites)})`:'';
+ for(const row of self.rows(`SELECT payload FROM documents WHERE kind IN (${marks(may)}) AND date BETWEEN ? AND ? AND (site IN (${marks(sites)})${branch}) ORDER BY ${r.sort==='Number'?'number':'date DESC, id DESC'}`,...may,from,to,...sites,...(branch?sites:[]))){
+  const d=JSON.parse(row.payload);if(party&&d.party!==party||least_&&d.party<least_||most&&d.party>most||first&&d.number<first||last&&d.number>last||product&&!d.lines.some((line:Json)=>line.product===product)||user&&d.createdBy.toLowerCase()!==user)continue;
+  const bp=d.party?self.record(table,d.party):undefined;if(rep&&(bp?.rep||'').toLowerCase()!==rep)continue;
+  const more:Json={rep:bp?.rep||'',address:known&&bp?.address||'',phone:known&&bp?.phone||''};let states:string[]=[],lines:Json[]=d.lines;
+  if(by==='order'||by==='porder'){
+   const direct=d.category==='Direct invoicing',parts=moves.get(d.number)||[],billed=new Map<number,bigint>();for(const move of parts)if(move.bill)for(const line of move.lines)billed.set(line.line,(billed.get(line.line)??ZERO)+saved(line.quantity)-saved(line.deducted));
+   lines=lines.map((line,at)=>{const quantity=saved(line.quantity),gone=direct?d.bill?quantity:ZERO:saved(line.delivered),left=d.closed||direct?ZERO:quantity-gone;return {...line,invoiced:text(direct?gone:billed.get(at+1)??ZERO),remaining:text(left>ZERO?left:ZERO),state:d.closed||gone>=quantity?'Closed':'Pending'}});
+   const all=lines.every(line=>saved(line.delivered)>=saved(line.quantity)),some=lines.some(line=>saved(line.delivered)>ZERO),charged=direct?!!d.bill:parts.length>0&&parts.every(move=>move.bill),part=parts.some(move=>move.bill);
+   if(by==='order'){more.moves=self.can('deliveries.view')?parts.map(move=>move.number):[];more.bills=self.can('invoices.view')?[...new Set([d.bill,...parts.map(move=>move.bill)].filter(Boolean))]:[]}
+   more.closing=lines.every(line=>line.state==='Closed')?'Closed':'Not closed';more.deliveryState=direct?'':all?'Totally delivered':some?'Partially delivered':'Not delivered';more.invoiceState=charged&&(direct||all||d.closed)?'Invoiced':part?'Partially invoiced':'Not invoiced';
+   states=by==='order'?[d.category,more.closing]:[more.closing,all?'Received':'Not received',more.invoiceState==='Invoiced'?'Invoiced':'Not invoiced'];
+  }else if(by==='delivery'){const back=lines.filter(line=>saved(line.returned)>ZERO);more.returnState=!back.length?'Not returned':lines.every(line=>saved(line.returned)>=saved(line.quantity))?'Totally returned':'Partially returned';states=[d.validated?'Validated':'Not validated',d.bill?'Invoiced':'Not invoiced',back.length?'Returned':'Not returned']}
+  else if(by==='receipt')states=[d.bill?'Invoiced':'Not invoiced',d.validated?'Posted':'Not posted'];
+  else if(by==='invoice'){const open=saved(owed?.get(d.number)||'0');more.paidAmount=owed&&d.kind==='invoice'&&d.posted&&d.currency===home?text(saved(d.total)-open):'';states=[d.kind==='credit'?'Credit memo':'Invoice',d.posted?'Posted':'Not validated']}
+  else{const order=self.can('orders.view')?paper(self,d.order):null,move=paper(self,d.move);more.currency=order?.currency||'';more.terms=order?.terms||'';states=[d.credit||d.deducted?'Completed':'Pending'];
+   lines=lines.map(line=>{const sold=order?.lines[move?.lines[line.line-1]?.line-1];if(!sold)return line;const net=saved(sold.netPrice),gross=net+divide(net*saved(sold.rate),HUNDRED*UNIT),quantity=saved(line.quantity);return {...line,netPrice:text(net),grossOfTax:text(gross),amount:text(divide(net*quantity,UNIT)),amountWithTax:text(divide(gross*quantity,UNIT)),tax:sold.tax}})}
+  if(states.some(state=>without.has(state)))continue;total++;if(found.length<LISTED)found.push({...self.named({...d,lines}),...more});
+ }
+ return {total,documents:found};
+}
+
 export const REPORTS:Record<string,(self:Request,r:Json)=>Json>={'stock.list':stockList,'stock.expiry':expiry,'stock.speed':speed,statement,'invoices.daily':daily,'events.list':activity,alerts,'alerts.seen':alertsSeen,
- 'discounts.list':discounts,'sales.table':salesTable,'sales.detail':salesDetail,aged,credit,cashiers,home,hub,dashboard,waiting,'balances.currency':byCurrency,'entries.account':accountLines};
+ 'discounts.list':discounts,lists,'sales.table':salesTable,'sales.detail':salesDetail,aged,credit,cashiers,home,hub,dashboard,waiting,'balances.currency':byCurrency,'entries.account':accountLines};

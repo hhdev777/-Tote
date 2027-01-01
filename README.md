@@ -42,7 +42,7 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Posting makes a journal entry; after that the document cannot be changed or deleted.
 - Looking behind a balance: press an account in the balance inquiry, or a customer or supplier in BP balances, for the lines it is made of, in
   the same dates. From a line one goes on to its journal or to the document that made it, and back again. The accounts of the
-  profit and loss and the balance sheet open the same way, an aged balance opens its open items, and the lines of a customer statement and of
+  income statement and the balance sheet open the same way, an aged balance opens its open items, and the lines of a customer statement and of
   the stock transactions open their documents.
 - Branches: each has its own stock, document numbers and people. The branch list at the top filters every list, inquiry and report.
 - Boxes and units: stock is counted in units. A line is sold by the unit or by the box. A sample is free, and only by the unit.
@@ -58,7 +58,7 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Head office (company profile): when one is chosen, every other branch places its purchase orders with it, without supplier or prices, and only the
   head office orders from suppliers. It sees them under Purchase orders and sends the goods, whole or in parts, with a stock transfer made from the order.
 - Stock counts: list what should be there, enter what was found, and validate. Until then the counted products do not move in that branch.
-- Aged balances and open items show who owes what and since when. Profit and loss and the balance sheet come from the posted journals and the
+- Aged balances and open items show who owes what and since when. The income statement and the balance sheet come from the posted journals and the
   type of each account.
 - Balance by currency inquiry (`app/Balance.tsx`): every account by the currency of its entries, before the dates, in them and after them. Own
   choices: the amounts in the exchange currency are at its rate on the end date, or today's if that is earlier; the divisor divides what is
@@ -71,6 +71,16 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   entered by hand); Offset names the accounts on the other side of the same journal; the selection currency is at its rate on the end date, or
   today's if that is earlier; what is posted is called Actual and Temporary, and cannot be changed all the same. Tax, Marking, Match letter, Matching date and Mark stay empty, as Tote
   matches payments by order and not by entry. The Reference is shown only to those who may see its document.
+- The forms (`app/Forms.tsx`, `app/Documents.tsx`), the list inquiries (`app/Lists.tsx`) and the journal, bank, cashier, item list and income statement
+  pages keep one fixed order of fields, columns and buttons. A field that Tote has nothing for is shown empty: projects, loans, signature, allocation,
+  grouping codes, serial numbers, warranty, distribution, cost centre, purchase costs, branch and corporate price, goods on the water or in transit.
+  The fields under "more" in `lib/kinds.json` are only written down and passed on to the next document; no rule uses them.
+  A button that has no turn yet is shown and off. A receipt is complete when it is made, so Close receipt only says so.
+- A purchase request that was not ordered can be closed. No order can be made from it then, and it cannot be changed.
+- Purchase Request (New) (`app/Restock.tsx`): every product with what is there, what was sold in 30 days and what is coming, and the quantity to ask
+  for beside it. Available stock is that of the head office. It makes an ordinary purchase request.
+- Order inquiry, Cashier, Entries, Account Inquiry User View, Sales per Category and Sales reps read the same documents and journals as the other
+  reports. Balance on an order is its total less what was returned or closed and what was paid. Sales are the posted invoices less credit memos.
 - Period closing: month by month and in order. Nothing can be dated, posted or deleted in a closed period.
 - Conversion rates (Common data): a list of start dates and rates for each currency. A quote or order takes the latest rate that has
   started and keeps it, with everything that follows from it. A new rate never changes earlier documents or reports.

@@ -397,7 +397,7 @@ WAITS = {
     "orders": ("order", "orders.view", UNDONE), "validate": ("delivery", "deliveries.view", WAITING[1][2]), "billing": ("delivery", "deliveries.view", TO_BILL), "posting": ("invoice", "invoices.view", LATE),
     "discounts": ("invoice", "discounts.view", "json_extract(payload,'$.askedDiscount.state') = 'Waiting'"),
     "returns": ("return", "returns.view", "json_extract(payload,'$.credit') = '' AND json_extract(payload,'$.deducted') = 0"), "payments": ("payment", "payments.view", LATE),
-    "requests": ("request", "requests.view", "json_extract(payload,'$.order') = ''"), "arriving": ("porder", "porders.view", UNDONE), "bills": ("receipt", "receipts.view", TO_BILL),
+    "requests": ("request", "requests.view", "json_extract(payload,'$.order') = '' AND coalesce(json_extract(payload,'$.closed'),0) = 0"), "arriving": ("porder", "porders.view", UNDONE), "bills": ("receipt", "receipts.view", TO_BILL),
     "transfers": ("porder", "transfers.create", UNDONE)}
 ACTS = {"transfers": "json_extract(payload,'$.from')"}  # Where the branch stands that has to act, when it is not the document's own
 
@@ -747,6 +747,102 @@ def year_before(day):
 
 from port.notices import alerts, alerts_seen  # noqa: E402  It uses what is above
 
+LISTS = {"order": ("order",), "delivery": ("delivery",), "return": ("return",), "invoice": ("invoice", "credit"), "porder": ("porder",), "receipt": ("receipt",)}  # The documents each list inquiry goes through
+
+
+def paper(self, number):
+    row = self.row("SELECT payload FROM documents WHERE number = ?", number) if number else None
+    return json.loads(row["payload"]) if row else None
+
+
+def lists(self, r):
+    """The documents of a list inquiry, with where each stands and only those that were asked for. What is left out is named by its state, such as Closed."""
+    by = r.get("by")
+    if not isinstance(by, str) or by not in LISTS:
+        raise Refused("Unknown inquiry")
+    may = [kind for kind in LISTS[by] if self.can(f"{KINDS[kind]['key']}.view")]
+    if not may:
+        self.need(f"{KINDS[by]['key']}.view")
+    table = "suppliers" if by in ("porder", "receipt") else "customers"
+    known, home = self.can(table + ".view"), self.company["currency"]
+    owed = {one["number"]: one["open"] for one in aged(self, {"sites": r.get("sites")})["items"]} if by == "invoice" and self.can("credit.view") else None
+    (start, end), sites = period(r), self.scope(r)
+
+    def code(name, label, most=20):
+        return words(r.get(name), label, most).upper()
+
+    party, least, most, first, last = code("party", "BP"), code("partyFrom", "BP"), code("partyTo", "BP"), code("first", "Number", 30), code("last", "Number", 30)
+    product, user, rep = code("product", "Product"), words(r.get("user"), "User", 60).lower(), words(r.get("rep"), "Sales rep", 80).lower()
+    without = r.get("without") if "without" in r else []
+    if not isinstance(without, list) or len(without) > 20 or any(not isinstance(one, str) for one in without):
+        raise Refused("Unknown state")
+    found, total, moves = [], 0, {}
+    if by in ("order", "porder"):
+        for row in self.rows("SELECT payload FROM documents WHERE kind = ?", "delivery" if by == "order" else "receipt"):
+            move = json.loads(row["payload"])
+            moves.setdefault(move["order"], []).append(move)
+    branch = f" OR json_extract(payload,'$.from') IN ({marks(sites)})" if by == "porder" else ""
+    for row in self.rows(f"SELECT payload FROM documents WHERE kind IN ({marks(may)}) AND date BETWEEN ? AND ? AND (site IN ({marks(sites)}){branch}) ORDER BY {'number' if r.get('sort') == 'Number' else 'date DESC, id DESC'}",
+                         *may, start, end, *sites, *(sites if branch else [])):
+        d = json.loads(row["payload"])
+        if (party and d["party"] != party or least and d["party"] < least or most and d["party"] > most or first and d["number"] < first or last and d["number"] > last
+                or product and not any(line["product"] == product for line in d["lines"]) or user and d["createdBy"].lower() != user):
+            continue
+        bp = (self.record(table, d["party"]) if d["party"] else None) or {}
+        if rep and (bp.get("rep") or "").lower() != rep:
+            continue
+        more, lines = {"rep": bp.get("rep") or "", "address": known and bp.get("address") or "", "phone": known and bp.get("phone") or ""}, d["lines"]
+        if by in ("order", "porder"):
+            direct, parts, billed = d["category"] == "Direct invoicing", moves.get(d["number"], []), {}
+            for move in parts:
+                for line in move["lines"] if move["bill"] else []:
+                    billed[line["line"]] = billed.get(line["line"], 0) + saved(line["quantity"]) - saved(line["deducted"])
+            shown = []
+            for at, line in enumerate(lines):
+                quantity = saved(line["quantity"])
+                gone = (quantity if d["bill"] else 0) if direct else saved(line["delivered"])
+                left = 0 if d["closed"] or direct else quantity - gone
+                shown.append({**line, "invoiced": text(gone if direct else billed.get(at + 1, 0)), "remaining": text(max(left, 0)), "state": "Closed" if d["closed"] or gone >= quantity else "Pending"})
+            lines = shown
+            everything, some = all(saved(line["delivered"]) >= saved(line["quantity"]) for line in lines), any(saved(line["delivered"]) > 0 for line in lines)
+            charged, part = bool(d["bill"]) if direct else len(parts) > 0 and all(move["bill"] for move in parts), any(move["bill"] for move in parts)
+            if by == "order":
+                more["moves"] = [move["number"] for move in parts] if self.can("deliveries.view") else []
+                more["bills"] = list(dict.fromkeys(bill for bill in (d["bill"], *(move["bill"] for move in parts)) if bill)) if self.can("invoices.view") else []
+            more["closing"] = "Closed" if all(line["state"] == "Closed" for line in lines) else "Not closed"
+            more["deliveryState"] = "" if direct else "Totally delivered" if everything else "Partially delivered" if some else "Not delivered"
+            more["invoiceState"] = "Invoiced" if charged and (direct or everything or d["closed"]) else "Partially invoiced" if part else "Not invoiced"
+            states = [d["category"], more["closing"]] if by == "order" else [more["closing"], "Received" if everything else "Not received", "Invoiced" if more["invoiceState"] == "Invoiced" else "Not invoiced"]
+        elif by == "delivery":
+            back = [line for line in lines if saved(line["returned"]) > 0]
+            more["returnState"] = "Not returned" if not back else "Totally returned" if all(saved(line["returned"]) >= saved(line["quantity"]) for line in lines) else "Partially returned"
+            states = ["Validated" if d["validated"] else "Not validated", "Invoiced" if d["bill"] else "Not invoiced", "Returned" if back else "Not returned"]
+        elif by == "receipt":
+            states = ["Invoiced" if d["bill"] else "Not invoiced", "Posted" if d["validated"] else "Not posted"]
+        elif by == "invoice":
+            more["paidAmount"] = text(saved(d["total"]) - saved(owed.get(d["number"], "0"))) if owed is not None and d["kind"] == "invoice" and d["posted"] and d["currency"] == home else ""
+            states = ["Credit memo" if d["kind"] == "credit" else "Invoice", "Posted" if d["posted"] else "Not validated"]
+        else:
+            order, move = paper(self, d["order"]) if self.can("orders.view") else None, paper(self, d["move"])
+            more["currency"], more["terms"] = (order or {}).get("currency") or "", (order or {}).get("terms") or ""
+            states, shown = ["Completed" if d["credit"] or d["deducted"] else "Pending"], []
+            for line in lines:
+                if not order:
+                    shown.append(line)
+                    continue
+                sold = order["lines"][move["lines"][line["line"] - 1]["line"] - 1]
+                net, quantity = saved(sold["netPrice"]), saved(line["quantity"])
+                gross = net + divide(net * saved(sold["rate"]), 100 * UNIT)
+                shown.append({**line, "netPrice": text(net), "grossOfTax": text(gross), "amount": text(divide(net * quantity, UNIT)), "amountWithTax": text(divide(gross * quantity, UNIT)), "tax": sold["tax"]})
+            lines = shown
+        if any(state in without for state in states):
+            continue
+        total += 1
+        if len(found) < LISTED:
+            found.append({**self.named({**d, "lines": lines}), **more})
+    return {"total": total, "documents": found}
+
+
 REPORTS = {"stock.list": stock_list, "stock.expiry": expiry, "stock.speed": speed, "statement": statement, "invoices.daily": daily, "events.list": activity, "alerts": alerts, "alerts.seen": alerts_seen,
-           "discounts.list": discounts, "sales.table": sales_table, "sales.detail": sales_detail,
+           "discounts.list": discounts, "lists": lists, "sales.table": sales_table, "sales.detail": sales_detail,
            "aged": aged, "credit": credit, "cashiers": cashiers, "home": home, "hub": hub, "dashboard": dashboard, "waiting": waiting, "balances.currency": by_currency, "entries.account": account_lines}

@@ -47,7 +47,7 @@ TABLES = {"customers": "Customer", "suppliers": "Supplier", "products": "Product
 CREDITS, KEPT = ("Free", "Controlled", "Blocked"), ("Asset", "Liability", "Equity", "Income", "Expense")
 METHODS = ("Cash", "Bank transfer", "Card", "POS1", "POS2", "POS3", "Cheque")  # How money is received or paid. Cash goes through the cash register of the person who takes it.
 LONG = 4000  # What a person's own choices on a screen may take
-PREFS = {**dict.fromkeys(("ceo", "sites", "home", "dash", "rail", "cards", "map", "exec", "learn"), LONG), "marks": 20000, "board": 20000, "memos": 20000, "ledger": 20000}  # What people set up for themselves, and how long it may be
+PREFS = {**dict.fromkeys(("ceo", "sites", "home", "dash", "rail", "cards", "map", "exec", "learn"), LONG), "marks": 20000, "board": 20000, "memos": 20000, "ledger": 20000, "lists": 20000}  # What people set up for themselves, and how long it may be
 LISTED = 500
 COUNTED = 2000  # Lines on one stock count or price list
 
@@ -614,7 +614,10 @@ class Request:
         if action == "documents.get":
             self.need(f"{self.kind(r.get('kind'))['key']}.view")
             document = self.load(r.get("number"), r["kind"])
-            return {"document": self.named(document), **({"moves": self.through(document)} if r["kind"] == "register" else self.around(document))}
+            shown = self.named(document)
+            if shown.get("lines"):
+                shown = {**shown, "lines": [{**line, "base": (self.record("products", line["product"]) or {}).get("unit") or line.get("unit")} for line in shown["lines"]]}
+            return {"document": shown, **({"moves": self.through(document)} if r["kind"] == "register" else self.around(document))}
         if action == "choices":
             return self.choices(r.get("kind"), r)
         if action == "create":
@@ -638,7 +641,7 @@ class Request:
             if r["kind"] == "register":
                 self.need("registers.view")
                 return {"document": self.till_done(r)}
-            if kind["role"] != "order":
+            if kind["role"] != "order" and r["kind"] != "request":
                 raise Refused("Only an order can be closed")
             self.need(f"{kind['key']}.modify")
             return {"document": self.close(r["kind"], r.get("number"))}
@@ -1274,7 +1277,7 @@ class Request:
         chain = [one for one in (first, order) if one] + [document for one in later for document in made if document["kind"] == one]
         found = {"related": [self.named(one) for one in chain if one["site"] in mine and self.can(f"{KINDS[one['kind']]['key']}.view")]}
         if party:
-            found["party"] = {key: party.get(key) or "" for key in ("name", "address", "phone", "email", "taxNumber")}
+            found["party"] = {key: party.get(key) or "" for key in ("name", "address", "phone", "email", "taxNumber", "rep")}
         if d.get("terms"):
             found["terms"] = (self.record("terms", d["terms"]) or {}).get("name") or d["terms"]
         if kind["role"] == "bill":
@@ -1320,9 +1323,31 @@ class Request:
         self.db.execute("INSERT INTO counters VALUES (?, ?) ON CONFLICT(kind) DO UPDATE SET next = excluded.next", (f"{kind}/{site}", after))
         return number
 
+    def more(self, kind, r, origin=None):
+        """What else is written on a document, such as the cell number or the carrier. What is not given follows from the document before it."""
+        asked = FLOW["more"].get(kind)
+        if not asked:
+            return {}
+        given, made, before = obj(r["more"], "Details") if "more" in r else {}, {}, (origin or {}).get("more") or {}
+        if any(key not in {one[0] for one in asked} for key in given):
+            raise Refused("Unknown detail")
+        for key, label, *type in asked:
+            value = given[key] if given.get(key) is not None else before.get(key) or ""
+            if type == ["date"]:
+                value = date_of(value, label)
+            elif type == ["yes"]:
+                if value not in ("", "Yes", "No"):
+                    raise Refused(f"{label}: choose Yes or No")
+            else:
+                value = words(value, label, 200 if type == ["long"] else 60)
+            made[key] = value
+        return {"more": made}
+
     def make(self, kind, site, party, r, rest):
+        origin = rest.get("first") or rest.get("order")
         document = {"kind": kind, "number": self.number(kind, site), "site": site, "party": party, "date": day(r.get("date")),
-                    "reference": words(r.get("reference"), "Reference", 60), "createdBy": self.user["username"], **rest}
+                    "reference": words(r.get("reference"), "Reference", 60), "createdBy": self.user["username"], **rest,
+                    **self.more(kind, r, self.stored("SELECT payload FROM documents WHERE number = ?", origin) if origin else None)}
         if KINDS[kind]["role"] not in ("first", "order"):
             self.still_open(document["date"])
         self.db.execute("INSERT INTO documents (number,kind,customer,site,date,payload) VALUES (?,?,?,?,?,?)", (document["number"], kind, party, site, document["date"], dump(document)))
@@ -1387,8 +1412,9 @@ class Request:
         """Keeps a new document, or the changes to one that is there."""
         if not r.get("number"):
             return self.make(kind, site or self.place(r), party, r, {**rest, **start})
-        document = {**self.load(r["number"], kind), "party": party, "date": day(r.get("date")), "reference": words(r.get("reference"), "Reference", 60),
-                    **rest, "changedBy": self.user["username"]}
+        before = self.load(r["number"], kind)
+        document = {**before, "party": party, "date": day(r.get("date")), "reference": words(r.get("reference"), "Reference", 60),
+                    **rest, **self.more(kind, r, before), "changedBy": self.user["username"]}
         self.change(document)
         self.log("Changed", document)
         return self.named(document)
@@ -1407,6 +1433,8 @@ class Request:
             before = self.load(r["number"], kind)
             if before["order"]:
                 raise Refused(f"{KINDS[kind]['title']} {before['number']} is already ordered by {before['order']}")
+            if before.get("closed"):
+                raise Refused(f"{KINDS[kind]['title']} {before['number']} is closed")
         if kind == "request":
             lines = []
             for index, line in enumerate(self.lines(r.get("lines")), 1):
@@ -1416,7 +1444,7 @@ class Request:
                 packed = self.packed(product, line, f"Line {index}")
                 pieces(packed, quantity, f"Line {index}")
                 lines.append({"product": product["code"], "description": product["name"], **packed, "quantity": text(quantity)})
-            return self.keep(kind, "", r, {"lines": lines}, {"order": ""})
+            return self.keep(kind, "", r, {"lines": lines}, {"order": "", "closed": False})
         party, date, valid = self.active(side["parties"], r.get("party")), day(r.get("date")), date_of(r.get("valid"), "Validity date")
         if valid and valid < date:
             raise Refused("The validity date is before the quote date")
@@ -1436,6 +1464,8 @@ class Request:
             raise Refused("Choose the order category")
         if source and source["order"]:
             raise Refused(f"{KINDS[side['first']]['title']} {source['number']} is already ordered by {source['order']}")
+        if source and source.get("closed"):
+            raise Refused(f"{KINDS[side['first']]['title']} {source['number']} is closed")
         if r.get("number"):
             before = self.load(r["number"], kind)
             if source:
@@ -1475,6 +1505,8 @@ class Request:
         origin = before["from"] if before else self.active("sites", self.company["headOffice"])["code"]
         if source and source["order"]:
             raise Refused(f"{KINDS[side['first']]['title']} {source['number']} is already ordered by {source['order']}")
+        if source and source.get("closed"):
+            raise Refused(f"{KINDS[side['first']]['title']} {source['number']} is closed")
         if before:
             if source:
                 raise Refused("The order is there already")
@@ -1624,6 +1656,13 @@ class Request:
         order, name, left = self.load(number, kind), KINDS[kind]["title"], False
         if order["closed"]:
             raise Refused(f"{name} {order['number']} is already closed")
+        if kind == "request":
+            if order["order"]:
+                raise Refused(f"{name} {order['number']} is already ordered by {order['order']}")
+            order |= {"closed": True, "closedBy": self.user["username"]}
+            self.change(order)
+            self.log("Closed", order)
+            return self.named(order)
         if order["category"] == DIRECT:
             raise Refused("An order for direct invoicing is not closed")
         for line in order["lines"]:
@@ -2190,9 +2229,10 @@ class Request:
         product, start, end = words(r.get("product"), "Product", 20).upper(), date_of(r.get("from"), "Start date"), date_of(r.get("to"), "End date") or "9999-12-31"
         lot = words(r.get("lot"), "Batch", 30).upper()
         sites = self.scope(r)
-        where, values = f"FROM movements WHERE (? = '' OR product = ?) AND (? = '' OR lot = ?) AND date BETWEEN ? AND ? AND site IN ({marks(sites)})", (product, product, lot, lot, start, end, *sites)
+        cost = self.can("margins.view")
+        where, values = f"FROM movements WHERE (? = '' OR product = ?) AND (? = '' OR lot = ?){" AND lot = ''" if r.get('blank') is True else ''} AND date BETWEEN ? AND ? AND site IN ({marks(sites)})", (product, product, lot, lot, start, end, *sites)
         return {"total": self.row(f"SELECT count(*) AS n {where}", *values)["n"],
-                "movements": [dict(row) for row in self.rows(f"SELECT date,product,quantity,before,after,type,document,line,party,user,site,lot,expiry,(SELECT kind FROM documents WHERE documents.number = movements.document) AS kind {where} ORDER BY id DESC LIMIT ?", *values, LISTED)]}
+                "movements": [{**dict(row), "origin": row["origin"] or "", "cost": cost and row["cost"] or ""} for row in self.rows(f"SELECT date,product,quantity,before,after,type,document,line,party,user,site,lot,expiry,(SELECT kind FROM documents WHERE documents.number = movements.document) AS kind,(SELECT json_extract(payload,'$.order') FROM documents WHERE documents.number = movements.document) AS origin,(SELECT json_extract(payload,'$.lines['||(movements.line-1)||'].unitCost') FROM documents WHERE documents.number = movements.document) AS cost {where} ORDER BY id {'' if r.get('oldest') is True else 'DESC '}LIMIT ?", *values, LISTED)]}
 
     # Accounting periods: closed one after the other, and nothing is dated in a closed one
     def closed(self):
@@ -2396,7 +2436,7 @@ class Request:
                     "terms": [{"code": t["code"], "name": t["name"]} for t in self.all("terms") if t["active"]], "prices": [one for one in self.all("prices") if one["active"]] if side["party"] == "Customer" else [],
                     "products": [{**item(p, "taxLevel", "stock"), "price": p[side["price"]], "boxPrice": p["boxPrice"] if side["price"] == "price" else "", "held": held.get(p["code"], {})} for p in products], "taxes": taxes,
                     "currencies": [{"code": c["code"], "rates": c["rates"]} for c in self.all("currencies") if c["active"]],
-                    "from": [brief(d, lines=d["lines"], **({"total": d["total"], "currency": d["currency"], "rate": d["rate"]} if d.get("total") else {})) for d in self.near(side["first"], r) if not d["order"]] if role == "order" else []}
+                    "from": [brief(d, lines=d["lines"], **({"total": d["total"], "currency": d["currency"], "rate": d["rate"]} if d.get("total") else {})) for d in self.near(side["first"], r) if not d["order"] and not d.get("closed")] if role == "order" else []}
 
         if role == "pay":
             return {"from": [brief(d, total=d["total"], refund=self.balance(d) < 0, left=text(abs(self.balance(d))), currency=d["currency"]) for d in self.near(side["order"], r) if self.balance(d)], "tills": tills}

@@ -196,5 +196,165 @@
   "cashAccount": "Asset",
   "taxCollected": "Liability",
   "taxDeductible": "Asset"
+ },
+ "more": {
+  "quote": [
+   [
+    "purchaseOrder",
+    "Purchase order"
+   ],
+   [
+    "cell",
+    "Cell number"
+   ],
+   [
+    "contact1",
+    "1st Contact"
+   ],
+   [
+    "contact2",
+    "2nd Contact"
+   ]
+  ],
+  "order": [
+   [
+    "purchaseOrder",
+    "Purchase order"
+   ],
+   [
+    "description",
+    "Description",
+    "long"
+   ],
+   [
+    "cell",
+    "Cell number"
+   ],
+   [
+    "name",
+    "Name"
+   ],
+   [
+    "memo",
+    "Memo",
+    "long"
+   ],
+   [
+    "transport",
+    "Require Transport",
+    "yes"
+   ],
+   [
+    "required",
+    "Required delivery",
+    "date"
+   ]
+  ],
+  "delivery": [
+   [
+    "purchaseOrder",
+    "Purchase order"
+   ],
+   [
+    "leadTime",
+    "Delivery lead time"
+   ],
+   [
+    "arrives",
+    "Delivery",
+    "date"
+   ],
+   [
+    "route",
+    "Route no."
+   ],
+   [
+    "mode",
+    "Delivery mode"
+   ],
+   [
+    "carrier",
+    "Carrier"
+   ],
+   [
+    "incoterm",
+    "Incoterm"
+   ],
+   [
+    "town",
+    "Incoterm town"
+   ],
+   [
+    "bol",
+    "BOL number"
+   ],
+   [
+    "trailer",
+    "Trailer/Seal number"
+   ],
+   [
+    "netWeight",
+    "Net weight"
+   ],
+   [
+    "grossWeight",
+    "Gross weight"
+   ],
+   [
+    "volume",
+    "Volume"
+   ],
+   [
+    "packages",
+    "No. of packages"
+   ],
+   [
+    "departure",
+    "Departure date",
+    "date"
+   ],
+   [
+    "arrival",
+    "Arrival date",
+    "date"
+   ]
+  ],
+  "invoice": [
+   [
+    "purchaseOrder",
+    "Purchase order"
+   ],
+   [
+    "cell",
+    "Cell number"
+   ],
+   [
+    "departure",
+    "Departure date",
+    "date"
+   ],
+   [
+    "arrival",
+    "Arrival date",
+    "date"
+   ]
+  ],
+  "return": [
+   [
+    "cell",
+    "Cell number"
+   ]
+  ],
+  "receipt": [
+   [
+    "slipDate",
+    "Packing slip date",
+    "date"
+   ],
+   [
+    "dock",
+    "Dock location"
+   ]
+  ]
  }
 }

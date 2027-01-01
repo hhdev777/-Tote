@@ -46,7 +46,7 @@ const SHORT=/^[A-Z0-9]{1,5}$/,GROUPS=profile.groups;
 /** How money is received or paid. Cash goes through the cash register of the person who takes it. */
 export const METHODS=['Cash','Bank transfer','Card','POS1','POS2','POS3','Cheque'];
 /** What a person's own choices on a screen may take. */
-const LONG=4000,PREFS:Record<string,number>={ceo:LONG,sites:LONG,home:LONG,dash:LONG,rail:LONG,cards:LONG,map:LONG,exec:LONG,learn:LONG,marks:20000,board:20000,memos:20000,ledger:20000}; // What people set up for themselves, and how long it may be
+const LONG=4000,PREFS:Record<string,number>={ceo:LONG,sites:LONG,home:LONG,dash:LONG,rail:LONG,cards:LONG,map:LONG,exec:LONG,learn:LONG,marks:20000,board:20000,memos:20000,ledger:20000,lists:20000}; // What people set up for themselves, and how long it may be
 export const LISTED=500;
 /** Lines on one stock count or price list. */
 const COUNTED=2000;
@@ -258,7 +258,7 @@ export class Request{
    case 'links.stop':this.admin();this.stopLink(this.find(r.user).id!);return {};
    case 'users.save':this.admin();return this.saveUser(object(r.user,'User'),token);
    case 'documents.list':return this.list(r);
-   case 'documents.get':{const kind=this.kind(r.kind);this.need(`${kind.key}.view`);const document=this.load(r.number,r.kind);return {document:this.named(document),...(r.kind==='register'?{moves:this.through(document)}:this.around(document))}}
+   case 'documents.get':{const kind=this.kind(r.kind);this.need(`${kind.key}.view`);const document=this.load(r.number,r.kind);const shown=this.named(document);if(shown.lines)shown.lines=shown.lines.map((line:Json)=>({...line,base:this.record('products',line.product)?.unit||line.unit}));return {document:shown,...(r.kind==='register'?{moves:this.through(document)}:this.around(document))}}
    case 'choices':return this.choices(String(r.kind),r);
    case 'create':{const kind=this.kind(r.kind);this.need(`${kind.key}.${r.number?'modify':'create'}`);const document=this.create(String(r.kind),r);return r.kind==='order'?{document,warning:this.over(document.party)}:{document}}
    case 'release':this.need('counts.modify');return {document:this.release(r.number)};
@@ -266,7 +266,7 @@ export class Request{
    case 'periods.close':this.need('periods.validate');return this.closePeriod(r);
    case 'periods.open':this.need('periods.validate');return this.openPeriod(r);
    case 'validate':if(r.kind==='count'){this.need('counts.validate');return {document:this.countDone(r.number)}}this.need('deliveries.validate');return {document:this.validate(r.number)};
-   case 'close':{const kind=this.kind(r.kind);if(r.kind==='register'){this.need('registers.view');return {document:this.tillDone(r)}}if(kind.role!=='order')no('Only an order can be closed');this.need(`${kind.key}.modify`);return {document:this.close(String(r.kind),r.number)}}
+   case 'close':{const kind=this.kind(r.kind);if(r.kind==='register'){this.need('registers.view');return {document:this.tillDone(r)}}if(kind.role!=='order'&&r.kind!=='request')no('Only an order can be closed');this.need(`${kind.key}.modify`);return {document:this.close(String(r.kind),r.number)}}
    case 'post':this.need(`${this.kind(r.kind).key}.post`);if(r.kind==='payment')alone(this.load(r.number,'payment'));return {document:this.postDocument(String(r.kind),r.number)};
    case 'delete':this.need(`${this.kind(r.kind).key}.delete`);if(r.kind==='payment')alone(this.load(r.number,'payment'));return this.remove(String(r.kind),r.number);
    case 'discount.ask':this.need('discounts.create');return {document:this.ask(r)};
@@ -592,7 +592,7 @@ export class Request{
   const party=d.party?this.record(side.parties,d.party):null,root=kind.role==='order'?d.number:d.order,order=root?this.stored('SELECT payload FROM documents WHERE number = ? AND kind = ?',root,side.order):null;
   const later=['move','back','bill','credit','pay'].map(role=>side[role] as string),made=order?this.rows(`SELECT payload FROM documents WHERE customer = ? AND kind IN (${marks(later)}) AND json_extract(payload,'$.order') = ? ORDER BY id`,order.party,...later,order.number).map(row=>JSON.parse(row.payload) as Json):[];
   const first=order?.first?this.stored('SELECT payload FROM documents WHERE number = ? AND kind = ?',order.first,side.first):null,mine=this.mine(),chain=[...(first?[first]:[]),...(order?[order]:[]),...later.flatMap(one=>made.filter(document=>document.kind===one))];
-  return {related:chain.filter(one=>mine.includes(one.site)&&this.can(`${kinds[one.kind].key}.view`)).map(one=>this.named(one)),...(party?{party:{name:party.name,address:party.address||'',phone:party.phone||'',email:party.email||'',taxNumber:party.taxNumber||''}}:{}),
+  return {related:chain.filter(one=>mine.includes(one.site)&&this.can(`${kinds[one.kind].key}.view`)).map(one=>this.named(one)),...(party?{party:{name:party.name,address:party.address||'',phone:party.phone||'',email:party.email||'',taxNumber:party.taxNumber||'',rep:party.rep||''}}:{}),
    ...(d.terms?{terms:this.record('terms',d.terms)?.name||d.terms}:{}),...(kind.role==='bill'?{standing:this.standing(d.number,made,side)}:{})};
  }
  /** What was credited and paid on an invoice, in its own currency. Payments of the order go to its invoices, the first due first. */
@@ -613,8 +613,13 @@ export class Request{
   do{number=`${this.company!.prefixes[kind]||kinds[kind].example}${site}${String(next).padStart(8,'0')}`;next++}while(this.row('SELECT 1 FROM documents WHERE number = ? UNION SELECT 1 FROM entries WHERE number = ?',number,number));
   this.set('INSERT INTO counters VALUES (?, ?) ON CONFLICT(kind) DO UPDATE SET next = excluded.next',`${kind}/${site}`,next);return number;
  }
+ /** What else is written on a document, such as the cell number or the carrier. What is not given follows from the document before it. */
+ private more(kind:string,r:Json,from?:Json|null):Json{
+  const asked=(flow as Json).more[kind] as string[][]|undefined;if(!asked)return {};const given=r.more===undefined?{}:object(r.more,'Details');if(Object.keys(given).some(key=>!asked.some(one=>one[0]===key)))no('Unknown detail');
+  return {more:Object.fromEntries(asked.map(([key,label,type])=>{const value=given[key]??from?.more?.[key]??'';return [key,type==='date'?dateOf(value,label):type==='yes'?['','Yes','No'].includes(value)?value:no(`${label}: choose Yes or No`):words(value,label,type==='long'?200:60)]}))};
+ }
  private make(kind:string,site:string,party:string,r:Json,rest:Json):Json{
-  const document={kind,number:this.number(kind,site),site,party,date:day(r.date),reference:words(r.reference,'Reference',60),createdBy:this.user!.username,...rest};if(!['first','order'].includes(kinds[kind].role))this.stillOpen(document.date);
+  const document={kind,number:this.number(kind,site),site,party,date:day(r.date),reference:words(r.reference,'Reference',60),createdBy:this.user!.username,...rest,...this.more(kind,r,rest.first||rest.order?this.stored('SELECT payload FROM documents WHERE number = ?',rest.first||rest.order):null)};if(!['first','order'].includes(kinds[kind].role))this.stillOpen(document.date);
   this.set('INSERT INTO documents (number,kind,customer,site,date,payload) VALUES (?,?,?,?,?,?)',document.number,kind,party,site,document.date,JSON.stringify(document));this.log('Created',document);return this.named(document);
  }
  change(document:Json){this.set('UPDATE documents SET customer = ?, date = ?, payload = ? WHERE number = ?',document.party,document.date,JSON.stringify(document),document.number)}
@@ -656,7 +661,7 @@ export class Request{
  /** Keeps a new document, or the changes to one that is there. */
  private keep(kind:string,party:string,r:Json,rest:Json,start:Json,site=''):Json{
   if(!r.number)return this.make(kind,site||this.place(r),party,r,{...rest,...start});
-  const document={...this.load(r.number,kind),party,date:day(r.date),reference:words(r.reference,'Reference',60),...rest,changedBy:this.user!.username};this.change(document);this.log('Changed',document);return this.named(document);
+  const before=this.load(r.number,kind),document={...before,party,date:day(r.date),reference:words(r.reference,'Reference',60),...rest,...this.more(kind,r,before),changedBy:this.user!.username};this.change(document);this.log('Changed',document);return this.named(document);
  }
  /** The currency of a quote or order, and its rate. A document keeps the rate it was made with, unless its own date or currency is changed. */
  private pricedIn(r:Json,kind:string,date:string,source:Json|null=null):{currency:string;rate:string}{
@@ -665,10 +670,10 @@ export class Request{
  }
  // Quote, order, delivery, invoice, payment; and the same on the purchasing side.
  private first(kind:string,side:Json,r:Json):Json{
-  if(r.number){const before=this.load(r.number,kind);if(before.order)no(`${kinds[kind].title} ${before.number} is already ordered by ${before.order}`)}
+  if(r.number){const before=this.load(r.number,kind);if(before.order)no(`${kinds[kind].title} ${before.number} is already ordered by ${before.order}`);if(before.closed)no(`${kinds[kind].title} ${before.number} is closed`)}
   if(kind==='request'){
    const lines=this.lines(r.lines).map((line,index)=>{const product=this.active('products',line.product),quantity=money(line.quantity,`Line ${index+1} quantity`);if(quantity<=ZERO)no(`Line ${index+1}: quantity must be above 0`);const packed=this.packed(product,line,`Line ${index+1}`);pieces(packed,quantity,`Line ${index+1}`);return {product:product.code,description:product.name,...packed,quantity:text(quantity)}});
-   return this.keep(kind,'',r,{lines},{order:''});
+   return this.keep(kind,'',r,{lines},{order:'',closed:false});
   }
   const party=this.active(side.parties,r.party),date=day(r.date),valid=dateOf(r.valid,'Validity date');if(valid&&valid<date)no('The validity date is before the quote date');
   const moneyIn=this.pricedIn(r,kind,date),lines=this.typed(side,party,r.lines,date,moneyIn.rate);return this.keep(kind,party.code,r,{valid,...moneyIn,lines,...sums(lines)},{order:''});
@@ -677,7 +682,7 @@ export class Request{
  private order(kind:string,side:Json,r:Json):Json{
   if(kind==='porder'){const head=this.company!.headOffice,before=r.number?this.load(r.number,kind):null;if(before?before.from:head&&(r.first?this.load(r.first,side.first).site:this.place(r))!==head)return this.branchOrder(kind,side,r,before)}
   const name=kinds[kind].title,category=kind==='order'?r.category:NORMAL,source=r.first?this.load(r.first,side.first):null;if(category!==NORMAL&&category!==DIRECT)no('Choose the order category');
-  if(source?.order)no(`${kinds[side.first].title} ${source.number} is already ordered by ${source.order}`);
+  if(source?.order)no(`${kinds[side.first].title} ${source.number} is already ordered by ${source.order}`);if(source?.closed)no(`${kinds[side.first].title} ${source.number} is closed`);
   if(r.number){const before=this.load(r.number,kind);if(source)no('The order is there already');if(before.closed||this.follows(side,before.number))no(`${name} ${before.number} is closed or has other documents`)}
   const party=this.active(side.parties,source?.party||r.party),follows=kind==='order'?source:null,date=day(r.date),moneyIn=this.pricedIn(r,kind,date,follows),lines=this.typed(side,party,follows?follows.lines:r.lines,date,moneyIn.rate,!!follows);
   if(category===DIRECT)for(const line of lines)if(this.record('products',line.product)!.stock)no(`Product ${line.product} is managed in stock, so it needs a delivery and not direct invoicing`);
@@ -691,7 +696,7 @@ export class Request{
  /** A branch orders from the head office and not from a supplier: no prices, no invoice and no payment. The head office sends the goods with a stock transfer. */
  private branchOrder(kind:string,side:Json,r:Json,before:Json|null):Json{
   const name=kinds[kind].title,source=r.first?this.load(r.first,side.first):null,nil=text(ZERO),from=before?before.from:this.active('sites',this.company!.headOffice).code;
-  if(source?.order)no(`${kinds[side.first].title} ${source.number} is already ordered by ${source.order}`);
+  if(source?.order)no(`${kinds[side.first].title} ${source.number} is already ordered by ${source.order}`);if(source?.closed)no(`${kinds[side.first].title} ${source.number} is closed`);
   if(before){if(source)no('The order is there already');this.byBranch(before);if(before.closed||this.follows(side,before.number))no(`${name} ${before.number} is closed or has other documents`)}
   const lines=this.lines(r.lines).map((line,index)=>{
    const at=`Line ${index+1}`,product=this.active('products',line.product),quantity=money(line.quantity,`${at} quantity`);if(!product.stock)no(`Product ${product.code} is not managed in stock, so the head office cannot send it`);if(quantity<=ZERO)no(`${at}: quantity must be above 0`);
@@ -762,7 +767,9 @@ export class Request{
  }
  /** Closes what is left on an order: it will not be delivered, nor paid. */
  private close(kind:string,number:unknown):Json{
-  const order=this.load(number,kind),name=kinds[kind].title;if(order.closed)no(`${name} ${order.number} is already closed`);if(order.category===DIRECT)no('An order for direct invoicing is not closed');
+  const order=this.load(number,kind),name=kinds[kind].title;if(order.closed)no(`${name} ${order.number} is already closed`);
+  if(kind==='request'){if(order.order)no(`${name} ${order.number} is already ordered by ${order.order}`);order.closed=true;order.closedBy=this.user!.username;this.change(order);this.log('Closed',order);return this.named(order)}
+  if(order.category===DIRECT)no('An order for direct invoicing is not closed');
   let left=false;for(const line of order.lines){const quantity=saved(line.quantity)-saved(line.delivered);if(quantity>ZERO){left=true;add(order,'reduced',worth(line,quantity))}}
   if(!left)no(`Nothing is left on ${order.number}`);order.closed=true;order.closedBy=this.user!.username;this.change(order);this.log('Closed',order);return this.named(order);
  }
@@ -1017,8 +1024,8 @@ export class Request{
   const found=this.countOpen(number);this.set('DELETE FROM counting WHERE number = ?',found.number);found.state='Released';found.changedBy=this.user!.username;this.change(found);this.log('Released',found);return this.named(found);
  }
  private movements(r:Json):Json{
-  this.need('stock.view');const product=words(r.product,'Product',20).toUpperCase(),from=dateOf(r.from,'Start date'),to=dateOf(r.to,'End date')||'9999-12-31',lot=words(r.lot,'Batch',30).toUpperCase(),sites=this.scope(r),where=`FROM movements WHERE (? = '' OR product = ?) AND (? = '' OR lot = ?) AND date BETWEEN ? AND ? AND site IN (${marks(sites)})`,values=[product,product,lot,lot,from,to,...sites];
-  return {total:this.row(`SELECT count(*) AS n ${where}`,...values)!.n,movements:this.rows(`SELECT date,product,quantity,before,after,type,document,line,party,user,site,lot,expiry,(SELECT kind FROM documents WHERE documents.number = movements.document) AS kind ${where} ORDER BY id DESC LIMIT ?`,...values,LISTED).map(row=>({...row}))};
+  this.need('stock.view');const product=words(r.product,'Product',20).toUpperCase(),from=dateOf(r.from,'Start date'),to=dateOf(r.to,'End date')||'9999-12-31',lot=words(r.lot,'Batch',30).toUpperCase(),sites=this.scope(r),cost=this.can('margins.view'),where=`FROM movements WHERE (? = '' OR product = ?) AND (? = '' OR lot = ?)${r.blank===true?" AND lot = ''":''} AND date BETWEEN ? AND ? AND site IN (${marks(sites)})`,values=[product,product,lot,lot,from,to,...sites];
+  return {total:this.row(`SELECT count(*) AS n ${where}`,...values)!.n,movements:this.rows(`SELECT date,product,quantity,before,after,type,document,line,party,user,site,lot,expiry,(SELECT kind FROM documents WHERE documents.number = movements.document) AS kind,(SELECT json_extract(payload,'$.order') FROM documents WHERE documents.number = movements.document) AS origin,(SELECT json_extract(payload,'$.lines['||(movements.line-1)||'].unitCost') FROM documents WHERE documents.number = movements.document) AS cost ${where} ORDER BY id ${r.oldest===true?'':'DESC '}LIMIT ?`,...values,LISTED).map(row=>({...row,origin:row.origin||'',cost:cost&&row.cost||''}))};
  }
 
  // Accounting periods: closed one after the other, and nothing is dated in a closed one
@@ -1115,7 +1122,7 @@ export class Request{
    const now=today(),taxes=this.all('rules').filter(rule=>rule.active).map(rule=>({rule:rule.rule,level:rule.level,tax:rule.tax,rate:this.record('taxes',rule.tax)!.rates.filter((line:Json)=>line.from<=now).at(-1)?.rate||text(ZERO)}));
    return {parties:this.all(side.parties).filter(p=>p.active).map(p=>({code:p.code,name:p.name,taxRule:p.taxRule,terms:p.terms??'',blocked:p.credit==='Blocked'})),terms:this.all('terms').filter(t=>t.active).map(({code,name})=>({code,name})),prices:side.party==='Customer'?this.all('prices').filter(one=>one.active):[],products:products.map(p=>({...item(p,'taxLevel','stock'),price:p[side.price],boxPrice:side.price==='price'?p.boxPrice:'',held:held[p.code]||{}})),taxes,
     currencies:this.all('currencies').filter(c=>c.active).map(c=>({code:c.code,rates:c.rates})),
-    from:role==='order'?this.near(side.first,r).filter(d=>!d.order).map(d=>brief(d,{lines:d.lines,...(d.total?{total:d.total,currency:d.currency,rate:d.rate}:{})})):[]};
+    from:role==='order'?this.near(side.first,r).filter(d=>!d.order&&!d.closed).map(d=>brief(d,{lines:d.lines,...(d.total?{total:d.total,currency:d.currency,rate:d.rate}:{})})):[]};
   }
   let from:Json[]=[];
   if(role==='pay')from=this.near(side.order,r).filter(d=>this.balance(d)!==ZERO).map(d=>{const balance=this.balance(d);return brief(d,{total:d.total,refund:balance<ZERO,left:text(balance<ZERO?-balance:balance),currency:d.currency})});if(role==='pay')return {from,tills:tills()};

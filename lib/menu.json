@@ -14,6 +14,13 @@
        "label": "Purchase requests",
        "code": "REQUESTS",
        "needs": "requests.view"
+      },
+      {
+       "kind": "link",
+       "id": "f155",
+       "label": "Purchase Request (New)",
+       "code": "REQUEST_NEW",
+       "needs": "requests.create"
       }
      ]
     ]
@@ -278,6 +285,13 @@
          "label": "Order lines",
          "code": "ORDER_LINES",
          "needs": "orders.view"
+        },
+        {
+         "kind": "link",
+         "id": "f152",
+         "label": "Order inquiry",
+         "code": "ORDER_INQUIRY",
+         "needs": "orders.view"
         }
        ]
       },
@@ -396,6 +410,20 @@
        "label": "Account inquiry",
        "code": "ACCOUNT_INQUIRY",
        "needs": "entries.view"
+      },
+      {
+       "kind": "link",
+       "id": "f156",
+       "label": "Account Inquiry User View",
+       "code": "ACCOUNT_VIEW",
+       "needs": "entries.view"
+      },
+      {
+       "kind": "link",
+       "id": "f150",
+       "label": "Entries",
+       "code": "ENTRY_INQUIRY",
+       "needs": "entries.view"
       }
      ]
     ]
@@ -408,7 +436,7 @@
       {
        "kind": "link",
        "id": "f125",
-       "label": "Profit and loss",
+       "label": "Income statement",
        "code": "PROFIT",
        "needs": "entries.view"
       },
@@ -604,6 +632,20 @@
        "label": "Margins",
        "code": "MARGINS",
        "needs": "margins.view"
+      },
+      {
+       "kind": "link",
+       "id": "f153",
+       "label": "Sales per Category",
+       "code": "CATEGORY_SALES",
+       "needs": "ceo.view"
+      },
+      {
+       "kind": "link",
+       "id": "f154",
+       "label": "Sales reps",
+       "code": "SALES_REPS",
+       "needs": "ceo.view"
       }
      ]
     ]
@@ -630,7 +672,7 @@
       {
        "kind": "link",
        "id": "f131",
-       "label": "Cashier report",
+       "label": "Cashier Report",
        "code": "CASHIERS",
        "needs": "registers.view"
       },
@@ -640,6 +682,13 @@
        "label": "Emails sent",
        "code": "EMAILS",
        "needs": "mails.view"
+      },
+      {
+       "kind": "link",
+       "id": "f151",
+       "label": "Cashier",
+       "code": "CASHIER",
+       "needs": "registers.view"
       }
      ]
     ]
