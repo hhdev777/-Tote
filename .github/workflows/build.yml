@@ -13,6 +13,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
+    if: github.repository == 'AuditX3fg/tote' # Not in a copy of it, which has no place for the image
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
