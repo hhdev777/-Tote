@@ -8,7 +8,7 @@ import {linksOf,useMenu} from './menu';
 import {useMoney} from './Money';
 import {often} from './Rail';
 import {useMarks} from './marks';
-import {addMonths,Bunches,Card,Delta,type Dim,type Look,Meter,monthStart,moved,nameOf,net,now,num,plural,stretches,stretchText,useFigures} from './sales';
+import {addMonths,Bunches,Card,Delta,type Dim,type Look,Meter,monthStart,moved,nameOf,net,now,num,plural,stretches,stretchText,unfinished,useFigures} from './sales';
 
 type Row=Record<string,any>;
 export type Tools={tools?:ReactNode;wide?:boolean;tell:Parameters<typeof Bunches>[0]['tell'];onOpen:(look:Look)=>void};
@@ -20,7 +20,7 @@ const Wait=({error}:{error:string})=><p className="cw-note" role={error?'alert':
 /** Sales in each of the last 30 months. */
 export function Sales30({tell,onOpen,...rest}:Tools){
  const money=useMoney(),span=months30(),cut=stretches(span.from,span.to,'month'),{results,error}=useFigures([{...span,course:cut.list}]),total=results?.[0].total,values=total?.course!.map(net)||[];
- return <Card title="Sales" note={`Last 30 months, before tax, in ${money.code}`} {...rest}>{total?<><p className="ho-sum"><b title={full(net(total.now))}>{short(net(total.now))}</b> {plural(total.now.invoices,'invoice','invoices')}{values[17]>0&&<> <Delta value={change(values[29],values[17])}/> this month so far on the same month last year</>}</p><Bunches height={210} names={cut.list.map(one=>stretchText(one,'month'))} longs={cut.list.map(one=>stretchText(one,'month',true))} series={[{key:'',name:'Sales',color:COLORS[0],values}]} tell={tell} onOpen={at=>onOpen({title:`Sales of ${stretchText(cut.list[at],'month',true)}`,...cut.list[at],cfrom:addMonths(cut.list[at].from,-12),cto:addMonths(cut.list[at].to,-12),filters:{},tab:'brand'})}/></>:<Wait error={error}/>}</Card>
+ return <Card title="Sales" note={`Last 30 months, before tax, in ${money.code}`} {...rest}>{total?<><p className="ho-sum"><b title={full(net(total.now))}>{short(net(total.now))}</b> {plural(total.now.invoices,'invoice','invoices')}{values[17]>0&&<> <Delta value={change(values[29],values[17])}/> this month so far on the same month last year</>}</p><Bunches height={190} open={unfinished(cut)} names={cut.list.map(one=>stretchText(one,'month'))} longs={cut.list.map(one=>stretchText(one,'month',true))} series={[{key:'',name:'Sales',color:COLORS[0],values}]} tell={tell} onOpen={at=>onOpen({title:`Sales of ${stretchText(cut.list[at],'month',true)}`,...cut.list[at],cfrom:addMonths(cut.list[at].from,-12),cto:addMonths(cut.list[at].to,-12),filters:{},tab:'brand'})}/></>:<Wait error={error}/>}</Card>
 }
 /** The first five of anything, over the last 30 months. */
 export function Best({dim,title,few=5,tell:_,onOpen,...rest}:Tools&{dim:Dim;title:string;few?:number}){

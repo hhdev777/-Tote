@@ -31,7 +31,7 @@ button.ho-tile:hover{box-shadow:0 0 0 2px var(--sx-brand)}
 .ho-bars span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ho-bars b{font-variant-numeric:tabular-nums}
 .ho-bars u{grid-column:1/-1;height:8px;text-decoration:none}
-.ho-bars s{display:block;height:8px;border-radius:0 4px 4px 0}
+.ho-bars s{display:block;height:8px;border-radius:8px}
 .ho-bars button:hover span{color:var(--sx-brand);text-decoration:underline}
 .ho-rates>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;padding:6px 0;border-top:1px solid #eceff1}
 .ho-rates>div:first-child{border-top:0}

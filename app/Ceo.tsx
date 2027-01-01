@@ -9,6 +9,7 @@ import {Mark,OWN,useColours} from './colours';
 import {Currency,useMoney} from './Money';
 import {PrintTop} from './Print';
 import {crumbsOf} from './menu';
+import {useViews} from './Overview';
 import {None,Page} from './parts';
 import Pick from './Pick';
 import {ShapeIcon,X} from './ToteIcons';
@@ -30,7 +31,7 @@ export default function Ceo(){
  const shown:Filters=drill.length?drill.at(-1)!.filters:picks,customers=shown.customer||[],{data,error,load}=useLoad<{products:Row[];rows:string[][]}>('sales.table',{from:first,to:last,filters:customers.length?{customer:customers}:{}}),held=useRef(data);if(data)held.current=data;const table=held.current;
  useEffect(()=>{const next=new URLSearchParams({screen:'CEO'});if(from!==start())next.set('from',from);if(to!==today())next.set('to',to);if(Object.keys(picks).length)next.set('picks',JSON.stringify(picks));if(drill.length)next.set('drill',JSON.stringify(drill));history.replaceState(history.state,'','?'+next)},[from,to,picks,drill]);
  const keep=(more:Kept)=>{const next={...kept,...more};setKept(next);api('prefs.save',{key:'ceo',value:next}).catch(()=>{})};
- const [ref,width]=useWidth(),[tip,tell]=useTip(),graphs=kept.graphs!==false,side=!!kept.side&&width>=1100&&graphs;
+ const [ref,width]=useWidth(),[tip,tell]=useTip(),graphs=kept.graphs!==false,side=kept.side!==false&&width>=1100&&graphs;
  const months=useMemo(()=>{const found:string[]=[];for(let at=new Date(+first.slice(0,4),+first.slice(5,7)-1,1,12);local(at)<=last&&found.length<600;at.setMonth(at.getMonth()+1))found.push(local(at).slice(0,7));return found},[first,last]);
  const {sales,names,products}=useMemo(()=>{const products=new Map((table?.products||[]).map(p=>[p.code as string,p])),names:Record<string,Map<string,string>>=Object.fromEntries(DIMS.map(([dim])=>[dim,new Map()])),index=new Map(months.map((month,at)=>[month,at])),sales:Sale[]=[];
   for(const [site,code,month,net,count] of table?.rows||[]){const p=products.get(code)!,at=index.get(month);if(at===undefined)continue;const sale:Sale={at,net:+net/money.rate,quantity:+count,group:p.group,region:boot.sites!.find(one=>one.code===site)?.region||site,category:p.category,brand:p.brand,subBrand:p.subBrand,item:code};sales.push(sale);for(const [dim] of DIMS)names[dim].set(sale[dim],dim==='category'?p.categoryName:dim==='brand'?p.brandName||'No brand':dim==='item'?p.name:sale[dim]||'No sub brand')}
@@ -50,10 +51,11 @@ export default function Ceo(){
  const cross=(dim:Dim)=>{const to:Dim=dim==='region'?'brand':'region',sums=new Map<string,number>();for(const sale of rows)sums.set(sale[dim]+'\n'+sale[to],(sums.get(sale[dim]+'\n'+sale[to])||0)+sale.net);return {things:own[to],title:PLURAL[to],value:(a:string,b:string)=>sums.get(a+'\n'+b)||0}};
  const file=()=>saveCsv('CEO table',[[title],['Product','Name','Group','Category','Brand','Sub brand','Quantity','Sales','Share',...months.map(one=>monthName(one,true))],...own.item.map(thing=>{const p=products.get(thing.key)!;return [thing.key,thing.name,p.group,p.categoryName,p.brandName,p.subBrand,full(thing.quantity),full(thing.net),percent(total?thing.net/total*100:0),...thing.months.map(full)]})]);
  const summary=DIMS.filter(([dim])=>shown[dim]?.length).map(([dim,label])=>`${label}: ${shown[dim]!.map(value=>names[dim].get(value)||value).join(', ')}`).join('. ');
- return <Page crumbs={crumbsOf('CEO')} title="CEO table" error={error} closes rail={{Refresh:load,Print:()=>window.print(),Export:own.item.length>0&&file}}>
+ const views=useViews('CEO');
+ return <Page crumbs={crumbsOf('CEO')} title="Executive" views={views} error={error} closes rail={{Refresh:load,Print:()=>window.print(),Export:own.item.length>0&&file}}>
   <PrintTop title="CEO table" wide/>
   <div ref={ref} className={'ceo'+(table&&!data?' ceo-busy':'')}>
-   <div className="ceo-top"><p>{title}</p><div><Currency/>{[['Graphs',graphs,()=>keep({graphs:!graphs})],...(width>=1100&&graphs?[['Side by side',!!kept.side,()=>keep({side:!kept.side})]]:[]),['Each month',!!kept.months,()=>keep({months:!kept.months,view:'table'})]].map(([label,on,run])=><button type="button" key={label as string} className="ceo-switch" aria-pressed={on as boolean} onClick={run as ()=>void}>{label as string}</button>)}<button type="button" className="ceo-switch" disabled={!own.item.length} onClick={file}>Excel</button></div></div>
+   <div className="ceo-top"><p>{title}</p><div><Currency/>{[['Graphs',graphs,()=>keep({graphs:!graphs})],...(width>=1100&&graphs?[['Side by side',side,()=>keep({side:!side})]]:[]),['Each month',!!kept.months,()=>keep({months:!kept.months,view:'table'})]].map(([label,on,run])=><button type="button" key={label as string} className="ceo-switch" aria-pressed={on as boolean} onClick={run as ()=>void}>{label as string}</button>)}<button type="button" className="ceo-switch" disabled={!own.item.length} onClick={file}>Excel</button></div></div>
    <div className="ceo-filters"><label className="ceo-date"><span>From</span><input type="date" value={from} max={to} onChange={event=>{setDrill([]);setFrom(event.target.value)}}/></label><label className="ceo-date"><span>To</span><input type="date" value={to} min={from} onChange={event=>{setDrill([]);setTo(event.target.value)}}/></label>{(from!==start()||to!==today())&&<button type="button" className="ceo-switch" onClick={()=>{setDrill([]);setFrom(start());setTo(today())}}>Last 30 months</button>}
     {DIMS.map(([dim,label,all])=>{const seen=byDim[dim],missing=(picks[dim]||[]).filter(value=>!seen.some(thing=>thing.key===value));return <Pick key={dim} label={label} all={all} picked={picks[dim]||[]} onPick={values=>pick(dim,values)} options={[...seen.map(thing=>({value:thing.key,label:thing.name,note:short(thing.net),color:thing.color})),...missing.map(value=>({value,label:names[dim].get(value)||value,note:'0'}))]}/>})}
     {picks.customer?.map(code=><button type="button" key={code} className="ceo-chip" title="Take this customer away" onClick={()=>pick('customer',picks.customer!.filter(one=>one!==code))}>Customer {code}<X size={12}/></button>)}{pickedAny&&<button type="button" className="ceo-switch" onClick={()=>{setDrill([]);setPicks({})}}>Clear filters</button>}</div>

@@ -177,10 +177,13 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 
 ## Home, map and the executive screens
 
-- The bar at the left: Executive, CEO table, Home, Map and each area the person may use. A press opens an area's functions, or pointing at it
+- The bar at the left: Executive, Home, Map and each area the person may use. A press opens an area's functions, or pointing at it
   for a second. Arrange changes the order and hides what is not wanted, for that person only. On a phone it lies
   at the bottom with all of it, and slides sideways; All apps stays in sight. The favourites bar and the top bar are there as well, and
   the menu also opens one's own profile.
+- Every graph is drawn one way: columns side by side, lighter at the foot, the highest with its figure, the time before in grey or as a black mark,
+  what is not over yet striped or dotted, and the names with their figures above. Fewer than four columns: the last 12 months are drawn.
+- Executive is one place with two tabs: Overview and CEO table. One's own board of cards is under Reports, My board.
 - Home opens on Manager: the everyday work as pictures (accounts, sales, purchasing), each with how much waits there, and the lists and
   reports beside it. At its left are the pages of the home page: Manager, Today, and a list for everything that waits for its next step,
   the oldest first, by the same rules as the dashboards (`waiting` in `lib/reports.ts`). It can be made wider or put away.
@@ -200,7 +203,7 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   field of its branches). No two of a kind share one, and grey is only for "others" and "none". The list is `lib/colors.json`; `lib/colors.ts`
   and `port/colors.py` give them out, `app/colours.tsx` shows them, and `scripts/check-colors.mjs` checks them.
 - Executive overview: this year or month against the same days a year before, by region, category, brand and sales rep, brand share, and which
-  customers went quiet (45 days), fell (30% or more) or dropped in rank. Weekly brief: the same on one sheet to print.
+  customers went quiet (45 days), fell (30% or more) or dropped in rank. It says what stands out in a few lines, and where the change came from, step by step.
 - Sales here are posted invoices less credit memos, before tax. `lib/figures.ts` and `port/figures.py` work them out.
 
 ## Dashboards

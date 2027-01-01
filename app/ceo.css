@@ -45,7 +45,18 @@
 .ct svg{display:block;font:400 12px OpenSans,sans-serif}
 .ct svg text{pointer-events:none}
 .ct-mark{cursor:pointer;outline:none}
-.ct-mark:hover,.ct-row:hover s{filter:brightness(1.07)}
+.ct-row:hover s{filter:brightness(1.07)}
+.ct-band{fill:#747480;opacity:0;transition:opacity .15s}
+.ct-mark:hover .ct-band,.ct-band.ct-on{opacity:.1}
+.ct-col{transition:opacity .15s}
+.ct svg:has(.ct-mark:hover) .ct-mark:not(:hover) .ct-col{opacity:.42}
+@media(prefers-reduced-motion:no-preference){.ct-col{transform-box:fill-box;transform-origin:bottom;animation:ct-grow .5s cubic-bezier(.2,.8,.2,1) backwards}@keyframes ct-grow{from{transform:scaleY(0)}}}
+.ct-names{margin:0 0 10px;gap:4px 18px}
+.ct-names.ct-figures{gap:6px 26px;margin-bottom:14px}
+.ct-figures>span:has(b){display:grid!important;grid-template-columns:10px minmax(0,1fr);gap:0 7px!important}
+.ct-figures>span:has(b) b{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 7px;font-size:18px;line-height:24px;font-variant-numeric:tabular-nums}
+.ct-figures>span:has(b) b>*{font-size:13px}
+.ct-level{flex:none;width:14px;height:3px;border-radius:2px}
 .ct-mark:focus-visible{outline:2px solid #ffbc19;outline-offset:1px}
 .ct-press{cursor:pointer}
 .ct-legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0}
@@ -54,7 +65,7 @@
 .ct-legend button[aria-pressed=true]{background:#e6e9fd}
 .ct-legend button>span{min-width:0;overflow-wrap:anywhere}
 .ct-key{flex:none;width:14px;height:3px;border-radius:2px}
-.ct-box,.ct-dot{flex:none;width:10px;height:10px;border-radius:2px}
+.ct-box,.ct-dot{flex:none;width:10px;height:10px;border-radius:3px}
 .ct-dot{border-radius:50%}
 .ct-list{container-type:inline-size}
 .ct-list>div{display:flex;align-items:stretch;border-top:1px solid #eef0f2}
@@ -66,7 +77,8 @@
 .ct-row b{text-align:right;font-variant-numeric:tabular-nums}
 .ct-row em{color:#595959;font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
 .ct-row u{display:flex;gap:1px;grid-column:2/-1;height:8px;text-decoration:none}
-.ct-row s{display:block;height:8px;border-radius:0 4px 4px 0}
+.ct-row s{display:block;height:8px;border-radius:8px}
+.ct-row s:only-child,.sa-meter s,.ho-bars s{background-image:linear-gradient(to right,#ffffff4d,#fff0)!important}
 .ct-row s:not(:last-child){border-radius:0}
 .ct-row[aria-pressed=true]{background:#e6e9fd}
 /* One line for each: name, bar, sales and share under one another */

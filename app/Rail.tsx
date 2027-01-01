@@ -7,11 +7,13 @@ import {api,useSession} from './api';
 import {useMarks} from './marks';
 import {type Item,type Module,linksOf,useMenu} from './menu';
 import {ArrowDown,ArrowUp,ShapeIcon,X} from './ToteIcons';
+import {VIEWS} from './Overview';
 import './rail.css';
 
 type Tile={id:string;label:string;icon:string;code?:string;area?:Module;tool?:'create'|'marks'|'all'};
 const LOOKS:Record<string,[string,string]>={m100:['Reports','document'],m1:['Sales','basket'],m25:['Buying','box'],m43:['Stock','layers'],m50:['Accounts','wallet'],m56:['Finance','columns'],m62:['Records','users'],m72:['Setup','settings']};
-const ALONE:[string,string,string][]=[['BOARD','Executive','chart'],['CEO','CEO table','spreadsheet'],['HOME','Home','home'],['MAP','Map','map']];
+const ALONE:[string,string,string][]=[['OVERVIEW','Executive','chart'],['HOME','Home','home'],['MAP','Map','map']];
+const EXECUTIVE=VIEWS.map(one=>one[0]);
 const NEW:[string,string,string][]=[['quote','Quote','QUOTES'],['order','Order','ORDERS'],['request','Purchase request','REQUESTS'],['porder','Purchase order','PURCHASE_ORDERS'],['expense','Expense','EXPENSES'],['transfer','Stock transfer','STOCK_TRANSFERS'],['count','Stock count','STOCK_COUNTS']],RECORDS:[string,string,string][]=[['customers','Customer','CUSTOMERS'],['suppliers','Supplier','SUPPLIERS'],['products','Product','PRODUCTS']];
 const flat=(area:Module):Item[]=>linksOf([area]);
 /** What someone opens the most: each opening counts, and older ones fade. */
@@ -30,7 +32,7 @@ export default function Rail({code,onAll}:{code:string;onAll:()=>void}){
  useEffect(()=>()=>clearTimeout(timer.current),[]);
  useEffect(()=>{if(!open&&!edit)return;const press=(event:PointerEvent)=>{const to=event.target as Node;if(!panel.current?.contains(to)&&!bar.current?.contains(to)){setOpen(null);setEdit(false)}},key=(event:KeyboardEvent)=>{if(event.key==='Escape'){setOpen(null);setEdit(false)}};document.addEventListener('pointerdown',press);document.addEventListener('keydown',key);return()=>{document.removeEventListener('pointerdown',press);document.removeEventListener('keydown',key)}},[!!open,edit]);
  const press=(tile:Tile,button:HTMLElement)=>{clearTimeout(timer.current);if(tile.tool==='all'){setOpen(null);onAll()}else if(tile.code){setOpen(null);go(tile.code)}else if(tile.area&&open?.id===tile.id){setOpen(null);go(flat(tile.area)[0].code!)}else show(tile,button)},to=(where:string,rest?:Record<string,string>)=>{setOpen(null);go(where,rest)};
- const here=(tile:Tile)=>tile.code?tile.code===code||tile.code==='BOARD'&&['OVERVIEW','BRIEF'].includes(code):!!tile.area&&!ALONE.some(one=>one[0]===code)&&!['OVERVIEW','BRIEF'].includes(code)&&flat(tile.area).some(item=>item.code===code),shown=[...all,...tools].find(one=>one.id===open?.id),marks=shown?.tool==='marks'?favorites:[],free=links.filter(item=>!own.added?.includes(item.code!)&&!ALONE.some(one=>one[0]===item.code));
+ const here=(tile:Tile)=>tile.code?tile.code===code||tile.code==='OVERVIEW'&&EXECUTIVE.includes(code)&&!own.added?.includes(code):!!tile.area&&!ALONE.some(one=>one[0]===code)&&!EXECUTIVE.includes(code)&&flat(tile.area).some(item=>item.code===code),shown=[...all,...tools].find(one=>one.id===open?.id),marks=shown?.tool==='marks'?favorites:[],free=links.filter(item=>!own.added?.includes(item.code!)&&!ALONE.some(one=>one[0]===item.code));
  const draw=(tile:Tile)=><button type="button" key={tile.id} title={tile.label} className={'ra-tile'+(tile.tool==='all'?' ra-all':tile.code?'':' ra-wide')} aria-current={here(tile)?'page':undefined} aria-haspopup={tile.area||tile.tool?'menu':undefined} aria-expanded={tile.area||tile.tool&&tile.tool!=='all'?open?.id===tile.id:undefined} onPointerEnter={event=>enter(tile,event)} onPointerLeave={leave} onClick={event=>press(tile,event.currentTarget)}><i><ShapeIcon name={tile.icon} size={18}/></i><span>{tile.label}</span></button>;
  return <><nav ref={bar} className="ra" aria-label="Main">{tiles.map(draw)}<hr/>{tools.filter(tile=>tile.tool!=='create'||create.length).map(draw)}<button type="button" className="ra-edit" aria-expanded={edit} onClick={()=>{setOpen(null);setEdit(!edit)}}>Arrange</button></nav>
   {open&&shown&&createPortal(<div ref={panel} className="ra-fly" role="menu" aria-label={shown.label} style={open.style} onPointerEnter={stay} onPointerLeave={leave}><h2>{shown.area?.label||shown.label}</h2>

@@ -600,13 +600,6 @@
      [
       {
        "kind": "link",
-       "id": "f146",
-       "label": "Executive board",
-       "code": "BOARD",
-       "needs": "ceo.view"
-      },
-      {
-       "kind": "link",
        "id": "f147",
        "label": "Executive overview",
        "code": "OVERVIEW",
@@ -614,16 +607,16 @@
       },
       {
        "kind": "link",
-       "id": "f148",
-       "label": "Weekly brief",
-       "code": "BRIEF",
+       "id": "f111",
+       "label": "CEO table",
+       "code": "CEO",
        "needs": "ceo.view"
       },
       {
        "kind": "link",
-       "id": "f111",
-       "label": "CEO table",
-       "code": "CEO",
+       "id": "f146",
+       "label": "My board",
+       "code": "BOARD",
        "needs": "ceo.view"
       },
       {
