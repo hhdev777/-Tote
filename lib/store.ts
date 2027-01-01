@@ -338,6 +338,7 @@ export class Request{
   const {name,logo}=this.company;if(!this.user)return {state:'signin',company:{name,logo}};
   const {currency,site,headOffice='',siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,supportPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart}=this.company,mine=this.mine();return {state:'ready',company:{name,logo,currency,site,headOffice,headOfficeName:this.record('sites',headOffice)?.name||'',siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,supportPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart},user:this.user,
    colors:this.colors(mine),
+   ...(this.can('entries.view')||this.can('accounts.view')?{accounts:Object.fromEntries(this.all('accounts').map(({code,name})=>[code,name]))}:{}), // Said when the mouse is over an account number
    sites:this.all('sites').filter(site=>mine.includes(site.code)).map(({code,name,region,active,address,phone})=>({code,name,region,active,address:address||'',phone:phone||''})),
    rates:this.all('currencies').filter(one=>one.active).map(({code,name,rates})=>{const line=rates.filter((one:Json)=>one.from<=today()).at(-1);return {code,name,rate:line?.rate||'',from:line?.from||''}}),
    prefs:Object.fromEntries(this.rows('SELECT key,value FROM prefs WHERE user = ? ORDER BY key',this.user.id).map(row=>[row.key,JSON.parse(row.value)])),...(this.owner()?{owner:true}:{})};

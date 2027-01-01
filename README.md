@@ -79,6 +79,7 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   Match letter: the invoices, credit memos and payments of one order carry one letter, counted from A on each account of a customer or supplier; a journal by hand
   has its own. It is a capital, with the matching date, once they come to nothing, and small while something is open. Letters follow from the entries: nobody enters
   them, and a new invoice on a settled order opens its letter again. The small letter on all that is open is this app's own choice. Memo keeps criteria under a code, for that person only.
+  In every table, the mouse over an account number says the name of the account, for who may see accounts or entries; this is the app's own choice.
   A line opens the account in its own currency, an entry opens its journal, and a line of the journal the account and BP over that year.
   What is chosen on a page (site, ledger type and currency, selection currency, dates) goes along to the pages opened from it, also without a new
   search, and is there again on the way back. A page opened from the menu starts afresh, 12 months back; the lists of
