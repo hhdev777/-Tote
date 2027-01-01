@@ -44,7 +44,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   the same dates. From a line one goes on to its journal or to the document that made it, and back again. The accounts of the
   income statement and the balance sheet open the same way, an aged balance opens its open items, and the lines of a customer statement and of
   the stock transactions open their documents.
-- Branches: each has its own stock, document numbers and people. The branch list at the top filters every list, inquiry and report.
+- Branches: each has its own stock, document numbers and people. The branch list at the top filters every list, inquiry and report,
+  for who works in more than one branch. An administrator always has all branches, without that list; a page's own criteria still ask for one.
 - Boxes and units: stock is counted in units. A line is sold by the unit or by the box. A sample is free, and only by the unit.
 - Expiry: a receipt asks for the batch and expiry date. What expires first is delivered first; expired goods are not delivered.
   The warning time is on the company profile (90 days).
@@ -56,6 +57,7 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   Changing terms and credit needs its own permission.
 - Price lists: for one customer or for all, from a date, by unit or box, and by quantity. They replace the price of the product.
 - Stock transfers: one document takes goods from one branch to another at once, with batch, expiry date and cost.
+- The item list also shows the brand and sub brand, with the colours of category and brand.
 - Purchase orders show the product group of each line, Grocery or Non-Grocery. Chosen first, it leaves only its products to choose from. A product
   that comes in boxes starts by the box, and can be changed to the unit.
 - Head office (company profile): when one is chosen, every other branch places its purchase orders with it, without supplier or prices, and only the
