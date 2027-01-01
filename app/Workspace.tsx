@@ -77,7 +77,8 @@ export default function Workspace(){
    <header className="tote-profile-row cw-bar"><button type="button" className="cw-brand" title={boot.company!.name} onClick={()=>go('HOME')}><img src="/assets/tote-logo.png" alt="Tote"/><b>{boot.company!.name}</b></button>
     {!admin&&boot.sites!.length>1&&<Pick className="cw-sites" label="Branch" all="All branches" options={boot.sites!.map(site=>({value:site.code,label:`${site.name} (${site.code})`}))} picked={picked} onPick={choose}/>}
     <button type="button" className="cw-who" title={`${user!.name}, ${user!.username}, ${user!.role}: your profile`} onClick={()=>go('PROFILE')}><b>{user!.name}</b><small>{boot.looking&&'Viewing: '}{user!.username} · {user!.role}</small></button>
-    <button type="button" className={'cw-word'+(boot.looking?' cw-stop':'')} onClick={leave}>{boot.looking?'Stop viewing':'Sign out'}</button>
+    {/* One signs out in the profile. Without any function there is no menu, so on a phone no way to it */}
+    {(boot.looking||!links.length)&&<button type="button" className={'cw-word'+(boot.looking?' cw-stop':'')} onClick={leave}>{boot.looking?'Stop viewing':'Sign out'}</button>}
     <StarMenu code={code} go={go}/><Alerts/>{boot.state==='ready'&&<Learn key={user!.id} code={code}/>}
     <button type="button" className="tote-profile-icon" aria-label="Open navigation menu" title="Menu" onClick={()=>setNav(true)}><MenuIcon size={22}/></button></header>
    <div className="cw-body">{links.length>0&&<Rail code={code} onAll={()=>setNav(true)}/>}<Screen code={code}>{screen}</Screen></div>{nav&&links.length>0&&<ToteNavigation currentCode={code} onNavigate={go} onClose={()=>setNav(false)}/>}</>}

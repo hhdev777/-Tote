@@ -30,7 +30,7 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 4. Opening stock: a miscellaneous receipt for each branch, with the batch and expiry date where the product has one.
 5. Users and access: a person gets a role and the branches they work in. Roles: Administrator, Branch admin, Sales, Accounts, Warehouse,
    Cashier, Purchasing. Every permission can be ticked one by one. No role includes customer returns. The name at the top opens **Your
-   profile**: login, role, branches, the function profile, changing one's own password, and signing out. Only an administrator changes the rest.
+   profile**: login, role, branches, the function profile, changing one's own password, and signing out, which is only there. On a phone, **Your profile** is in the menu. Only an administrator changes the rest.
    **View as this user** shows an administrator the app as that person sees it, to look only: nothing can be changed there, and
    nothing of it is kept, not in the user log either. **Stop viewing** at the top goes back.
 

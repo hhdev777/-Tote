@@ -93,7 +93,7 @@
 .application .cw-word{flex:none;height:100%;padding:0 8px;font:400 13px/16px var(--sx-ui)}
 .application .cw-bar>.cw-stop{flex:0 1 auto;height:auto;min-height:32px;padding:4px 12px;border-radius:16px;background:#ffd24d;color:#191919;font-weight:700}
 .application .cw-bar>.cw-stop:hover{background:#ffc107}
-/* The name opens the profile. Where there is no room for the name, the word Profile does */
+/* The name opens the profile, where one signs out. On a phone the menu does */
 @media(max-width:900px){.cw-who{flex:0 0 auto;max-width:130px}}
 @media(max-width:480px){.application .cw-bar>.cw-who{display:none}}
 @media(max-width:700px){.cw-brand b{display:none}}
