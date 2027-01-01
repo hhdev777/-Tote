@@ -187,7 +187,7 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Pinned, at the top of Manager and Today: the essential functions of one's role (`lib/pins.json`), as far as the person may open them.
   Change pins adds, removes and moves them, for that person only; Back to standard returns to those of the role.
 - Today: the work of the company as a map, from the quote to the bank. A step without access is grey, with a lock. Under it are cards (sales of
-  30 months, by region, brand and category, best customers and products, money owed, bills, low stock, tax, the map, rates, shortcuts).
+  30 months, by region, brand and category, best customers and products, what expires, what is under its minimum, customers who owe and bills as tables with numbers to watch, tax, rates, shortcuts).
   Customise moves, removes and adds them, for that person only.
 - Customer map: each customer with a location, by city and then one by one, coloured by what it bought. Set the location in the customer's
   profile, or load a list of customer, latitude, longitude, area and sales rep (all of it is kept, or nothing).

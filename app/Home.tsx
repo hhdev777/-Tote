@@ -4,13 +4,14 @@ import {useState,type ReactNode} from 'react';
 import {amount,api,day,typed,useLoad,useSave,useSession} from './api';
 import {change,DayColumns,said,useTip} from './charts';
 import Flow from './Flow';
-import {Best,Customers,Low,MapCard,Owed,Sales30,Shortcuts,type Tools,Vat} from './HomeCards';
+import {Best,Customers,Sales30,Shortcuts,type Tools,Vat} from './HomeCards';
 import Legal from './Legal';
 import {useMenu} from './menu';
 import {Currency,useMoney} from './Money';
 import {Part} from './Moves';
 import {Packed} from './Packed';
 import {Message,Page} from './parts';
+import {DebtTable,ExpiryTable,MinimumTable} from './Follow';
 import Pins from './Pins';
 import {Card,type Dim,Drill,type Look} from './sales';
 import {ArrowDown,ArrowUp,X} from './ToteIcons';
@@ -40,9 +41,11 @@ export default function Home({sidebar}:{/** The pages to choose from. */sidebar:
  const figures=can('invoices.view')||can('ceo.view')||can('margins.view');
  // The parts of the page. Everyone puts them where they want them; only what someone may see is there
  const parts:Part[]=[['flow','How the work goes',true,at=><Card title="How the work goes" {...at}><Flow/></Card>],['todo','To do',false,at=><Card title="To do" {...at}>{work.length?<ul className="ho-list">{work.map(([label,code,bad])=>{const run=open(code);return <li key={label}>{run?<button type="button" className={bad?'cw-low':undefined} onClick={run}>{label}</button>:<span>{label}</span>}</li>})}</ul>:<p className="cw-note">Nothing waits for you.</p>}</Card>],['short','Shortcuts',false,at=><Shortcuts {...at}/>]];
- if(figures)parts.push(['sales','Sales',true,at=><Sales30 {...at}/>]);if(can('customers.view'))parts.push(['map','Customer map',true,at=><MapCard {...at}/>]);
+ const follow=(key:string,title:string,table:ReactNode)=>parts.push([key,title,true,at=><Card title={title} tools={at.tools} wide>{table}</Card>]);
+ if(can('stock.view')){follow('expiry','Expiry dates',<ExpiryTable/>);follow('low','Minimum stock',<MinimumTable/>)}if(can('credit.view')){follow('owed','Customers who owe',<DebtTable by="customer"/>);follow('bills','Bills to pay',<DebtTable by="supplier"/>)}
+ if(figures)parts.push(['sales','Sales',true,at=><Sales30 {...at}/>]);
  if(figures)for(const [dim,title] of [['region','Sales by region'],['brand','Sales by brand'],['category','Sales by category'],['customer','Top customers'],['item','Top products']] as [Dim,string][])parts.push([dim,title,false,at=><Best dim={dim} title={title} {...at}/>]);
- if(can('customers.view'))parts.push(['customers','Customers',false,at=><Customers {...at}/>]);if(can('credit.view'))parts.push(['owed','Money owed to you',false,at=><Owed by="customer" {...at}/>],['bills','Bills to pay',false,at=><Owed by="supplier" {...at}/>]);if(can('stock.view'))parts.push(['low','Low stock',false,at=><Low {...at}/>]);if(can('entries.view'))parts.push(['tax','Tax',false,at=><Vat {...at}/>]);
+ if(can('customers.view'))parts.push(['customers','Customers',false,at=><Customers {...at}/>]);if(can('entries.view'))parts.push(['tax','Tax',false,at=><Vat {...at}/>]);
  if(sales)parts.push(['days','Sales of the last 30 days',true,at=><Card title="Sales of the last 30 days" note={`Before tax, less returns, in ${money.code}`} {...at}><DayColumns days={days} values={days.map(one=>found.get(one)||0)} tell={tell}/></Card>]);
  if(data?.rates)parts.push(['rates','Rates of today',false,at=><Card title="Rates of today" {...at} tools={at.tools||(may&&rates.length>0&&!edit?<button type="button" className="sx-pill" onClick={()=>{setDone('');setEdit(Object.fromEntries(rates.map(one=>[one.code,amount(one.rate,0)])))}}>Change</button>:undefined)}>{rates.length?<><div className="ho-rates">{rates.map(one=><div key={one.code}><span title={one.name}>{`1 ${one.code} =`}</span>{edit?<input inputMode="decimal" aria-label={`${boot.company!.currency} for 1 ${one.code}`} value={edit[one.code]} onChange={event=>setEdit({...edit,[one.code]:event.target.value})}/>:<b>{one.rate?amount(one.rate):'No rate'}</b>}<span>{boot.company!.currency}</span>{!edit&&one.from&&<small>{`Since ${day(one.from)}`}</small>}</div>)}</div>{may&&!edit&&<div className="cw-row">{lookUp}</div>}{edit&&<div className="cw-row"><button type="button" className="sx-pill cw-main" disabled={busy} onClick={keep}>Save for today</button>{lookUp}<button type="button" className="sx-pill" onClick={()=>{setEdit(null);setHeard('')}}>Cancel</button></div>}{edit&&heard&&<p className="cw-note ho-heard" role="status">{heard}</p>}</>:<p className="cw-note">No other currency is set up. {open('CURRENCIES')&&<button type="button" className="sx-pill" onClick={open('CURRENCIES')}>Conversion rates</button>}</p>}</Card>]);
  const known=new Map(parts.map(part=>[part[0],part])),order=[...(cards.order||[]).filter(key=>known.has(key)),...parts.map(part=>part[0]).filter(key=>!cards.order?.includes(key))],shown=order.filter(key=>!cards.hidden?.includes(key)),away=order.filter(key=>cards.hidden?.includes(key));
