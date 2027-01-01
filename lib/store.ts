@@ -263,7 +263,7 @@ export class Request{
    case 'links.stop':this.admin();this.stopLink(this.find(r.user).id!);return {};
    case 'users.save':this.admin();return this.saveUser(object(r.user,'User'),token);
    case 'documents.list':return this.list(r);
-   case 'documents.get':{const kind=this.kind(r.kind);this.need(`${kind.key}.view`);const document=this.load(r.number,r.kind);const shown=this.named(document);if(shown.lines)shown.lines=shown.lines.map((line:Json)=>({...line,base:this.record('products',line.product)?.unit||line.unit}));return {document:shown,...(r.kind==='register'?{moves:this.through(document)}:this.around(document))}}
+   case 'documents.get':{const kind=this.kind(r.kind);this.need(`${kind.key}.view`);const document=this.load(r.number,r.kind);const shown=this.named(document);if(shown.lines)shown.lines=shown.lines.map((line:Json)=>({...line,base:this.record('products',line.product)?.unit||line.unit,...(r.kind==='porder'?{group:this.groupOf(line.product)}:{})}));return {document:shown,...(r.kind==='register'?{moves:this.through(document)}:this.around(document))}}
    case 'choices':return this.choices(String(r.kind),r);
    case 'create':{const kind=this.kind(r.kind);this.need(`${kind.key}.${r.number?'modify':'create'}`);const document=this.create(String(r.kind),r);return r.kind==='order'?{document,warning:this.over(document.party)}:{document}}
    case 'release':this.need('counts.modify');return {document:this.release(r.number)};
@@ -1121,6 +1121,8 @@ export class Request{
  }
 
  /** What a new document can be made from, with no more than the person needs to make it. */
+ /** The group of a product, such as Grocery, which its category belongs to. */
+ private groupOf(product:string):string{return this.record('categories',this.record('products',product)?.category||'')?.group||''}
  private choices(kind:string,r:Json):Json{
   const {key,side:name,role}=this.kind(kind),side=sides[name];if(!this.can(`${key}.create`)&&!this.can(`${key}.modify`))this.need(`${key}.create`);
   const brief=(d:Json,more:Json):Json=>{const {number,party,partyName,date,site}=this.named(d);return {number,party,partyName,date,site,...more}},products=this.all('products').filter(p=>p.active),mine=this.mine(),held:Record<string,Json>={};
@@ -1135,7 +1137,7 @@ export class Request{
   if(kind==='request')return {products:products.map(p=>item(p))};
   if(role==='first'||role==='order'){
    const now=today(),taxes=this.all('rules').filter(rule=>rule.active).map(rule=>({rule:rule.rule,level:rule.level,tax:rule.tax,rate:this.record('taxes',rule.tax)!.rates.filter((line:Json)=>line.from<=now).at(-1)?.rate||text(ZERO)}));
-   return {parties:this.all(side.parties).filter(p=>p.active).map(p=>({code:p.code,name:p.name,taxRule:p.taxRule,terms:p.terms??'',blocked:p.credit==='Blocked'})),terms:this.all('terms').filter(t=>t.active).map(({code,name})=>({code,name})),prices:side.party==='Customer'?this.all('prices').filter(one=>one.active):[],products:products.map(p=>({...item(p,'taxLevel','stock'),price:p[side.price],boxPrice:side.price==='price'?p.boxPrice:'',held:held[p.code]||{}})),taxes,
+   return {parties:this.all(side.parties).filter(p=>p.active).map(p=>({code:p.code,name:p.name,taxRule:p.taxRule,terms:p.terms??'',blocked:p.credit==='Blocked'})),terms:this.all('terms').filter(t=>t.active).map(({code,name})=>({code,name})),prices:side.party==='Customer'?this.all('prices').filter(one=>one.active):[],products:products.map(p=>({...item(p,'taxLevel','stock'),price:p[side.price],boxPrice:side.price==='price'?p.boxPrice:'',held:held[p.code]||{},...(kind==='porder'?{group:this.groupOf(p.code)}:{})})),taxes,
     currencies:this.all('currencies').filter(c=>c.active).map(c=>({code:c.code,rates:c.rates})),
     from:role==='order'?this.near(side.first,r).filter(d=>!d.order&&!d.closed).map(d=>brief(d,{lines:d.lines,...(d.total?{total:d.total,currency:d.currency,rate:d.rate}:{})})):[]};
   }

@@ -632,7 +632,8 @@ class Request:
             document = self.load(r.get("number"), r["kind"])
             shown = self.named(document)
             if shown.get("lines"):
-                shown = {**shown, "lines": [{**line, "base": (self.record("products", line["product"]) or {}).get("unit") or line.get("unit")} for line in shown["lines"]]}
+                shown = {**shown, "lines": [{**line, "base": (self.record("products", line["product"]) or {}).get("unit") or line.get("unit"),
+                                              **({"group": self.group_of(line["product"])} if r.get("kind") == "porder" else {})} for line in shown["lines"]]}
             return {"document": shown, **({"moves": self.through(document)} if r["kind"] == "register" else self.around(document))}
         if action == "choices":
             return self.choices(r.get("kind"), r)
@@ -2430,6 +2431,10 @@ class Request:
                 line["type"] = self.typed_account(named)["type"] if named else ""
         return {"balances": list(found.values())}
 
+    def group_of(self, product):
+        """The group of a product, such as Grocery, which its category belongs to."""
+        return (self.record("categories", (self.record("products", product) or {}).get("category") or "") or {}).get("group") or ""
+
     def choices(self, kind, r):
         """What a new document can be made from, with no more than the person needs to make it."""
         found = self.kind(kind)
@@ -2475,7 +2480,7 @@ class Request:
                     taxes.append({"rule": rule["rule"], "level": rule["level"], "tax": rule["tax"], "rate": rates[-1] if rates else text(0)})
             return {"parties": [{"code": p["code"], "name": p["name"], "taxRule": p["taxRule"], "terms": p.get("terms", ""), "blocked": p.get("credit") == "Blocked"} for p in self.all(side["parties"]) if p["active"]],
                     "terms": [{"code": t["code"], "name": t["name"]} for t in self.all("terms") if t["active"]], "prices": [one for one in self.all("prices") if one["active"]] if side["party"] == "Customer" else [],
-                    "products": [{**item(p, "taxLevel", "stock"), "price": p[side["price"]], "boxPrice": p["boxPrice"] if side["price"] == "price" else "", "held": held.get(p["code"], {})} for p in products], "taxes": taxes,
+                    "products": [{**item(p, "taxLevel", "stock"), "price": p[side["price"]], "boxPrice": p["boxPrice"] if side["price"] == "price" else "", "held": held.get(p["code"], {}), **({"group": self.group_of(p["code"])} if kind == "porder" else {})} for p in products], "taxes": taxes,
                     "currencies": [{"code": c["code"], "rates": c["rates"]} for c in self.all("currencies") if c["active"]],
                     "from": [brief(d, lines=d["lines"], **({"total": d["total"], "currency": d["currency"], "rate": d["rate"]} if d.get("total") else {})) for d in self.near(side["first"], r) if not d["order"] and not d.get("closed")] if role == "order" else []}
 

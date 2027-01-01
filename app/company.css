@@ -200,3 +200,4 @@
 .up .sx-pill{min-height:32px;padding:4px 20px}
 .up .ta-shut{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;background:none;cursor:pointer}
 @media print{.up{display:none}}
+.cw-group{display:block;min-width:140px}
