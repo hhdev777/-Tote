@@ -11,6 +11,7 @@ import {Currency,useMoney} from './Money';
 import {Part} from './Moves';
 import {Packed} from './Packed';
 import {Message,Page} from './parts';
+import Pins from './Pins';
 import {Card,type Dim,Drill,type Look} from './sales';
 import {ArrowDown,ArrowUp,X} from './ToteIcons';
 import './home.css';
@@ -51,6 +52,7 @@ export default function Home({sidebar}:{/** The pages to choose from. */sidebar:
   <div className="ho-top"><p>{`${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}. ${boot.user!.name}, ${boot.user!.role}.`}</p>{tiles.length>0&&<Currency/>}</div>
   {!codes.size&&<Message>You have no access yet. Ask an administrator.</Message>}
   {custom&&<div className="ho-card da-add"><header><h2>Customise your home page</h2><button type="button" className="sx-pill" onClick={()=>keepCards({})}>Back to standard</button></header><p className="cw-note">Drag a part to its place, or use its arrows. Only you see this arrangement.</p>{away.length>0&&<div className="cw-row">{away.map(key=><button type="button" className="sx-pill" key={key} onClick={()=>keepCards({...cards,hidden:cards.hidden!.filter(one=>one!==key)})}>{`Add ${known.get(key)![1]}`}</button>)}</div>}</div>}
+  <Pins/>
   {tiles.length>0&&<div className="ho-tiles">{tiles}</div>}
   {data&&codes.size>0&&<Packed className="ho-cards ho-home" off={custom} key={again}>{shown.map((key,at)=>{const [,title,wide,draw]=known.get(key)!;return <div key={key} className={wide?'ho-wide':undefined} draggable={custom} onDragStart={custom?()=>setHeld(key):undefined} onDragOver={custom?event=>event.preventDefault():undefined} onDrop={custom?event=>{event.preventDefault();if(held)move(held,key);setHeld('')}:undefined}><Part at={at}>{draw({tell,onOpen:setLook,...(custom?{tools:tools(key,title,at)}:{})})}</Part></div>})}</Packed>}
   <Legal/>{look&&<Drill look={look} tell={tell} onClose={()=>setLook(null)}/>}

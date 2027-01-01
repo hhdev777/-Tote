@@ -7,6 +7,7 @@ import Home from './Home';
 import Legal from './Legal';
 import {linksOf,useMenu} from './menu';
 import {Message,Page,Table} from './parts';
+import Pins from './Pins';
 import {ChevronLeft,ChevronRight,ShapeIcon} from './ToteIcons';
 import './manager.css';
 
@@ -41,6 +42,7 @@ export default function Manager(){
  }
  const work=WORK.map(([title,look,all])=>[title,look,all.filter(([,code])=>names.has(code))] as const).filter(([,,all])=>all.length),reports=REPORTS.map(all=>all.filter(([,code])=>names.has(code))).filter(all=>all.length);
  return <Page title="Manager" sidebar={sidebar} error={error} rail={{Refresh:load}}><div className="mg">{!links.length&&<Message>You have no access yet. Ask an administrator.</Message>}
+  <Pins/>
   <div className="mg-in"><div className="mg-work">{work.map(([title,look,all])=><section key={title} className={'mg-area mg-'+look}><h2>{title}</h2><div>{all.map(([label,code,icon,key,does])=>{const count=key&&data?.counts[key];return <button type="button" key={code} onClick={()=>go(code)}><i><ShapeIcon name={icon} size={30}/></i><b>{label}</b>{!!count&&<small>{`${count} ${does}`}</small>}</button>})}</div></section>)}</div>
    {reports.length>0&&<nav className="mg-side" aria-label="Lists and reports"><h2>Lists and reports</h2>{reports.map((all,at)=><section key={at}>{all.map(([label,code])=><button type="button" key={code} title={names.get(code)} onClick={()=>go(code)}>{label}</button>)}</section>)}</nav>}</div><Legal/></div></Page>
 }

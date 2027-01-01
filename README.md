@@ -176,6 +176,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Home opens on Manager: the everyday work as pictures (accounts, sales, purchasing), each with how much waits there, and the lists and
   reports beside it. At its left are the pages of the home page: Manager, Today, and a list for everything that waits for its next step,
   the oldest first, by the same rules as the dashboards (`waiting` in `lib/reports.ts`). It can be made wider or put away.
+- Pinned, at the top of Manager and Today: the essential functions of one's role (`lib/pins.json`), as far as the person may open them.
+  Change pins adds, removes and moves them, for that person only; Back to standard returns to those of the role.
 - Today: the work of the company as a map, from the quote to the bank. A step without access is grey, with a lock. Under it are cards (sales of
   30 months, by region, brand and category, best customers and products, money owed, bills, low stock, tax, the map, rates, shortcuts).
   Customise moves, removes and adds them, for that person only.

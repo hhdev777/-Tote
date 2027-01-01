@@ -36,7 +36,7 @@ async function flow(app){
  // Someone of one branch sees that branch; someone without sales sees none
  assert.equal((await ask(one,200,people.cashier)).total.now.net,'300.0000');await ask(one,403,people.store);map=(await go(app,'customers.map')).customers;assert.deepEqual([map[0].site,map[0].first,map[0].last,map[2].site,map[2].first],['T1'===map[0].site?'T1':'T2',day(),day(),'','']);
  // What each person arranges
- for(const key of ['rail','cards','exec','board']){await go(app,'prefs.save',{key,value:{order:['a','b'],text:'x'.repeat(100)}});await go(app,'prefs.save',{key,value:{text:'x'.repeat(key==='board'?20000:4000)}},400)}await go(app,'prefs.save',{key:'colour',value:{}},400);
+ for(const key of ['rail','cards','pins','exec','board']){await go(app,'prefs.save',{key,value:{order:['a','b'],text:'x'.repeat(100)}});await go(app,'prefs.save',{key,value:{text:'x'.repeat(key==='board'?20000:4000)}},400)}await go(app,'prefs.save',{key:'colour',value:{}},400);
  assert.deepEqual((await go(app,'boot')).prefs.rail.order,['a','b']);assert.equal((await go(people.cashier,'boot')).prefs?.rail,undefined);
  return said;
 }
