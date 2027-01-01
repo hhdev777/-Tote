@@ -54,11 +54,13 @@
 .cw .bb-lines td:nth-child(n+11):nth-child(-n+16){white-space:normal;overflow-wrap:anywhere}
 .cw .bb-periods{max-height:min(50dvh,480px)}
 .cw .bb-periods :is(th,td):nth-child(n+4){min-width:136px}
+/* The lines of a journal: the account stays. */
+.cw .bb-entry :is(th,td):nth-child(7){min-width:240px;white-space:normal;overflow-wrap:anywhere}
 .bb-arrows{display:inline-flex;flex:none}
 @container sx-page (min-width:900px){
 .cw .bb-lines :is(th,td):nth-child(4){left:176px;width:180px;min-width:180px;max-width:180px}
 .cw .bb-lines :is(th,td):nth-child(5){position:static;width:auto;min-width:72px;max-width:none}
-.cw .bb-periods :is(th,td):nth-child(n+4):nth-child(-n+5){position:static;width:auto;min-width:136px;max-width:none}}
+.cw :is(.bb-periods,.bb-entry) :is(th,td):nth-child(n+4):nth-child(-n+5){position:static;width:auto;min-width:136px;max-width:none}}
 .bb-tools>input{box-sizing:border-box;flex:0 1 200px;min-width:0;height:32px;padding:4px 8px;border:1px solid var(--sx-icon);border-radius:4px;background:#fff;color:#191919;font:400 14px/20px OpenSans,sans-serif}
 .bb-size{flex:none;width:116px}
 .application .bb-sort{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:0;color:inherit;font:inherit;text-align:inherit;text-decoration:none;cursor:pointer}

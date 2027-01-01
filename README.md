@@ -64,6 +64,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   choices: the amounts in the exchange currency are at its rate on the end date, or today's if that is earlier; the divisor divides what is
   shown, and 0 or 1 leaves it; the filter is how the account begins, or any part where a * stands; a control is an account with customers or
   suppliers in it. There is one ledger, called Legal. Memo keeps criteria under a code, for that person only.
+  A line opens the account in its own currency, an entry opens its journal, and a line of the journal the account and BP over that year.
+  Close goes back one at a time.
 - Account inquiry (`app/Account.tsx`): the entries of an account, the oldest first, with the balance after each, its balances by month and its
   totals by whole fiscal years. It asks for an account, a control or a BP. Header and Line narrow it to conditions that must all hold. Own choices: the journal follows from the document (sales, purchases, bank and cash, or general for what was
   entered by hand); Offset names the accounts on the other side of the same journal; the selection currency is at its rate on the end date, or
