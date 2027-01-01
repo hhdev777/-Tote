@@ -567,7 +567,9 @@ def account_lines(self, r):
     # The accounts on the other side of the same journal
     for row in self.rows(f"SELECT number,account,debit FROM entries WHERE number IN ({marks(numbers)}) ORDER BY id", *numbers):
         sides.setdefault(row["number"], []).append(row)
+    matches = self.matches(line["party"] for line in shown)
     for line in shown:
+        line.update(matches.get(line["id"], {"match": "", "matched": ""}))
         line["offset"] = list(dict.fromkeys(row["account"] for row in sides.get(line["number"], []) if (not row["debit"]) == (line["id"] in debits)))
 
     # The months of the dates asked for and nothing outside them, also without movement, from the first entry on

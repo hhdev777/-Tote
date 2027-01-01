@@ -1104,11 +1104,23 @@ export class Request{
   if(lines.length<2)no('A journal needs at least 2 lines');const site=this.place(r),number=this.number('entry',site);this.post(number,date,description,'',site,lines);return {number};
  }
  private range(r:Json,where:string,values:string[]):[string,string[]]{return [`FROM entries WHERE ${where} AND date BETWEEN ? AND ?`,[...values,dateOf(r.from,'Start date'),dateOf(r.to,'End date')||'9999-12-31']]}
+ /** What belongs together on the account of a customer or supplier, by entry line: the invoices, credit memos and payments of one order, or a journal of its own. Each
+  *  account of a BP has its letters from A on. The letter is a capital, with the date of the last line, once the lines come to nothing, and small while something is open. */
+ matches(parties:string[]):Map<number,{match:string;matched:string}>{
+  const codes=[...new Set(parties)].filter(Boolean),groups=new Map<string,{letter:string;left:bigint;date:string;lines:number[]}>(),used=new Map<string,number>(),found=new Map<number,{match:string;matched:string}>();if(!codes.length)return found;
+  const letters=(at:number)=>{let name='';for(let left=at;left>0;left=Math.floor((left-1)/26))name=String.fromCharCode(65+(left-1)%26)+name;return name};
+  for(const row of this.rows(`SELECT entries.id,entries.number,entries.date,account,entries.customer AS party,debit,credit,json_extract(documents.payload,'$.order') AS root FROM entries LEFT JOIN documents ON documents.number = entries.source WHERE entries.customer IN (${marks(codes)}) ORDER BY entries.id`,...codes)){
+   const place=`${row.account}\n${row.party}`,key=`${place}\n${row.root||row.number}`;let group=groups.get(key);if(!group){const at=(used.get(place)||0)+1;used.set(place,at);group={letter:letters(at),left:ZERO,date:'',lines:[]};groups.set(key,group)}
+   group.left+=saved(row.debit)-saved(row.credit);if(row.date>group.date)group.date=row.date;group.lines.push(Number(row.id));
+  }
+  for(const {letter,left,date,lines} of groups.values())for(const id of lines)found.set(id,left===ZERO?{match:letter,matched:date}:{match:letter.toLowerCase(),matched:''});return found;
+ }
  private entries(r:Json):Json{
   this.need('entries.view');const account=words(r.account,'Account',20).toUpperCase(),party=words(r.party,'Customer or supplier',20).toUpperCase(),number=words(r.number,'Number',40).toUpperCase(),sites=this.scope(r),only=`(? = '' OR account = ?) AND (? = '' OR customer = ?) AND (? = '' OR number = ?) AND site IN (${marks(sites)})`,same=[account,account,party,party,number,number,...sites],[where,values]=this.range(r,only,same);
   const {code,turn}=this.ledger(r.ledger),add=(rows:Json[])=>rows.reduce((sum,row)=>sum+turn(saved(row.debit),row.date,row.number)-turn(saved(row.credit),row.date,row.number),ZERO),from=dateOf(r.from,'Start date');
+  const listed=this.rows(`SELECT id,number,line,date,account,customer AS party,debit,credit,currency,description,source,site,(SELECT kind FROM documents WHERE documents.number = entries.source) AS kind ${where} ORDER BY id DESC LIMIT ?`,...values,LISTED),matches=this.matches(listed.map(row=>row.party));
   return {ledger:code,total:this.row(`SELECT count(*) AS n ${where}`,...values)!.n,opening:text(from?add(this.rows(`SELECT number,date,debit,credit FROM entries WHERE ${only} AND date < ?`,...same,from)):ZERO),closing:text(add(this.rows(`SELECT number,date,debit,credit FROM entries WHERE ${only} AND date <= ?`,...same,values.at(-1)))),
-   entries:this.rows(`SELECT number,line,date,account,customer AS party,debit,credit,currency,description,source,site,(SELECT kind FROM documents WHERE documents.number = entries.source) AS kind ${where} ORDER BY id DESC LIMIT ?`,...values,LISTED).map(row=>({...row,ledgerDebit:text(turn(saved(row.debit),row.date,row.number)),ledgerCredit:text(turn(saved(row.credit),row.date,row.number))}))};
+   entries:listed.map(({id,...row})=>({...row,match:'',matched:'',...matches.get(Number(id)),ledgerDebit:text(turn(saved(row.debit),row.date,row.number)),ledgerCredit:text(turn(saved(row.credit),row.date,row.number))}))};
  }
  /** The balance of every account, or of every customer and supplier. */
  private balances(r:Json):Json{

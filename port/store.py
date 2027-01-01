@@ -2394,6 +2394,34 @@ class Request:
         self.post(number, date, description, "", site, lines)
         return {"number": number}
 
+    def matches(self, parties):
+        """What belongs together on the account of a customer or supplier, by entry line: the invoices, credit memos and payments of one order, or a journal of its own. Each
+        account of a BP has its letters from A on. The letter is a capital, with the date of the last line, once the lines come to nothing, and small while something is open."""
+        codes, groups, used, found = [code for code in dict.fromkeys(parties) if code], {}, {}, {}
+        if not codes:
+            return found
+
+        def letters(at):
+            name = ""
+            while at > 0:
+                name, at = chr(65 + (at - 1) % 26) + name, (at - 1) // 26
+            return name
+
+        for row in self.rows(f"SELECT entries.id,entries.number,entries.date,account,entries.customer AS party,debit,credit,json_extract(documents.payload,'$.order') AS root FROM entries LEFT JOIN documents ON documents.number = entries.source WHERE entries.customer IN ({marks(codes)}) ORDER BY entries.id", *codes):
+            place = (row["account"], row["party"])
+            key = (*place, row["root"] or row["number"])
+            if key not in groups:
+                used[place] = used.get(place, 0) + 1
+                groups[key] = {"letter": letters(used[place]), "left": 0, "date": "", "lines": []}
+            group = groups[key]
+            group["left"] += saved(row["debit"]) - saved(row["credit"])
+            group["date"] = max(group["date"], row["date"])
+            group["lines"].append(row["id"])
+        for group in groups.values():
+            for line in group["lines"]:
+                found[line] = {"match": group["letter"].lower(), "matched": ""} if group["left"] else {"match": group["letter"], "matched": group["date"]}
+        return found
+
     def entries(self, r):
         self.need("entries.view")
         account, party = words(r.get("account"), "Account", 20).upper(), words(r.get("party"), "Customer or supplier", 20).upper()
@@ -2404,8 +2432,10 @@ class Request:
         code, turn = self.ledger(r.get("ledger"))
         side = lambda row, name: turn(saved(row[name]), row["date"], row["number"])
         total = lambda compare, date: sum(side(row, "debit") - side(row, "credit") for row in self.rows(f"SELECT number,date,debit,credit FROM entries WHERE {only} AND date {compare} ?", *same, date))
+        listed = [dict(row) for row in self.rows(f"SELECT id,number,line,date,account,customer AS party,debit,credit,currency,description,source,site,(SELECT kind FROM documents WHERE documents.number = entries.source) AS kind {where} ORDER BY id DESC LIMIT ?", *values, LISTED)]
+        matches = self.matches(row["party"] for row in listed)
         return {"ledger": code, "total": self.row(f"SELECT count(*) AS n {where}", *values)["n"], "opening": text(total("<", start) if start else 0), "closing": text(total("<=", end)),
-                "entries": [{**dict(row), "ledgerDebit": text(side(row, "debit")), "ledgerCredit": text(side(row, "credit"))} for row in self.rows(f"SELECT number,line,date,account,customer AS party,debit,credit,currency,description,source,site,(SELECT kind FROM documents WHERE documents.number = entries.source) AS kind {where} ORDER BY id DESC LIMIT ?", *values, LISTED)]}
+                "entries": [{**{key: row[key] for key in row if key != "id"}, **matches.get(row["id"], {"match": "", "matched": ""}), "ledgerDebit": text(side(row, "debit")), "ledgerCredit": text(side(row, "credit"))} for row in listed]}
 
     def balances(self, r):
         """The balance of every account, or of every customer and supplier."""

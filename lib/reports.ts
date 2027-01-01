@@ -258,6 +258,7 @@ function accountLines(self:Request,r:Json):Json{
  const pages=Math.max(1,Math.ceil(lines.length/LONGEST)),page=Math.min(asked,pages),shown=lines.slice((page-1)*LONGEST,page*LONGEST),numbers=[...new Set(shown.map(line=>line.number))],sides=new Map<string,Json[]>();
  // The accounts on the other side of the same journal
  for(const row of self.rows(`SELECT number,account,debit FROM entries WHERE number IN (${marks(numbers)}) ORDER BY id`,...numbers)){const all=sides.get(row.number)||[];all.push(row);sides.set(row.number,all)}
+ const matches=self.matches(shown.map(line=>line.party));for(const line of shown)Object.assign(line,{match:'',matched:''},matches.get(Number(line.id)));
  for(const line of shown)line.offset=[...new Set((sides.get(line.number)||[]).filter(row=>!row.debit===debits.has(Number(line.id))).map(row=>row.account))];
  // The months of the dates asked for and nothing outside them, also without movement, from the first entry on
  const now=today(),asked_=r.to?to:now,top=latest>now?latest:now,first_=from>earliest?from:earliest||asked_,low=r.to&&first_>to?to:first_,high=r.to?to:top>low?top:low,start=at(low),end=Math.min(at(high),Math.max(at(low),at(top))),periods:Json[]=[];
