@@ -26,5 +26,13 @@
 .ra-own footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .ra-own footer .sx-pill{min-height:32px;padding:0 14px;border:1px solid #0010d0;border-radius:16px;color:#0010d0;font-weight:700}
 .ra-own footer .cw-main{background:#0010d0;color:#fff}
-@media(max-width:770px){.ra{display:none}}
+/* On a phone it lies at the bottom, with what opens at one press; the areas are under All apps */
+@media(max-width:770px){.application{--ra-phone:58px}
+.ra{position:fixed;z-index:50;inset:auto 0 0;flex-direction:row;gap:0;width:auto;height:var(--ra-phone);padding:2px 4px;overflow:auto hidden;scrollbar-width:none;border:0;border-top:1px solid #dce2e5}
+.ra-tile{flex:1 0 64px;align-content:center;gap:0}
+.ra-tile i{height:30px}
+.ra :is(hr,.ra-wide,.ra-edit),.ra hr,.ra-edit{display:none}
+.cw-screen :is(.sf:not(.ceo-sheet,.cw-door),.sx-page){height:calc(100dvh - var(--tote-header-height) - var(--ra-phone,0px))}
+.ln-offer{bottom:calc(var(--ra-phone,0px) + 12px)}
+.ta-toasts{bottom:calc(var(--ra-phone,0px) + 8px)}}
 @media print{.ra,.ra-fly{display:none!important}}
