@@ -74,7 +74,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   no entries in the dates but a balance from before, it says so and opens the entries that balance is made of. Each entry is at
   the rate in force on its own date, and a balance is the sum of its entries turned that way, so a new rate changes nothing that is there and the
   sides of a journal can differ by a last decimal. An entry without a rate on its date stops the search and says so. The entries themselves are kept
-  in the company's currency, and only that is in the accounts. Account inquiry, Entries and Account Inquiry User View work the same way. Memo keeps criteria under a code, for that person only.
+  in the company's currency, and only that is in the accounts. Account inquiry, Entries and Account Inquiry User View work the same way. Account Inquiry User View opens
+  with every transaction, one line for each invoice, payment or journal, with its amount and accounts; with an account or a BP it shows their lines and the balance. Memo keeps criteria under a code, for that person only.
   A line opens the account in its own currency, an entry opens its journal, and a line of the journal the account and BP over that year.
   What is chosen on a page (site, ledger type and currency, selection currency, dates) goes along to the pages opened from it, also without a new
   search, and is there again on the way back. A page opened from the menu starts afresh, 12 months back; the lists of
