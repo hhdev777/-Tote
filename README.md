@@ -69,7 +69,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   choices: the amounts in the exchange currency are at its rate on the end date, or today's if that is earlier; the divisor divides what is
   shown, and 0 or 1 leaves it; the filter is how the account begins, or any part where a * stands; a control is an account with customers or
   suppliers in it. The ledger type says in which currency the ledger
-  amounts are: Legal in US dollars, Analytical in the currency that is chosen beside it, at first the company's own. The currency someone chooses is where
+  amounts are: Legal in US dollars, Analytical in the currency that is chosen beside it, at first the company's own. Balance by currency
+  opens with Analytical, in the company's own currency; the others open with Legal. The currency someone chooses is where
   all these pages start for that person from then on. An account opened from a figure in the company's currency stays in that currency. When an account has
   no entries in the dates but a balance from before, it says so and opens the entries that balance is made of. Each entry is at
   the rate in force on its own date, and a balance is the sum of its entries turned that way, so a new rate changes nothing that is there and the

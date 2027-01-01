@@ -5,7 +5,7 @@ import {api,amount,day,saveCsv,useSave,useSession,type Boot} from './api';
 import {crumbsOf} from './menu';
 import {Choice,Fields,Group,Page,Section,Text,Tick} from './parts';
 import {Report} from './Print';
-import {CriteriaWindow,Grid,ledgerFields,ledgerFirst,ledgerIn,NO_LOCAL,Window,type GridColumn,useChosen,yearAgo} from './Inquiry';
+import {CriteriaWindow,Grid,ledgerFields,ledgerIn,ledgerOwn,NO_LOCAL,Window,type GridColumn,useChosen,yearAgo} from './Inquiry';
 import ToteInformationMessage from './ToteInformationMessage';
 import './balance.css';
 
@@ -32,7 +32,7 @@ const LEDGER:Column[]=[['Ledger currency',(_,__,ledger)=>ledger],...set(line=>li
 const SCREENS:[string,string][]=[['CNV','CNV Currency balance / conversion'],['LED','LED Currency balance / ledger']];
 /** The balance of every account by currency, in the order and the words people know it by. An account opens its entries. */
 export default function BalanceInquiry(){
- const {boot,can,go,params,picked}=useSession(),company=boot.company!,sites=boot.sites!.filter(one=>!picked.length||picked.includes(one.code)),first:Criteria={site:'',ledger:ledgerFirst(boot),local:ledgerIn(boot,'Analytical',''),from:yearAgo(),to:iso(),control:'',filter:'',exchange:'',divisor:'0',screen:''},keys=Object.keys(first) as (keyof Criteria)[];
+ const {boot,can,go,params,picked}=useSession(),company=boot.company!,sites=boot.sites!.filter(one=>!picked.length||picked.includes(one.code)),first:Criteria={site:'',ledger:ledgerOwn(boot).ledgerType,local:ledgerIn(boot,'Analytical',''),from:yearAgo(),to:iso(),control:'',filter:'',exchange:'',divisor:'0',screen:''},keys=Object.keys(first) as (keyof Criteria)[];
  const [criteria,setCriteria]=useState<Criteria>(()=>({...first,...Object.fromEntries(keys.filter(key=>key!=='screen'&&params.has(key)).map(key=>[key,params.get(key)!])),screen:params.get('code')||''})),[found,setFound]=useState<(Found&{asked:Criteria})|null>(null),{error,busy,save,setError}=useSave();
  const [draft,setDraft]=useState<Criteria|null>(null),[said,setSaid]=useState(false),[view,setView]=useState<Line|null>(null);
  const search=(asked=criteria,pressed=true)=>save(async()=>{const {site,ledger:type,local,screen:_,...rest}=asked,ledger=ledgerIn(boot,type,local);if(!ledger)throw new Error(NO_LOCAL);const got:Found=await api('balances.currency',{...rest,ledger,divisor:rest.divisor.trim()||'0',...(site?{sites:[site]}:{})}).catch(problem=>{setFound(null);throw problem});setFound({...got,asked});setSaid(pressed&&got.limited)});
