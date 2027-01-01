@@ -60,6 +60,10 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Stock counts: list what should be there, enter what was found, and validate. Until then the counted products do not move in that branch.
 - Aged balances and open items show who owes what and since when. Profit and loss and the balance sheet come from the posted journals and the
   type of each account.
+- Balance by currency inquiry (`app/Balance.tsx`): every account by the currency of its entries, before the dates, in them and after them. Own
+  choices: the amounts in the exchange currency are at its rate on the end date, or today's if that is earlier; the divisor divides what is
+  shown, and 0 or 1 leaves it; the filter is how the account begins, or any part where a * stands; a control is an account with customers or
+  suppliers in it. There is one ledger, called Legal. Memo keeps criteria under a code, for that person only.
 - Period closing: month by month and in order. Nothing can be dated, posted or deleted in a closed period.
 - Conversion rates (Common data): a list of start dates and rates for each currency. A quote or order takes the latest rate that has
   started and keeps it, with everything that follows from it. A new rate never changes earlier documents or reports.
@@ -136,8 +140,13 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 ## Home, map and the executive screens
 
 - The bar at the left: Executive, CEO table, Home, Map and each area the person may use. A press opens an area's functions, or pointing at it
-  for a second. Arrange changes the order and hides what is not wanted, for that person only. On a phone the menu at the top does this.
-- Home: the work of the company as a map, from the quote to the bank. A step without access is grey, with a lock. Under it are cards (sales of
+  for a second. Arrange changes the order and hides what is not wanted, for that person only. On a phone it lies
+  at the bottom with all of it, and slides sideways; All apps stays in sight. The favourites bar and the top bar are there as well, and
+  the menu also opens one's own profile.
+- Home opens on Manager: the everyday work as pictures (accounts, sales, purchasing), each with how much waits there, and the lists and
+  reports beside it. At its left are the pages of the home page: Manager, Today, and a list for everything that waits for its next step,
+  the oldest first, by the same rules as the dashboards (`waiting` in `lib/reports.ts`). It can be made wider or put away.
+- Today: the work of the company as a map, from the quote to the bank. A step without access is grey, with a lock. Under it are cards (sales of
   30 months, by region, brand and category, best customers and products, money owed, bills, low stock, tax, the map, rates, shortcuts).
   Customise moves, removes and adds them, for that person only.
 - Customer map: each customer with a location, by city and then one by one, coloured by what it bought. Set the location in the customer's

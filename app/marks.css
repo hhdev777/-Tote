@@ -32,6 +32,6 @@
 .mk-manage footer .cw-main{background:#0010d0;color:#fff}
 .cw-nobar{--tote-header-height:48px}
 .cw-nobar :is(.ta-panel,.mk-list){top:52px}
-@media(max-width:770px){.cw-nobar{--tote-header-height:54px}.mk-bar{display:none!important}.cw-nobar :is(.ta-panel,.mk-list),.mk-list{top:58px}}
+@media(max-width:770px){.cw-nobar{--tote-header-height:54px}.ta-panel,.mk-list{top:88px}.cw-nobar :is(.ta-panel,.mk-list){top:58px}}
 @media(max-width:480px){.application .mk .mk-star{width:26px}.application .mk .mk-arrow{width:18px}}
 @media print{.mk{display:none!important}}

@@ -1,0 +1,48 @@
+/* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
+/* The home page: its pages at the left, the everyday work as pictures, and the lists and reports beside them. */
+.hm{position:relative;display:flex;flex:0 0 var(--hm);width:var(--hm);min-width:0;height:100%;background:#fff;color:#191919;font:400 14px/20px OpenSans,sans-serif}
+.hm-list{flex:1;min-width:0;overflow:auto;padding:12px 8px}
+.application .hm h2{margin:16px 12px 4px;color:#595959;font:700 12px/16px OpenSans,sans-serif!important}
+.hm-list button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:36px;padding:8px 12px;border-radius:8px;color:#191919;font:inherit;text-align:left}
+.hm-list button span{min-width:0;overflow-wrap:anywhere}
+.hm-list button b{flex:none;min-width:24px;padding:2px 7px;border-radius:12px;background:#eceff1;color:#404040;font:700 12px/16px OpenSans,sans-serif;text-align:center}
+.hm-list button:hover{background:#f1f3f6}
+.hm-list button[aria-current]{background:#e6e9fd;color:#0010d0;font-weight:700}
+.hm-list button[aria-current] b{background:#0010d0;color:#fff}
+.hm button:focus-visible,.hm-grip:focus-visible{outline:2px solid #0010d0;outline-offset:-2px}
+.hm-grip{position:relative;flex:0 0 12px;border-inline:1px solid #dce2e5;background:#f7f9fb;cursor:ew-resize;touch-action:none}
+.hm-grip button{position:absolute;inset:calc(50% - 32px) 0 auto;display:grid;place-items:center;width:100%;height:64px;color:#335b70;cursor:pointer}
+.hm-grip button:hover{background:#e6e9fd;color:#0010d0}
+.hm-shut{flex-basis:12px;width:12px}
+.hm-shut .hm-list{display:none}
+.hm-shut .hm-grip{cursor:default}
+.mg{container-type:inline-size;min-width:0}
+.mg-in{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.mg-work{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0}
+.mg-area,.mg-side{min-width:0;padding:16px;border-radius:12px;background:#fff;box-shadow:0 1px 3px #0000002e}
+.mg-money{--on:#5b2c9f;--in:#f0eafa}.mg-sales{--on:#0010d0;--in:#e6e9fd}.mg-buying{--on:#00695c;--in:#dff3f0}.mg-stock{--on:#a14300;--in:#fdeee2}
+.application .mg h2{margin:0 0 12px;color:#191919;font:700 16px/24px OpenSans,sans-serif!important;overflow-wrap:anywhere}
+.mg-area>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,112px),1fr));gap:8px}
+.mg-area button{display:grid;align-content:start;justify-items:center;gap:6px;min-width:0;padding:12px 4px;border-radius:12px;color:#191919;font:400 14px/18px OpenSans,sans-serif;text-align:center}
+.mg-area i{display:grid;place-items:center;width:64px;height:64px;border-radius:18px;background:var(--in);color:var(--on)}
+.mg-area b{max-width:100%;font-weight:700;overflow-wrap:anywhere}
+.mg-area small{max-width:100%;color:var(--on);font:700 12px/16px OpenSans,sans-serif;overflow-wrap:anywhere}
+.mg-area button:hover{background:#f4f6f8}
+.mg-area button:hover i{background:var(--on);color:#fff}
+.mg button:focus-visible{outline:2px solid #0010d0;outline-offset:-2px}
+.mg-side{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:12px 16px}
+.application .mg-side h2{grid-column:1/-1;margin:0}
+.mg-side section{min-width:0}
+.mg-side section+section{padding-top:12px;border-top:1px solid #eceff1}
+.mg-side button{display:block;width:100%;min-height:32px;padding:6px 8px;border-radius:6px;color:#0010d0;font:400 14px/20px OpenSans,sans-serif;text-align:left;overflow-wrap:anywhere}
+.mg-side button:hover{background:#e6e9fd}
+@container (min-width:820px){.mg-in{grid-template-columns:minmax(0,1fr) 250px}.mg-side{grid-template-columns:minmax(0,1fr)}}
+/* Where there is no room beside the page, its pages are a row above it */
+@media(max-width:900px){
+.cw-screen .sf:has(>.hm){flex-direction:column}
+.cw-screen .sf:has(>.hm)>.sx-page{flex:1;height:auto;min-height:0;width:100%}
+.hm,.hm-shut{flex:none;width:100%;height:auto;border-bottom:1px solid #dce2e5}
+.hm-list,.hm-shut .hm-list{display:flex;gap:4px;padding:6px 8px;overflow:auto hidden;scrollbar-width:thin}
+.application .hm h2,.hm-grip{display:none}
+.hm-list button{flex:none;width:auto;white-space:nowrap}}
+@media print{.hm,.mg-side{display:none!important}.cw-screen .sf:has(>.hm){display:block}}

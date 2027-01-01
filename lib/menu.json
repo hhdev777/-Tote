@@ -386,7 +386,7 @@
       {
        "kind": "link",
        "id": "f61",
-       "label": "Balance inquiry",
+       "label": "Account balance by currency",
        "code": "BALANCES",
        "needs": "entries.view"
       },

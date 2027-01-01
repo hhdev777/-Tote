@@ -93,8 +93,7 @@
 .tote-phone-function>.tote-phone-star{flex:none;width:52px;color:#0010d0}
 .tote-phone-rows>.tote-phone-function i{color:#0010d0;font-size:16px;transform:none}
 @media(max-width:770px){
-:root{--tote-header-height:54px}
-.tote-bookmarks{display:none}
+:root{--tote-header-height:84px}
 .tote-profile-row{position:relative;height:54px;padding:0 16px;box-sizing:border-box}
 .tote-profile-row>:not(dialog){display:none}
 }

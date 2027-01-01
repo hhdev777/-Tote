@@ -1,0 +1,49 @@
+/* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
+/* Balance by currency: a wide table whose first columns stay, the menu of a line, and the criteria in a window. */
+.cw .bb-criteria{padding-top:16px}
+.cw .bb-grid{max-height:min(70dvh,720px)}
+.cw .bb-grid :is(th,td){min-width:136px;overflow-wrap:normal;vertical-align:top}
+.cw .bb-grid th{vertical-align:bottom;white-space:normal}
+.cw .bb-grid td:nth-child(n+3):nth-child(-n+5){white-space:normal;overflow-wrap:anywhere}
+.cw .bb-grid td.sx-number{white-space:nowrap}
+.cw .bb-grid .cw-index{position:sticky;left:0;box-sizing:border-box;width:40px;min-width:40px;max-width:40px}
+.cw .bb-grid .bb-act{position:sticky;left:40px;box-sizing:border-box;width:36px;min-width:36px;max-width:36px;padding:2px 6px}
+.bb-act button{display:grid;place-items:center;width:24px;height:24px;border-radius:4px}
+.bb-act button:hover{background:#e6e9fd}
+.cw .bb-grid :is(th,td):nth-child(3){position:sticky;left:76px;box-sizing:border-box;width:112px;min-width:112px;max-width:112px;overflow-wrap:anywhere}
+.cw .bb-grid :is(th,td):nth-child(4){min-width:200px}
+.cw .bb-grid :is(th,td):nth-child(5){min-width:88px}
+.cw .bb-grid td:nth-child(-n+3){z-index:1;background:#fff}
+.cw .bb-grid tbody tr:nth-child(even) td:nth-child(-n+3){background:var(--sx-page)}
+.cw .bb-grid tbody tr:hover td:nth-child(-n+3){background:var(--sx-head)}
+.cw .bb-grid th:nth-child(-n+3){z-index:2}
+@container sx-page (min-width:900px){
+.cw .bb-grid :is(th,td):nth-child(4){position:sticky;left:188px;box-sizing:border-box;width:220px;min-width:220px;max-width:220px;overflow-wrap:anywhere}
+.cw .bb-grid :is(th,td):nth-child(5){position:sticky;left:408px;box-sizing:border-box;width:88px;min-width:88px;max-width:88px}
+.cw .bb-grid td:nth-child(-n+5){z-index:1;background:#fff}
+.cw .bb-grid tbody tr:nth-child(even) td:nth-child(-n+5){background:var(--sx-page)}
+.cw .bb-grid tbody tr:hover td:nth-child(-n+5){background:var(--sx-head)}
+.cw .bb-grid th:nth-child(-n+5){z-index:2}}
+.bb-menu{position:fixed;z-index:70;box-sizing:border-box;width:180px;padding:6px;border:1px solid #cfd9df;border-radius:8px;background:#fff;box-shadow:0 8px 24px #0003}
+.application .bb-menu button{display:block;width:100%;min-height:34px;padding:7px 8px;border-radius:6px;color:#191919;font:400 14px/20px OpenSans,sans-serif;text-align:left}
+.application .bb-menu button:is(:hover,:focus-visible){background:#e6e9fd;color:#0010d0}
+.bb-window{box-sizing:border-box;width:min(960px,calc(100vw - 24px));max-width:none;max-height:none;margin:auto;padding:0;border:0;border-radius:12px;background:#fff;color:#191919;font:400 14px/20px OpenSans,sans-serif}
+.bb-window::backdrop{background:#0006}
+.bb-window>div{box-sizing:border-box;min-width:0;max-height:calc(100dvh - 32px);padding:16px;overflow:auto;border-radius:12px;container:sx-page/inline-size}
+.bb-window header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:8px}
+.bb-window h2{flex:1 1 200px;min-width:0;margin:0;font:700 20px/26px OpenSans,sans-serif;overflow-wrap:anywhere}
+.bb-window header>span{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.bb-window [aria-pressed=true]{background:#e6e9fd}
+.application .bb-window>div>h3{margin:12px 0 4px;font:700 16px/24px OpenSans,sans-serif}
+.bb-flags{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:12px}
+.bb-flags>*{flex:0 1 220px;min-width:0}
+.bb-memo{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:8px 0;padding:12px;border-radius:8px;background:#f2f5f6}
+.bb-memo ul{display:flex;flex-wrap:wrap;gap:8px;min-width:0;margin:0;padding:0;list-style:none}
+.bb-memo li{display:flex;align-items:center;min-width:0;border-radius:16px;background:#fff}
+.application .bb-memo li>button:first-child{min-width:0;min-height:32px;padding:4px 4px 4px 14px;color:#0010d0;font:700 14px/20px OpenSans,sans-serif;overflow-wrap:anywhere;text-align:left}
+.bb-error{margin:8px 0;padding:8px 12px;border-radius:8px;background:#fdecee;color:#a3192d;overflow-wrap:anywhere}
+.bb-view{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:0 24px;margin:0}
+.bb-view>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;min-width:0;padding:6px 0;border-top:1px solid #eceff1}
+.bb-view dt{min-width:0;color:#595959;overflow-wrap:anywhere}
+.bb-view dd{min-width:0;margin:0 0 0 auto;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+@media print{.bb-menu,.bb-window{display:none!important}}

@@ -47,7 +47,7 @@ TABLES = {"customers": "Customer", "suppliers": "Supplier", "products": "Product
 CREDITS, KEPT = ("Free", "Controlled", "Blocked"), ("Asset", "Liability", "Equity", "Income", "Expense")
 METHODS = ("Cash", "Bank transfer", "Card", "POS1", "POS2", "POS3", "Cheque")  # How money is received or paid. Cash goes through the cash register of the person who takes it.
 LONG = 4000  # What a person's own choices on a screen may take
-PREFS = {**dict.fromkeys(("ceo", "sites", "home", "dash", "rail", "cards", "map", "exec", "learn"), LONG), "marks": 20000, "board": 20000}  # What people set up for themselves, and how long it may be
+PREFS = {**dict.fromkeys(("ceo", "sites", "home", "dash", "rail", "cards", "map", "exec", "learn"), LONG), "marks": 20000, "board": 20000, "memos": 20000}  # What people set up for themselves, and how long it may be
 LISTED = 500
 COUNTED = 2000  # Lines on one stock count or price list
 

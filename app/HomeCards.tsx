@@ -43,7 +43,7 @@ export function Low({tell:_,onOpen:__,...rest}:Tools){
 }
 export function Vat({tell:_,onOpen:__,...rest}:Tools){
  const {boot,go}=useSession(),money=useMoney(),{data,error}=useLoad<{balances:Row[]}>('balances'),{taxCollected,taxDeductible}=boot.company!,of=(account:string)=>num(data?.balances.find(row=>row.account===account)?.closing),out=-of(taxCollected),back=of(taxDeductible);
- return <Card title="Tax" note="From the posted journals" {...rest}>{data?<dl className="ho-pairs"><div><dt>Collected on sales</dt><dd>{money.show(String(out))}</dd></div><div><dt>Paid on purchases</dt><dd>{money.show(String(back))}</dd></div><div><dt>{out>=back?'To pay over':'To get back'}</dt><dd><b>{money.show(String(Math.abs(out-back)))}</b></dd></div></dl>:<Wait error={error}/>}<button type="button" className="sx-pill" onClick={()=>go('BALANCES')}>Balance inquiry</button></Card>
+ return <Card title="Tax" note="From the posted journals" {...rest}>{data?<dl className="ho-pairs"><div><dt>Collected on sales</dt><dd>{money.show(String(out))}</dd></div><div><dt>Paid on purchases</dt><dd>{money.show(String(back))}</dd></div><div><dt>{out>=back?'To pay over':'To get back'}</dt><dd><b>{money.show(String(Math.abs(out-back)))}</b></dd></div></dl>:<Wait error={error}/>}<button type="button" className="sx-pill" onClick={()=>go('BALANCES')}>Account balance by currency</button></Card>
 }
 /** The marked functions and those opened the most. */
 export function Shortcuts({tell:_,onOpen:__,...rest}:Tools){

@@ -5,6 +5,7 @@ import Alerts from './Alerts';
 import {forget} from './device';
 import {api,look as lookAt,looking,pickSites,SessionContext,stopLooking,type Boot} from './api';
 import Bank from './Bank';
+import BalanceInquiry from './Balance';
 import Board from './Board';
 import Brief from './Brief';
 import {CashierReport,Expenses,Mails,Registers} from './Cash';
@@ -15,10 +16,10 @@ import CustomerMap from './CustomerMap';
 import Documents,{DOCUMENTS} from './Documents';
 import Dashboard,{AREAS} from './Dashboard';
 import Fresh from './Fresh';
-import Home from './Home';
 import Hub from './Hub';
 import Inquiries,{INQUIRIES,Journal} from './Inquiries';
 import ItemList from './ItemList';
+import Manager from './Manager';
 import Margins from './Margins';
 import {MarksProvider,StarMenu,Toolbar,useMarks} from './marks';
 import Learn from './Learn';
@@ -54,14 +55,14 @@ export default function Workspace(){
  useEffect(()=>{
   const link=/^#link=([0-9a-f]{64})$/.exec(location.hash)?.[1];if(link){stopLooking();history.replaceState(null,'',location.pathname)} // The link does not stay in the address bar
   setParams(query());(link?api('signin.link',{link,remember:true}).catch(problem=>setEnded((problem as Error).message)):Promise.resolve()).then(refresh);const back=()=>setParams(query());addEventListener('popstate',back);addEventListener('tote-rates',refresh);return()=>{removeEventListener('popstate',back);removeEventListener('tote-rates',refresh)}},[refresh]);
- const go=useCallback((code:string,rest:Record<string,string>={})=>{const next=new URLSearchParams(code==='HOME'?{}:{screen:code,...rest});history.pushState(null,'',next.size?'?'+next:'/');setParams(next);setNav(false);if(code!=='HOME'&&code!=='PROFILE'&&!looking())often([],code)},[]);
+ const go=useCallback((code:string,rest:Record<string,string>={})=>{const next=new URLSearchParams({...(code==='HOME'?{}:{screen:code}),...rest});history.pushState(null,'',next.size?'?'+next:'/');setParams(next);setNav(false);if(code!=='HOME'&&code!=='PROFILE'&&!looking())often([],code)},[]);
  const user=boot?.user,admin=user?.role===ADMIN,can=useCallback((permission:string)=>admin||!!user?.permissions.includes(permission),[admin,user]);
  const menu=useMemo(()=>menuFor(item=>item.needs==='admin'?admin:item.needs!.split('|').some(can)),[admin,can]),links=useMemo(()=>linksOf(menu),[menu]);
  useEffect(()=>{if(boot?.company?.name)document.title=`${boot.company.name} - Tote`},[boot]);
  if(!boot)return <div className="application">{failed&&<Message bad>{failed} <button type="button" className="sx-pill" onClick={refresh}>Try again</button></Message>}</div>;
  const code=params.get('screen')||'HOME',link=links.find(item=>item.code===code),kind=Object.keys(DOCUMENTS).find(key=>DOCUMENTS[key].code===code),table=TABLES[code];
- const screen=code==='HOME'?<Home/>:code==='PROFILE'||code==='PASSWORD'?<Profile/>:!link?<Page crumbs={['All']} title="Not available" onClose={()=>go('HOME')}><Message>You are not authorised to open this function. Ask an administrator for access.</Message></Page>
-  :kind==='count'?<Counts/>:kind==='expense'?<Expenses/>:kind==='register'?<Registers/>:code==='CASHIERS'?<CashierReport/>:code==='CUSTOMER_HUB'?<Hub/>:code==='EMAILS'?<Mails/>:code==='PERIODS'?<Periods/>:kind?<Documents key={code} kind={kind}/>:table?<Records key={code} table={table} code={code}/>:INQUIRIES[code]?<Inquiries key={code} code={code}/>:code==='BANK_RECEIPTS'||code==='BANK_PAYMENTS'?<Bank key={code} way={code==='BANK_PAYMENTS'?'out':'in'}/>:code==='BOARD'?<Board/>:code==='OVERVIEW'?<Overview/>:code==='BRIEF'?<Brief/>:code==='MAP'?<CustomerMap/>:code==='CEO'?<Ceo/>:code==='MARGINS'?<Margins/>:code==='ITEM_LIST'?<ItemList/>:code==='JOURNAL'?<Journal/>:code==='COMPANY'?<CompanyProfile/>:AREAS[code]?<Dashboard key={code} code={code}/>:code==='USER_LOG'?<UserLog/>:code==='LINKS'?<Links/>:code==='CLEAR'?<Fresh/>:<Users/>;
+ const screen=code==='HOME'?<Manager/>:code==='PROFILE'||code==='PASSWORD'?<Profile/>:!link?<Page crumbs={['All']} title="Not available" onClose={()=>go('HOME')}><Message>You are not authorised to open this function. Ask an administrator for access.</Message></Page>
+  :kind==='count'?<Counts/>:kind==='expense'?<Expenses/>:kind==='register'?<Registers/>:code==='CASHIERS'?<CashierReport/>:code==='CUSTOMER_HUB'?<Hub/>:code==='EMAILS'?<Mails/>:code==='PERIODS'?<Periods/>:kind?<Documents key={code} kind={kind}/>:table?<Records key={code} table={table} code={code}/>:code==='BALANCES'?<BalanceInquiry/>:INQUIRIES[code]?<Inquiries key={code} code={code}/>:code==='BANK_RECEIPTS'||code==='BANK_PAYMENTS'?<Bank key={code} way={code==='BANK_PAYMENTS'?'out':'in'}/>:code==='BOARD'?<Board/>:code==='OVERVIEW'?<Overview/>:code==='BRIEF'?<Brief/>:code==='MAP'?<CustomerMap/>:code==='CEO'?<Ceo/>:code==='MARGINS'?<Margins/>:code==='ITEM_LIST'?<ItemList/>:code==='JOURNAL'?<Journal/>:code==='COMPANY'?<CompanyProfile/>:AREAS[code]?<Dashboard key={code} code={code}/>:code==='USER_LOG'?<UserLog/>:code==='LINKS'?<Links/>:code==='CLEAR'?<Fresh/>:<Users/>;
  const look=(currency:string)=>{setMoney(currency);api('prefs.save',{key:'home',value:{currency}}).catch(()=>{})};
  const choose=(sites:string[])=>{pickSites(sites);setPicked(sites);api('prefs.save',{key:'sites',value:sites}).catch(()=>{})};
  async function leave(){if(boot!.looking)return lookAt();try{await forget();await api('signout')}finally{history.replaceState(null,'','/');setParams(new URLSearchParams());await refresh()}}

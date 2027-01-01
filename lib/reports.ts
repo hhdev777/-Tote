@@ -197,6 +197,31 @@ const best=(self:Request,by:'product'|'customer'|'site',table:string,most:number
 const WAITING=[['deliveries.create','order',"json_extract(payload,'$.category') <> 'Direct invoicing' AND json_extract(payload,'$.closed') = 0 AND EXISTS (SELECT 1 FROM json_each(payload,'$.lines') WHERE CAST(json_extract(value,'$.delivered') AS REAL) < CAST(json_extract(value,'$.quantity') AS REAL))"],
   ['deliveries.validate','delivery',"json_extract(payload,'$.validated') = 0"],['invoices.create','delivery',"json_extract(payload,'$.validated') = 1 AND json_extract(payload,'$.bill') = '' AND EXISTS (SELECT 1 FROM json_each(payload,'$.lines') WHERE CAST(json_extract(value,'$.deducted') AS REAL) < CAST(json_extract(value,'$.quantity') AS REAL))"],
   ['invoices.post','invoice',"json_extract(payload,'$.posted') = 0"],['payments.post','payment',"json_extract(payload,'$.posted') = 0"],['expenses.post','expense',"json_extract(payload,'$.posted') = 0"],['registers.modify','register',"json_extract(payload,'$.state') = 'Open'"]];
+const LATE="json_extract(payload,'$.posted') = 0",TO_BILL=WAITING[2][2],UNDONE=WAITING[0][2];
+/** The lists beside the home page: what waits for its next step, by the same rules as the dashboards. */
+const WAITS:Record<string,[kind:string,permission:string,test:string,/** Where the branch stands that has to act. */site?:string]>={orders:['order','orders.view',UNDONE],validate:['delivery','deliveries.view',WAITING[1][2]],billing:['delivery','deliveries.view',TO_BILL],posting:['invoice','invoices.view',LATE],discounts:['invoice','discounts.view',"json_extract(payload,'$.askedDiscount.state') = 'Waiting'"],returns:['return','returns.view',"json_extract(payload,'$.credit') = '' AND json_extract(payload,'$.deducted') = 0"],payments:['payment','payments.view',LATE],
+ requests:['request','requests.view',"json_extract(payload,'$.order') = ''"],arriving:['porder','porders.view',UNDONE],bills:['receipt','receipts.view',TO_BILL],transfers:['porder','transfers.create',UNDONE,"json_extract(payload,'$.from')"]};
+/** How many wait in each list, and the documents of one of them, the oldest first. */
+function waiting(self:Request,r:Json):Json{
+ const sites=self.scope(r),list=r.list===undefined||r.list===''?'':String(r.list);if(list&&!Object.hasOwn(WAITS,list))no('Unknown list');if(list)self.need(WAITS[list][1]);
+ const counts=Object.fromEntries(Object.entries(WAITS).filter(([,[,permission]])=>self.can(permission)).map(([key,[kind,,test,site='site']])=>[key,self.row(`SELECT count(*) AS n FROM documents WHERE kind = ? AND ${test} AND ${site} IN (${marks(sites)})`,kind,...sites)!.n]));
+ return {counts,documents:list?self.rows(`SELECT payload FROM documents WHERE kind = ? AND ${WAITS[list][2]} AND ${WAITS[list][3]||'site'} IN (${marks(sites)}) ORDER BY date,id LIMIT ?`,WAITS[list][0],...sites,LISTED).map(row=>self.named(JSON.parse(row.payload))):[]};
+}
+/** The balance of every account by currency: before the dates, in them and after them, in the company's currency and in one to compare with. */
+function byCurrency(self:Request,r:Json):Json{
+ self.need('entries.view');const sites=self.scope(r),from=dateOf(r.from,'Start date'),to=dateOf(r.to,'End date')||'9999-12-31';if(from>to)no('The end date is before the start date');
+ const control=words(r.control,'Control',20).toUpperCase(),filter=words(r.filter,'Filter',20).toUpperCase(),exchange=words(r.exchange,'Exchange currency',3).toUpperCase(),divisor=BigInt(count(r.divisor||'0','Divisor',0,999999999))||BigInt(1);
+ const own=self.company!.currency,rate=exchange?saved(exchange===own?text(UNIT):self.rateFor(exchange,to>today()?today():to)):ZERO,parts=filter.split('*'),fits=(code:string)=>{if(!filter)return true;let at=0;for(const [index,part] of parts.entries()){const found=index?code.indexOf(part,at):code.startsWith(part)?0:-1;if(found<0)return false;at=found+part.length}return parts.length===1||parts.at(-1)===''||code.endsWith(parts.at(-1)!)};
+ const sums=new Map<string,{account:string;currency:string;opening:bigint;debit:bigint;credit:bigint}>(),controls=new Set<string>();
+ for(const row of self.rows(`SELECT date,account,customer AS party,debit,credit,currency FROM entries WHERE date <= ? AND site IN (${marks(sites)}) ORDER BY account,currency,id`,to,...sites)){
+  if(row.party)controls.add(row.account);if(control&&row.account!==control||!fits(row.account))continue;
+  const key=`${row.account}\n${row.currency}`,line=sums.get(key)||{account:row.account,currency:row.currency,opening:ZERO,debit:ZERO,credit:ZERO};sums.set(key,line);
+  if(row.date<from)line.opening+=saved(row.debit)-saved(row.credit);else{line.debit+=saved(row.debit);line.credit+=saved(row.credit)}
+ }
+ const figures=(line:{opening:bigint;debit:bigint;credit:bigint},turn:(value:bigint)=>bigint)=>({opening:text(turn(line.opening)),debit:text(turn(line.debit)),credit:text(turn(line.credit))}),named=(code:string)=>self.record('accounts',code)?.name||'';
+ return {currency:own,exchange,limited:self.mine().length<self.all('sites').length,controls:[...controls].map(code=>({code,name:named(code)})),
+  balances:[...sums.values()].map(line=>({account:line.account,name:named(line.account),currency:line.currency,...figures(line,value=>divide(value,divisor)),...(exchange?{converted:figures(line,value=>divide(value*UNIT,rate*divisor))}:{})}))};
+}
 /** The figures of the home page, each only for those who may see what it comes from. */
 function home(self:Request,r:Json):Json{
  const sites=self.scope(r),now=today(),month=now.slice(0,8)+'01',end=new Date(Date.parse(month)-864e5).toISOString().slice(0,10),same=end.slice(0,8)+(now.slice(8)<end.slice(8)?now.slice(8):end.slice(8)),found:Json={date:now,now:pending(self,sites),days:self.company!.expiryDays,todo:[]};
@@ -286,4 +311,4 @@ function dashboard(self:Request,r:Json):Json{
  return found;
 }
 export const REPORTS:Record<string,(self:Request,r:Json)=>Json>={'stock.list':stockList,'stock.expiry':expiry,'stock.speed':speed,statement,'invoices.daily':daily,'events.list':activity,alerts,'alerts.seen':alertsSeen,
- 'discounts.list':discounts,'sales.table':salesTable,'sales.detail':salesDetail,aged,credit,cashiers,home,hub,dashboard};
+ 'discounts.list':discounts,'sales.table':salesTable,'sales.detail':salesDetail,aged,credit,cashiers,home,hub,dashboard,waiting,'balances.currency':byCurrency};

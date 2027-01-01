@@ -390,6 +390,69 @@ WAITING = (
     ("registers.modify", "register", "json_extract(payload,'$.state') = 'Open'"))
 
 
+LATE, UNDONE, TO_BILL = "json_extract(payload,'$.posted') = 0", WAITING[0][2], WAITING[2][2]
+# The lists beside the home page: what waits for its next step, by the same rules as the dashboards
+WAITS = {
+    "orders": ("order", "orders.view", UNDONE), "validate": ("delivery", "deliveries.view", WAITING[1][2]), "billing": ("delivery", "deliveries.view", TO_BILL), "posting": ("invoice", "invoices.view", LATE),
+    "discounts": ("invoice", "discounts.view", "json_extract(payload,'$.askedDiscount.state') = 'Waiting'"),
+    "returns": ("return", "returns.view", "json_extract(payload,'$.credit') = '' AND json_extract(payload,'$.deducted') = 0"), "payments": ("payment", "payments.view", LATE),
+    "requests": ("request", "requests.view", "json_extract(payload,'$.order') = ''"), "arriving": ("porder", "porders.view", UNDONE), "bills": ("receipt", "receipts.view", TO_BILL),
+    "transfers": ("porder", "transfers.create", UNDONE)}
+ACTS = {"transfers": "json_extract(payload,'$.from')"}  # Where the branch stands that has to act, when it is not the document's own
+
+
+def waiting(self, r):
+    """How many wait in each list, and the documents of one of them, the oldest first."""
+    sites, name = self.scope(r), r.get("list") or ""
+    if name and (not isinstance(name, str) or name not in WAITS):
+        raise Refused("Unknown list")
+    if name:
+        self.need(WAITS[name][1])
+    found = {key: self.row(f"SELECT count(*) AS n FROM documents WHERE kind = ? AND {test} AND {ACTS.get(key, 'site')} IN ({marks(sites)})", kind, *sites)["n"] for key, (kind, permission, test) in WAITS.items() if self.can(permission)}
+    rows = self.rows(f"SELECT payload FROM documents WHERE kind = ? AND {WAITS[name][2]} AND {ACTS.get(name, 'site')} IN ({marks(sites)}) ORDER BY date,id LIMIT ?", WAITS[name][0], *sites, LISTED) if name else []
+    return {"counts": found, "documents": [self.named(json.loads(row["payload"])) for row in rows]}
+
+
+def by_currency(self, r):
+    """The balance of every account by currency: before the dates, in them and after them, in the company's currency and in one to compare with."""
+    self.need("entries.view")
+    sites, (start, end) = self.scope(r), period(r)
+    if start > end:
+        raise Refused("The end date is before the start date")
+    control, pattern, exchange = words(r.get("control"), "Control", 20).upper(), words(r.get("filter"), "Filter", 20).upper(), words(r.get("exchange"), "Exchange currency", 3).upper()
+    divisor = count(r.get("divisor") or "0", "Divisor", 0, 999999999) or 1
+    mine = self.company["currency"]
+    rate = (UNIT if exchange == mine else saved(self.rate_for(exchange, min(end, today())))) if exchange else 0
+    parts = pattern.split("*")
+
+    def fits(code):
+        at = 0
+        for index, part in enumerate(parts):
+            found = code.find(part, at) if index else 0 if code.startswith(part) else -1
+            if found < 0:
+                return False
+            at = found + len(part)
+        return len(parts) == 1 or code.endswith(parts[-1])
+
+    sums, controls = {}, {}
+    for row in self.rows(f"SELECT date,account,customer AS party,debit,credit,currency FROM entries WHERE date <= ? AND site IN ({marks(sites)}) ORDER BY account,currency,id", end, *sites):
+        if row["party"]:
+            controls[row["account"]] = True
+        if control and row["account"] != control or not fits(row["account"]):
+            continue
+        line = sums.setdefault((row["account"], row["currency"]), {"opening": 0, "debit": 0, "credit": 0})
+        if row["date"] < start:
+            line["opening"] += saved(row["debit"]) - saved(row["credit"])
+        else:
+            line["debit"] += saved(row["debit"])
+            line["credit"] += saved(row["credit"])
+    figures = lambda line, turn: {name: text(turn(value)) for name, value in line.items()}
+    named = lambda code: (self.record("accounts", code) or {}).get("name", "")
+    return {"currency": mine, "exchange": exchange, "limited": len(self.mine()) < len(self.all("sites")), "controls": [{"code": code, "name": named(code)} for code in controls],
+            "balances": [{"account": account, "name": named(account), "currency": currency, **figures(line, lambda value: divide(value, divisor)),
+                          **({"converted": figures(line, lambda value: divide(value * UNIT, rate * divisor))} if exchange else {})} for (account, currency), line in sums.items()]}
+
+
 def home(self, r):
     """The figures of the home page, each only for those who may see what it comes from."""
     sites, now = self.scope(r), today()
@@ -563,4 +626,4 @@ from port.notices import alerts, alerts_seen  # noqa: E402  It uses what is abov
 
 REPORTS = {"stock.list": stock_list, "stock.expiry": expiry, "stock.speed": speed, "statement": statement, "invoices.daily": daily, "events.list": activity, "alerts": alerts, "alerts.seen": alerts_seen,
            "discounts.list": discounts, "sales.table": sales_table, "sales.detail": sales_detail,
-           "aged": aged, "credit": credit, "cashiers": cashiers, "home": home, "hub": hub, "dashboard": dashboard}
+           "aged": aged, "credit": credit, "cashiers": cashiers, "home": home, "hub": hub, "dashboard": dashboard, "waiting": waiting, "balances.currency": by_currency}
