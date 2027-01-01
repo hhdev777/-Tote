@@ -8,6 +8,9 @@ import './balance.css';
 
 /** The first day of the fiscal year we are in: where the pages on accounts start, up to today. */
 export const yearStart=(boot:Boot)=>{const [date,month]=String(boot.company!.fiscalYearStart).split('/'),now=new Date().toLocaleDateString('sv-SE'),year=Number(now.slice(0,4)),start=`${year}-${month}-${date}`;return start<=now?start:`${year-1}-${month}-${date}`};
+/** What was chosen on a page on accounts and goes along to the next one: also what was changed there without a new search. */
+const ALONG=['site','ledgerType','local','currency','from','to'] as const;
+export const along=(chosen:{get:(key:string)=>string|null|undefined})=>Object.fromEntries(ALONG.map(key=>[key,chosen.get(key)||'']).filter(one=>one[1])) as Record<string,string>;
 /** The ledgers: Legal is in US dollars, Analytical in the currency that is chosen. Each entry is shown at the rate of its own date. */
 export const LEDGERS:[string,string][]=[['Legal','Legal'],['Analytical','Analytical']];const DOLLAR='USD';
 /** The currencies to choose from, the company's own first. */

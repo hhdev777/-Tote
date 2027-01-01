@@ -71,6 +71,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   sides of a journal can differ by a last decimal. An entry without a rate on its date stops the search and says so. The entries themselves are kept
   in the company's currency, and only that is in the accounts. Account inquiry, Entries and Account Inquiry User View work the same way. Memo keeps criteria under a code, for that person only.
   A line opens the account in its own currency, an entry opens its journal, and a line of the journal the account and BP over that year.
+  What is chosen on a page (site, ledger type and currency, selection currency, dates) goes along to the pages opened from it, also without a new
+  search, and is there again on the way back. A page opened from the menu starts afresh.
   Close goes back one at a time.
 - Account inquiry (`app/Account.tsx`): the entries of an account, the oldest first, with the balance after each, its balances by month and its
   totals by whole fiscal years. It asks for an account, a control or a BP. Header and Line narrow it to conditions that must all hold. Own choices: the journal follows from the document (sales, purchases, bank and cash, or general for what was

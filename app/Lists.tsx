@@ -3,7 +3,7 @@
 import {Fragment,useEffect,useState,type ReactNode} from 'react';
 import {amount,api,day,quantity,saveCsv,useLoad,useSave,useSession,type Boot} from './api';
 import {Chain,DOCUMENTS,keyOf} from './Documents';
-import {CriteriaWindow,Grid,ledgerFields,ledgerFirst,ledgerIn,NO_LOCAL,Window,yearStart,type GridColumn} from './Inquiry';
+import {along,CriteriaWindow,Grid,ledgerFields,ledgerFirst,ledgerIn,NO_LOCAL,Window,yearStart,type GridColumn} from './Inquiry';
 import {crumbsOf} from './menu';
 import {Choice,Fields,Group,Page,PAGE,turn,Section,Text,Tick} from './parts';
 import {Report} from './Print';
@@ -107,7 +107,7 @@ export default function Lists({code}:{code:string}){
  const rows=found?.rows||[],shown=paged?rows.slice(leaf*PAGE,leaf*PAGE+PAGE):rows,value=(column:Show,row:Row)=>column[1](row,own.currency),single=new Set(rows.map(row=>row.currency)).size<2,sums=what.sums?.map(([,add],at)=>rows.length&&(at<3||single)?amount((Math.round(rows.reduce((sum,row)=>sum+add(row),0)*1e4)/1e4).toFixed(4),at<3?0:2):'');
  const kindOf=(row:Row)=>row.kind as string,may=(kind:string)=>!!DOCUMENTS[kind]&&can(keyOf(kind)+'.view');
  /** The way back finds the same search again. */
- const leave=(place:string,number:string)=>{history.replaceState(history.state,'','?'+new URLSearchParams({screen:code,...Object.fromEntries(Object.entries(found!.asked).filter(([key,one])=>one!==first[key as keyof Criteria]))}));go(place,{number},true)},down=(kind:string,number:string)=>leave(DOCUMENTS[kind].code,number);
+ const leave=(place:string,number:string)=>{history.replaceState(history.state,'','?'+new URLSearchParams({screen:code,...Object.fromEntries(Object.entries(criteria).filter(([key,one])=>one!==first[key as keyof Criteria]))}));go(place,{number,...(ledgers&&place==='JOURNAL'?along(new Map(Object.entries(criteria))):{})},true)},down=(kind:string,number:string)=>leave(DOCUMENTS[kind].code,number);
  const open=(label:string,row:Row):(()=>void)|null=>{
   if(what.load){const source=code!=='CASHIER'&&label==='Source document'&&row.kind&&may(row.kind);return label==='Document no.'?()=>leave('JOURNAL',row.number):source?()=>down(row.kind,row.source):label==='Order no.'&&can('orders.view')?()=>down('order',row.number):label==='Product'&&can('products.view')?()=>leave('PRODUCTS',row.product):null}
   if(code==='ORDER_INQUIRY'&&(label==='Delivery No.'||label==='Invoice')){const all=label==='Invoice'?row.bills:row.moves,kind=label==='Invoice'?'invoice':'delivery';return all.length===1&&may(kind)?()=>down(kind,all[0]):null}
