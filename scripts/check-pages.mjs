@@ -431,6 +431,10 @@ async function widths(app){
   await page.fill('Product group of line 1','Non-Grocery');assert.ok(await box('Product group',"(()=>{const pen=document.createElement('canvas').getContext('2d');pen.font=getComputedStyle(box).font;return pen.measureText('Non-Grocery').width+parseFloat(getComputedStyle(box).paddingLeft)+parseFloat(getComputedStyle(box).paddingRight)<=box.clientWidth})()"),'The whole name of the group shows');await page.fill('Product group of line 1','');
   assert.equal((await offered()).length,goods.length);for(const group of ['Grocery','Non-Grocery']){await page.fill('Product group of line 1',group);assert.deepEqual((await offered()).sort(),goods.filter(one=>sort[one.category]===group).map(one=>one.code).sort(),group)}
   await page.fill('Product group of line 1','');await page.fill('Product of line 1',code);const own=sort[goods.find(one=>one.code===code).category];await page.until(`document.querySelector('[aria-label="Product group of line 1"]').value===${JSON.stringify(own)}`,'the group of the product');
+  // What comes in boxes starts by the box, with the price of a box; the rest starts by the unit
+  for(const one of [goods.find(one=>one.boxUnit),goods.find(one=>!one.boxUnit)].filter(Boolean)){await page.fill('Product of line 1',one.code);const unit=()=>page.run(`(document.querySelector('[aria-label="Unit of line 1"]')||{value:'unit'}).value`);assert.equal(await unit(),one.boxUnit?'box':'unit',one.code);
+   if(one.boxUnit){const price=async()=>Number((await box('Price','box.value')).replaceAll(',','')),whole=await price();await page.fill('Unit of line 1','unit');assert.ok(Math.abs(whole-await price()*Number(one.boxSize))<.01*Number(one.boxSize),`${whole} for a box of ${one.boxSize}`)}}
+  await page.fill('Product of line 1',code);
   await page.fill('Product group of line 1',own==='Grocery'?'Non-Grocery':'Grocery');assert.equal(await box('Product','box.value'),'','A product of the other group does not stay');
  }
  if(part==='buying'){ // A branch orders from the head office, which sends it with a transfer

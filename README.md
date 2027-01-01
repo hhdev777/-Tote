@@ -56,7 +56,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   Changing terms and credit needs its own permission.
 - Price lists: for one customer or for all, from a date, by unit or box, and by quantity. They replace the price of the product.
 - Stock transfers: one document takes goods from one branch to another at once, with batch, expiry date and cost.
-- Purchase orders show the product group of each line, Grocery or Non-Grocery. Chosen first, it leaves only its products to choose from.
+- Purchase orders show the product group of each line, Grocery or Non-Grocery. Chosen first, it leaves only its products to choose from. A product
+  that comes in boxes starts by the box, and can be changed to the unit.
 - Head office (company profile): when one is chosen, every other branch places its purchase orders with it, without supplier or prices, and only the
   head office orders from suppliers. It sees them under Purchase orders and sends the goods, whole or in parts, with a stock transfer made from the order.
 - Stock counts: list what should be there, enter what was found, and validate. Until then the counted products do not move in that branch.
