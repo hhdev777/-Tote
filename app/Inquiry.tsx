@@ -1,11 +1,27 @@
 // © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
-import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
-import {api,useSave,useSession} from './api';
+import {useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {api,useSave,useSession,type Boot} from './api';
 import {Choice,Group,Table,Text} from './parts';
 import {ArrowDown,ArrowDownToLine,ArrowUp,ArrowUpToLine,Maximize,Menu,X} from './ToteIcons';
 import './balance.css';
 
+/** The ledgers: Legal is in US dollars, Analytical in the currency that is chosen. Each entry is shown at the rate of its own date. */
+export const LEDGERS:[string,string][]=[['Legal','Legal'],['Analytical','Analytical']];const DOLLAR='USD';
+/** The currencies to choose from, the company's own first. */
+const currencies=(boot:Boot)=>[...new Set([boot.company!.currency,...(boot.rates||[]).map(one=>one.code)])];
+/** The currency someone last chose for Analytical: it is where every page starts for that person, also after signing in again. */
+const kept=(boot:Boot)=>{const code=(boot.prefs?.ledgers as {analytical?:string}|undefined)?.analytical||'';return currencies(boot).includes(code)?code:''},keep=(boot:Boot,code:string)=>{const value={analytical:code};boot.prefs={...boot.prefs,ledgers:value};if(!boot.looking)api('prefs.save',{key:'ledgers',value}).catch(()=>{})};
+/** The currency a ledger is shown in: the one on the page, the one last chosen, and before that the company's own or, where that is the dollar, the first other one. */
+export const ledgerIn=(boot:Boot,type:string,local:string)=>type!=='Analytical'?DOLLAR:currencies(boot).includes(local)?local:kept(boot)||currencies(boot).find(code=>code!==DOLLAR)||'';
+/** The ledger of a page from the menu: Legal, unless there are no dollars to show. */
+export const ledgerFirst=(boot:Boot)=>boot.company!.currency===DOLLAR||boot.rates?.some(one=>one.code===DOLLAR&&one.rate)?'Legal':'Analytical';
+/** The ledger in the company's own currency, for a page opened from a figure in it. */
+export const ledgerOwn=(boot:Boot)=>boot.company!.currency===DOLLAR?{ledgerType:'Legal',local:ledgerIn(boot,'Analytical','')}:{ledgerType:'Analytical',local:boot.company!.currency};
+export const NO_LOCAL='No local currency is set up. Add one under Conversion rates, or choose Legal.';
+/** The type of the ledger and the currency it is in, which is chosen only for the local one. */
+export const ledgerFields=(boot:Boot,type:string,local:string,change:(more:{type?:string;local?:string})=>void)=>({type:<Choice label="Ledger type" required must width={150} options={LEDGERS} value={type} onChange={type=>change({type})}/>,
+ currency:type==='Analytical'&&currencies(boot).length>1?<Choice label="Ledger currency" must width={150} options={currencies(boot).map(code=>[code,code])} value={ledgerIn(boot,type,local)} onChange={local=>{keep(boot,local);change({local})}}/>:<Text label="Ledger currency" width={135} value={ledgerIn(boot,type,local)}/>});
 /** What the wide inquiries share: a window, the menu of a line, and criteria kept under a code. */
 type At<T>={line:T;top:number;left:number};
 /** A window above the page, closed with Escape, the cross or a press beside it. */
@@ -17,10 +33,14 @@ export function Window({title,buttons,wide,over,onClose,children}:{title:string;
 export function useLineMenu<T>(){
  const [menu,setMenu]=useState<At<T>|null>(null);
  useEffect(()=>{if(!menu)return;const shut=()=>setMenu(null),key=(event:KeyboardEvent)=>{if(event.key==='Escape')shut()};addEventListener('pointerdown',shut);addEventListener('scroll',shut,true);addEventListener('keydown',key);return()=>{removeEventListener('pointerdown',shut);removeEventListener('scroll',shut,true);removeEventListener('keydown',key)}},[menu]);
- const act=(line:T,name:string)=><button type="button" aria-label={`Actions for ${name}`} aria-haspopup="menu" onPointerDown={event=>event.stopPropagation()} onClick={event=>{const box=event.currentTarget.getBoundingClientRect();setMenu(menu?.line===line?null:{line,top:Math.min(box.bottom+2,innerHeight-130),left:Math.min(box.left,innerWidth-190)})}}><Menu size={14}/></button>;
+ const act=(line:T,name:string)=><button type="button" aria-label={`Actions for ${name}`} aria-haspopup="menu" onPointerDown={event=>event.stopPropagation()} onClick={event=>{const box=event.currentTarget.getBoundingClientRect();setMenu(menu?.line===line?null:{line,top:box.bottom+2,left:Math.min(box.left,innerWidth-190)})}}><Menu size={14}/></button>;
  return {menu,setMenu,act};
 }
-export const LineMenu=<T,>({menu,items,close}:{menu:At<T>;items:[string,()=>void][];close:()=>void})=><div className="bb-menu" role="menu" style={{top:menu.top,left:menu.left} as CSSProperties} onPointerDown={event=>event.stopPropagation()}>{items.map(([label,run],at)=><button type="button" role="menuitem" key={label} autoFocus={!at} onClick={()=>{close();run()}}>{label}</button>)}</div>;
+/** However many functions it has, all of them show: near the foot of the screen it moves up. */
+export function LineMenu<T>({menu,items,close}:{menu:At<T>;items:[string,()=>void][];close:()=>void}){
+ const box=useRef<HTMLDivElement>(null),[top,setTop]=useState(menu.top);useLayoutEffect(()=>{const now=box.current!;setTop(Math.max(8,Math.min(menu.top,innerHeight-now.offsetHeight-8)));now.querySelector('button')?.focus({preventScroll:true})},[menu,items.length]); // A page that scrolls closes the menu
+ return <div ref={box} className="bb-menu" role="menu" style={{top,left:menu.left} as CSSProperties} onPointerDown={event=>event.stopPropagation()}>{items.map(([label,run])=><button type="button" role="menuitem" key={label} onClick={()=>{close();run()}}>{label}</button>)}</div>
+}
 /** The criteria in a window. Memo keeps them under a code, for this person only, and Recall brings them back. */
 export function CriteriaWindow<C extends {[K in keyof C]:string}>({title,kept,of='',first,draft,onDraft,error,more,onOk,onClose,children}:{title:string;/** Other buttons, after OK. */more?:[string,()=>void][];/** Where the codes are kept. */kept:'memos'|'ledger'|'lists';/** Whose codes they are, where several inquiries share a place. */of?:string;first:C;draft:C;onDraft:(next:C)=>void;error:string;onOk:()=>void;onClose:()=>void;children:ReactNode}){
  const {boot}=useSession(),{error:failed,save}=useSave(),[memo,setMemo]=useState<'save'|'recall'|null>(null),[name,setName]=useState(''),[memos,setMemos]=useState<Record<string,C>>(()=>boot.prefs?.[kept]||{}),code=of+name.trim().toUpperCase(),mine=Object.keys(memos).filter(one=>one.startsWith(of)).sort(),bad=error||failed;

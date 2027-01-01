@@ -63,14 +63,20 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Balance by currency inquiry (`app/Balance.tsx`): every account by the currency of its entries, before the dates, in them and after them. Own
   choices: the amounts in the exchange currency are at its rate on the end date, or today's if that is earlier; the divisor divides what is
   shown, and 0 or 1 leaves it; the filter is how the account begins, or any part where a * stands; a control is an account with customers or
-  suppliers in it. There is one ledger, called Legal. Memo keeps criteria under a code, for that person only.
+  suppliers in it. The ledger type says in which currency the ledger
+  amounts are: Legal in US dollars, Analytical in the currency that is chosen beside it, at first the company's own. The currency someone chooses is where
+  all these pages start for that person from then on. An account opened from a figure in the company's currency stays in that currency. When an account has
+  no entries in the dates but a balance from before, it says so and opens the entries that balance is made of. Each entry is at
+  the rate in force on its own date, and a balance is the sum of its entries turned that way, so a new rate changes nothing that is there and the
+  sides of a journal can differ by a last decimal. An entry without a rate on its date stops the search and says so. The entries themselves are kept
+  in the company's currency, and only that is in the accounts. Account inquiry, Entries and Account Inquiry User View work the same way. Memo keeps criteria under a code, for that person only.
   A line opens the account in its own currency, an entry opens its journal, and a line of the journal the account and BP over that year.
   Close goes back one at a time.
 - Account inquiry (`app/Account.tsx`): the entries of an account, the oldest first, with the balance after each, its balances by month and its
   totals by whole fiscal years. It asks for an account, a control or a BP. Header and Line narrow it to conditions that must all hold. Own choices: the journal follows from the document (sales, purchases, bank and cash, or general for what was
   entered by hand); Offset names the accounts on the other side of the same journal; the selection currency is at its rate on the end date, or
   today's if that is earlier; what is posted is called Actual and Temporary, and cannot be changed all the same. Tax, Marking, Match letter, Matching date and Mark stay empty, as Tote
-  matches payments by order and not by entry. The Reference is shown only to those who may see its document.
+  matches payments by order and not by entry. A month under Balances opens the entries of that month, within the dates that were asked for. The Reference is shown only to those who may see its document.
 - The forms (`app/Forms.tsx`, `app/Documents.tsx`), the list inquiries (`app/Lists.tsx`) and the journal, bank, cashier, item list and income statement
   pages keep one fixed order of fields, columns and buttons. A field that Tote has nothing for is shown empty: projects, loans, signature, allocation,
   grouping codes, serial numbers, warranty, distribution, cost centre, purchase costs, branch and corporate price, goods on the water or in transit.

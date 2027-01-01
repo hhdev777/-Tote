@@ -46,7 +46,7 @@ const SHORT=/^[A-Z0-9]{1,5}$/,GROUPS=profile.groups;
 /** How money is received or paid. Cash goes through the cash register of the person who takes it. */
 export const METHODS=['Cash','Bank transfer','Card','POS1','POS2','POS3','Cheque'];
 /** What a person's own choices on a screen may take. */
-const LONG=4000,PREFS:Record<string,number>={ceo:LONG,sites:LONG,home:LONG,dash:LONG,rail:LONG,cards:LONG,map:LONG,exec:LONG,learn:LONG,marks:20000,board:20000,memos:20000,ledger:20000,lists:20000}; // What people set up for themselves, and how long it may be
+const LONG=4000,PREFS:Record<string,number>={ceo:LONG,sites:LONG,home:LONG,dash:LONG,rail:LONG,cards:LONG,map:LONG,exec:LONG,learn:LONG,ledgers:LONG,marks:20000,board:20000,memos:20000,ledger:20000,lists:20000}; // What people set up for themselves, and how long it may be
 export const LISTED=500;
 /** Lines on one stock count or price list. */
 const COUNTED=2000;
@@ -579,6 +579,16 @@ export class Request{
   if(currency===this.company!.currency)return text(UNIT);
   const started=this.active('currencies',currency).rates.filter((line:Json)=>line.from<=date).at(-1);return started?started.rate:no(`Currency ${currency} has no rate on this date`);
  }
+ /** The currency of a ledger, and what turns an amount of an entry into it: at the rate in force on the day of that entry, never at another day's. */
+ ledger(given:unknown):{code:string;turn:(value:bigint,date:string,number:string)=>bigint}{
+  const own=this.company!.currency,code=words(given,'Ledger currency',3).toUpperCase()||own;if(code===own)return {code,turn:value=>value};
+  const rates:Json[]=this.record('currencies',code)?.rates||no(`${code} is not set up, so nothing can be shown in it. Add it under Conversion rates, or choose another ledger type`),known=new Map<string,bigint>();
+  return {code,turn:(value,date,number)=>{
+   if(value===ZERO)return ZERO;let rate=known.get(date);
+   if(!rate){const started=rates.filter(line=>line.from<=date).at(-1);if(!started)no(`${code} has no rate on ${date.split('-').reverse().join('/')}, the date of entry ${number}. Add a rate from that date under Conversion rates, or choose another ledger type`);rate=saved(started!.rate);known.set(date,rate)}
+   return divide(value*UNIT,rate);
+  }};
+ }
  named(document:Json):Json{
   const side=sides[kinds[document.kind].side],shown:Json={...document,partyName:side&&document.party?this.record(side.parties,document.party)?.name||'':document.from?`${this.record('sites',document.from)?.name} (head office)`:''};
   if(shown.lines&&!this.can('margins.view'))shown.lines=shown.lines.map(({unitCost:_,...line}:Json)=>line); // What the goods cost is not for everyone
@@ -1091,9 +1101,9 @@ export class Request{
  private range(r:Json,where:string,values:string[]):[string,string[]]{return [`FROM entries WHERE ${where} AND date BETWEEN ? AND ?`,[...values,dateOf(r.from,'Start date'),dateOf(r.to,'End date')||'9999-12-31']]}
  private entries(r:Json):Json{
   this.need('entries.view');const account=words(r.account,'Account',20).toUpperCase(),party=words(r.party,'Customer or supplier',20).toUpperCase(),number=words(r.number,'Number',40).toUpperCase(),sites=this.scope(r),only=`(? = '' OR account = ?) AND (? = '' OR customer = ?) AND (? = '' OR number = ?) AND site IN (${marks(sites)})`,same=[account,account,party,party,number,number,...sites],[where,values]=this.range(r,only,same);
-  const add=(rows:Json[])=>rows.reduce((sum,row)=>sum+saved(row.debit)-saved(row.credit),ZERO),from=dateOf(r.from,'Start date');
-  return {total:this.row(`SELECT count(*) AS n ${where}`,...values)!.n,opening:text(from?add(this.rows(`SELECT debit,credit FROM entries WHERE ${only} AND date < ?`,...same,from)):ZERO),closing:text(add(this.rows(`SELECT debit,credit FROM entries WHERE ${only} AND date <= ?`,...same,values.at(-1)))),
-   entries:this.rows(`SELECT number,line,date,account,customer AS party,debit,credit,currency,description,source,site,(SELECT kind FROM documents WHERE documents.number = entries.source) AS kind ${where} ORDER BY id DESC LIMIT ?`,...values,LISTED).map(row=>({...row}))};
+  const {code,turn}=this.ledger(r.ledger),add=(rows:Json[])=>rows.reduce((sum,row)=>sum+turn(saved(row.debit),row.date,row.number)-turn(saved(row.credit),row.date,row.number),ZERO),from=dateOf(r.from,'Start date');
+  return {ledger:code,total:this.row(`SELECT count(*) AS n ${where}`,...values)!.n,opening:text(from?add(this.rows(`SELECT number,date,debit,credit FROM entries WHERE ${only} AND date < ?`,...same,from)):ZERO),closing:text(add(this.rows(`SELECT number,date,debit,credit FROM entries WHERE ${only} AND date <= ?`,...same,values.at(-1)))),
+   entries:this.rows(`SELECT number,line,date,account,customer AS party,debit,credit,currency,description,source,site,(SELECT kind FROM documents WHERE documents.number = entries.source) AS kind ${where} ORDER BY id DESC LIMIT ?`,...values,LISTED).map(row=>({...row,ledgerDebit:text(turn(saved(row.debit),row.date,row.number)),ledgerCredit:text(turn(saved(row.credit),row.date,row.number))}))};
  }
  /** The balance of every account, or of every customer and supplier. */
  private balances(r:Json):Json{

@@ -435,23 +435,25 @@ def by_currency(self, r):
             at = found + len(part)
         return len(parts) == 1 or code.endswith(parts[-1])
 
-    sums, controls = {}, {}
-    for row in self.rows(f"SELECT date,account,customer AS party,debit,credit,currency FROM entries WHERE date <= ? AND site IN ({marks(sites)}) ORDER BY account,currency,id", end, *sites):
+    (ledger, turned), sums, controls = self.ledger(r.get("ledger")), {}, {}
+    nothing = lambda: {"opening": 0, "debit": 0, "credit": 0}
+    for row in self.rows(f"SELECT number,date,account,customer AS party,debit,credit,currency FROM entries WHERE date <= ? AND site IN ({marks(sites)}) ORDER BY account,currency,id", end, *sites):
         if row["party"]:
             controls[row["account"]] = True
         if control and row["account"] != control or not fits(row["account"]):
             continue
-        line = sums.setdefault((row["account"], row["currency"]), {"opening": 0, "debit": 0, "credit": 0})
-        if row["date"] < start:
-            line["opening"] += saved(row["debit"]) - saved(row["credit"])
-        else:
-            line["debit"] += saved(row["debit"])
-            line["credit"] += saved(row["credit"])
+        line, plus, minus = sums.setdefault((row["account"], row["currency"]), (nothing(), nothing())), saved(row["debit"]), saved(row["credit"])
+        for to, debit, credit in ((line[0], plus, minus), (line[1], turned(plus, row["date"], row["number"]), turned(minus, row["date"], row["number"]))):
+            if row["date"] < start:
+                to["opening"] += debit - credit
+            else:
+                to["debit"] += debit
+                to["credit"] += credit
     figures = lambda line, turn: {name: text(turn(value)) for name, value in line.items()}
     named = lambda code: (self.record("accounts", code) or {}).get("name", "")
-    return {"currency": mine, "exchange": exchange, "limited": len(self.mine()) < len(self.all("sites")), "controls": [{"code": code, "name": named(code)} for code in controls],
-            "balances": [{"account": account, "name": named(account), "currency": currency, **figures(line, lambda value: divide(value, divisor)),
-                          **({"converted": figures(line, lambda value: divide(value * UNIT, rate * divisor))} if exchange else {})} for (account, currency), line in sums.items()]}
+    return {"currency": mine, "ledger": ledger, "exchange": exchange, "limited": len(self.mine()) < len(self.all("sites")), "controls": [{"code": code, "name": named(code)} for code in controls],
+            "balances": [{"account": account, "name": named(account), "currency": currency, **figures(line, lambda value: divide(value, divisor)), "ledger": figures(kept, lambda value: divide(value, divisor)),
+                          **({"converted": figures(line, lambda value: divide(value * UNIT, rate * divisor))} if exchange else {})} for (account, currency), (line, kept) in sums.items()]}
 
 
 JOURNALS = ("SAL", "PUR", "BNK", "GEN")
@@ -514,9 +516,14 @@ def account_lines(self, r):
     if r.get("choices") is True:  # To choose from, before anything is asked for
         every = self.rows(f"SELECT account,max(customer) AS party FROM entries WHERE site IN ({marks(sites)}) GROUP BY account ORDER BY account", *sites)
         return {"accounts": [named(row["account"]) for row in every], "controls": [named(row["account"]) for row in every if row["party"]]}
+    # What is shown is in the currency of the ledger, each entry at the rate of its day; the selection currency goes from the company's own amounts
+    ledger, turned = self.ledger(r.get("ledger"))
     rules, begins = rules_of(r.get("rules")), int(self.company["fiscalYearStart"][3:5]) - 1
     at = lambda day: int(day[:4]) * 12 + int(day[5:7]) - 1
-    opening = debit = credit = 0
+    by_amount = any(rule[0] == "amount" for rule in rules)
+    empty = lambda: {"debit": 0, "credit": 0, "plus": 0, "minus": 0}
+    opening = debit = credit = own_debit = own_credit = 0
+    debits = set()
     earliest = latest = ""
     lines, accounts, controls, months = [], set(), set(), {}
     for row in self.rows(f"SELECT entries.id,entries.number,line,entries.date,account,entries.customer AS party,debit,credit,currency,description,source,entries.site,documents.kind,json_extract(documents.payload,'$.reference') AS reference FROM entries LEFT JOIN documents ON documents.number = entries.source WHERE entries.site IN ({marks(sites)}) ORDER BY entries.date,entries.id", *sites):
@@ -528,14 +535,15 @@ def account_lines(self, r):
         if (account and row["account"] != account or control and (row["account"] != control or not row["party"]) or party and row["party"] != party or source and row["source"] != source
                 or reference and reference not in ref.upper() or journal and journal_of(kind) != journal or type_ and (kind or "entry") != type_):
             continue
-        plus, minus = saved(row["debit"]), saved(row["credit"])
+        own_plus, own_minus = saved(row["debit"]), saved(row["credit"])
         if rules:
-            held = {**dict(row), "reference": ref, "journal": journal_of(kind), "type": kind or "entry", "amount": plus or minus}
+            held = {**dict(row), "reference": ref, "journal": journal_of(kind), "type": kind or "entry", "amount": turned(own_plus or own_minus, row["date"], row["number"]) if by_amount else 0}
             if not all(same(held[field].upper() if sort == "text" else held[field], wanted) for field, sort, same, wanted in rules):
                 continue
-        month = months.setdefault(at(row["date"]), {"debit": 0, "credit": 0})
-        month["debit"] += plus
-        month["credit"] += minus
+        plus, minus = turned(own_plus, row["date"], row["number"]), turned(own_minus, row["date"], row["number"])
+        month = months.setdefault(at(row["date"]), empty())
+        for name, value in (("debit", plus), ("credit", minus), ("plus", own_plus), ("minus", own_minus)):
+            month[name] += value
         earliest, latest = earliest or row["date"], row["date"]
         if row["date"] > end:
             continue
@@ -544,6 +552,10 @@ def account_lines(self, r):
             continue
         debit += plus
         credit += minus
+        own_debit += own_plus
+        own_credit += own_minus
+        if own_plus:
+            debits.add(row["id"])
         balance = opening + debit - credit
         lines.append({**{key: row[key] for key in ("id", "number", "line", "date", "account", "party")}, "debit": text(plus), "credit": text(minus), **{key: row[key] for key in ("currency", "description", "source", "site")},
                       "kind": kind, "reference": ref, "journal": journal_of(kind), "balance": text(balance)})
@@ -555,7 +567,7 @@ def account_lines(self, r):
     for row in self.rows(f"SELECT number,account,debit FROM entries WHERE number IN ({marks(numbers)}) ORDER BY id", *numbers):
         sides.setdefault(row["number"], []).append(row)
     for line in shown:
-        line["offset"] = list(dict.fromkeys(row["account"] for row in sides.get(line["number"], []) if (not row["debit"]) == (line["debit"] != text(0))))
+        line["offset"] = list(dict.fromkeys(row["account"] for row in sides.get(line["number"], []) if (not row["debit"]) == (line["id"] in debits)))
 
     # Every month of the fiscal years asked for, whole and also without movement, as far as there are entries
     now = today()
@@ -564,15 +576,17 @@ def account_lines(self, r):
     high = max(min(end, top) if given else top, low) if earliest else low
     year_of = lambda day: at(day) - (at(day) % 12 - begins) % 12
     held, periods = sum(month["debit"] - month["credit"] for key, month in months.items() if key < year_of(low)), []
+    own_held = sum(month["plus"] - month["minus"] for key, month in months.items() if key < year_of(low))
     for key in range(year_of(low), year_of(high) + 12):
-        month = months.get(key, {"debit": 0, "credit": 0})
+        month = months.get(key) or empty()
         held += month["debit"] - month["credit"]
+        own_held += month["plus"] - month["minus"]
         periods.append({"date": f"{key // 12:04d}-{key % 12 + 1:02d}-{monthrange(key // 12, key % 12 + 1)[1]:02d}", "ledger": {"balance": text(held), "debit": text(month["debit"]), "credit": text(month["credit"])},
-                        "selected": {"balance": turn(held), "debit": turn(month["debit"]), "credit": turn(month["credit"])}})
+                        "selected": {"balance": turn(own_held), "debit": turn(month["plus"]), "credit": turn(month["minus"])}})
     who = (self.record("customers", party) or self.record("suppliers", party) or {}) if party else {}
-    return {"currency": mine, "selection": currency or mine, "limited": len(self.mine()) < len(self.all("sites")), "accounts": [named(code) for code in sorted(accounts)], "controls": [named(code) for code in sorted(controls)], "partyName": who.get("name", ""),
+    return {"currency": ledger, "selection": currency or mine, "limited": len(self.mine()) < len(self.all("sites")), "accounts": [named(code) for code in sorted(accounts)], "controls": [named(code) for code in sorted(controls)], "partyName": who.get("name", ""),
             "total": len(lines), "page": page, "pages": pages, "first": (page - 1) * LONGEST, "lines": shown, "opening": text(opening), "closing": text(opening + debit - credit),
-            "ledger": {"debit": text(debit), "credit": text(credit), "balance": text(debit - credit)}, "selected": {"debit": turn(debit), "credit": turn(credit), "balance": turn(debit - credit)},
+            "ledger": {"debit": text(debit), "credit": text(credit), "balance": text(debit - credit)}, "selected": {"debit": turn(own_debit), "credit": turn(own_credit), "balance": turn(own_debit - own_credit)},
             "periods": periods}
 
 

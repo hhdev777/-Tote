@@ -47,7 +47,7 @@ TABLES = {"customers": "Customer", "suppliers": "Supplier", "products": "Product
 CREDITS, KEPT = ("Free", "Controlled", "Blocked"), ("Asset", "Liability", "Equity", "Income", "Expense")
 METHODS = ("Cash", "Bank transfer", "Card", "POS1", "POS2", "POS3", "Cheque")  # How money is received or paid. Cash goes through the cash register of the person who takes it.
 LONG = 4000  # What a person's own choices on a screen may take
-PREFS = {**dict.fromkeys(("ceo", "sites", "home", "dash", "rail", "cards", "map", "exec", "learn"), LONG), "marks": 20000, "board": 20000, "memos": 20000, "ledger": 20000, "lists": 20000}  # What people set up for themselves, and how long it may be
+PREFS = {**dict.fromkeys(("ceo", "sites", "home", "dash", "rail", "cards", "map", "exec", "learn", "ledgers"), LONG), "marks": 20000, "board": 20000, "memos": 20000, "ledger": 20000, "lists": 20000}  # What people set up for themselves, and how long it may be
 LISTED = 500
 COUNTED = 2000  # Lines on one stock count or price list
 
@@ -1249,6 +1249,27 @@ class Request:
             raise Refused(f"Currency {currency} has no rate on this date")
         return started[-1]["rate"]
 
+    def ledger(self, given):
+        """The currency of a ledger, and what turns an amount of an entry into it: at the rate in force on the day of that entry, never at another day's."""
+        mine = self.company["currency"]
+        code = words(given, "Ledger currency", 3).upper() or mine
+        if code == mine:
+            return code, lambda value, date, number: value
+        kept, known = self.record("currencies", code), {}
+        if not kept:
+            raise Refused(f"{code} is not set up, so nothing can be shown in it. Add it under Conversion rates, or choose another ledger type")
+
+        def turn(value, date, number):
+            if not value:
+                return 0
+            if date not in known:
+                started = [line for line in kept["rates"] if line["from"] <= date]
+                if not started:
+                    raise Refused(f"{code} has no rate on {'/'.join(reversed(date.split('-')))}, the date of entry {number}. Add a rate from that date under Conversion rates, or choose another ledger type")
+                known[date] = saved(started[-1]["rate"])
+            return divide(value * UNIT, known[date])
+        return code, turn
+
     def named(self, document):
         side = SIDES.get(KINDS[document["kind"]]["side"])
         found = self.record(side["parties"], document["party"]) if side and document["party"] else None
@@ -2361,9 +2382,11 @@ class Request:
         only, same = f"(? = '' OR account = ?) AND (? = '' OR customer = ?) AND (? = '' OR number = ?) AND site IN ({marks(sites)})", (account, account, party, party, number, number, *sites)
         start, end = date_of(r.get("from"), "Start date"), date_of(r.get("to"), "End date") or "9999-12-31"
         where, values = f"FROM entries WHERE {only} AND date BETWEEN ? AND ?", (*same, start, end)
-        total = lambda compare, date: sum(saved(row["debit"]) - saved(row["credit"]) for row in self.rows(f"SELECT debit,credit FROM entries WHERE {only} AND date {compare} ?", *same, date))
-        return {"total": self.row(f"SELECT count(*) AS n {where}", *values)["n"], "opening": text(total("<", start) if start else 0), "closing": text(total("<=", end)),
-                "entries": [dict(row) for row in self.rows(f"SELECT number,line,date,account,customer AS party,debit,credit,currency,description,source,site,(SELECT kind FROM documents WHERE documents.number = entries.source) AS kind {where} ORDER BY id DESC LIMIT ?", *values, LISTED)]}
+        code, turn = self.ledger(r.get("ledger"))
+        side = lambda row, name: turn(saved(row[name]), row["date"], row["number"])
+        total = lambda compare, date: sum(side(row, "debit") - side(row, "credit") for row in self.rows(f"SELECT number,date,debit,credit FROM entries WHERE {only} AND date {compare} ?", *same, date))
+        return {"ledger": code, "total": self.row(f"SELECT count(*) AS n {where}", *values)["n"], "opening": text(total("<", start) if start else 0), "closing": text(total("<=", end)),
+                "entries": [{**dict(row), "ledgerDebit": text(side(row, "debit")), "ledgerCredit": text(side(row, "credit"))} for row in self.rows(f"SELECT number,line,date,account,customer AS party,debit,credit,currency,description,source,site,(SELECT kind FROM documents WHERE documents.number = entries.source) AS kind {where} ORDER BY id DESC LIMIT ?", *values, LISTED)]}
 
     def balances(self, r):
         """The balance of every account, or of every customer and supplier."""
