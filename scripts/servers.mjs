@@ -15,7 +15,11 @@ export async function start(version,port,name){
  for(let i=0;i<100;i++){if(await fetch(`http://127.0.0.1:${port}/`).then(r=>r.ok,()=>false))return new Client(port,path);await new Promise(done=>setTimeout(done,100))}
  throw new Error(`${version} did not start`);
 }
-export function stop(){for(const child of running)child.kill();rmSync(folder,{recursive:true,force:true})}
+/** The folder goes once the servers are gone: one that is still closing its database would write into it again. */
+export function stop(){
+ const gone=()=>{if(running.every(child=>child.exitCode!==null||child.signalCode!==null))rmSync(folder,{recursive:true,force:true})};
+ for(const child of running){child.once('exit',gone);child.kill()}gone();
+}
 export class Client{
  constructor(port,path,cookie=''){this.port=port;this.path=path;this.cookie=cookie}
  /** The same version and database, for someone else. */

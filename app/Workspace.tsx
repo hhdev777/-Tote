@@ -5,6 +5,7 @@ import Alerts from './Alerts';
 import {forget} from './device';
 import {api,look as lookAt,looking,pickSites,SessionContext,stopLooking,type Boot} from './api';
 import Bank from './Bank';
+import AccountInquiry from './Account';
 import BalanceInquiry from './Balance';
 import Board from './Board';
 import Brief from './Brief';
@@ -62,7 +63,7 @@ export default function Workspace(){
  if(!boot)return <div className="application">{failed&&<Message bad>{failed} <button type="button" className="sx-pill" onClick={refresh}>Try again</button></Message>}</div>;
  const code=params.get('screen')||'HOME',link=links.find(item=>item.code===code),kind=Object.keys(DOCUMENTS).find(key=>DOCUMENTS[key].code===code),table=TABLES[code];
  const screen=code==='HOME'?<Manager/>:code==='PROFILE'||code==='PASSWORD'?<Profile/>:!link?<Page crumbs={['All']} title="Not available" onClose={()=>go('HOME')}><Message>You are not authorised to open this function. Ask an administrator for access.</Message></Page>
-  :kind==='count'?<Counts/>:kind==='expense'?<Expenses/>:kind==='register'?<Registers/>:code==='CASHIERS'?<CashierReport/>:code==='CUSTOMER_HUB'?<Hub/>:code==='EMAILS'?<Mails/>:code==='PERIODS'?<Periods/>:kind?<Documents key={code} kind={kind}/>:table?<Records key={code} table={table} code={code}/>:code==='BALANCES'?<BalanceInquiry/>:INQUIRIES[code]?<Inquiries key={code} code={code}/>:code==='BANK_RECEIPTS'||code==='BANK_PAYMENTS'?<Bank key={code} way={code==='BANK_PAYMENTS'?'out':'in'}/>:code==='BOARD'?<Board/>:code==='OVERVIEW'?<Overview/>:code==='BRIEF'?<Brief/>:code==='MAP'?<CustomerMap/>:code==='CEO'?<Ceo/>:code==='MARGINS'?<Margins/>:code==='ITEM_LIST'?<ItemList/>:code==='JOURNAL'?<Journal/>:code==='COMPANY'?<CompanyProfile/>:AREAS[code]?<Dashboard key={code} code={code}/>:code==='USER_LOG'?<UserLog/>:code==='LINKS'?<Links/>:code==='CLEAR'?<Fresh/>:<Users/>;
+  :kind==='count'?<Counts/>:kind==='expense'?<Expenses/>:kind==='register'?<Registers/>:code==='CASHIERS'?<CashierReport/>:code==='CUSTOMER_HUB'?<Hub/>:code==='EMAILS'?<Mails/>:code==='PERIODS'?<Periods/>:kind?<Documents key={code} kind={kind}/>:table?<Records key={code} table={table} code={code}/>:code==='BALANCES'?<BalanceInquiry/>:code==='ACCOUNT_INQUIRY'?<AccountInquiry key={params.toString()}/>:INQUIRIES[code]?<Inquiries key={code} code={code}/>:code==='BANK_RECEIPTS'||code==='BANK_PAYMENTS'?<Bank key={code} way={code==='BANK_PAYMENTS'?'out':'in'}/>:code==='BOARD'?<Board/>:code==='OVERVIEW'?<Overview/>:code==='BRIEF'?<Brief/>:code==='MAP'?<CustomerMap/>:code==='CEO'?<Ceo/>:code==='MARGINS'?<Margins/>:code==='ITEM_LIST'?<ItemList/>:code==='JOURNAL'?<Journal/>:code==='COMPANY'?<CompanyProfile/>:AREAS[code]?<Dashboard key={code} code={code}/>:code==='USER_LOG'?<UserLog/>:code==='LINKS'?<Links/>:code==='CLEAR'?<Fresh/>:<Users/>;
  const look=(currency:string)=>{setMoney(currency);api('prefs.save',{key:'home',value:{currency}}).catch(()=>{})};
  const choose=(sites:string[])=>{pickSites(sites);setPicked(sites);api('prefs.save',{key:'sites',value:sites}).catch(()=>{})};
  async function leave(){if(boot!.looking)return lookAt();try{await forget();await api('signout')}finally{history.replaceState(null,'','/');setParams(new URLSearchParams());await refresh()}}

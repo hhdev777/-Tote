@@ -8,7 +8,7 @@ export type Boot={state:'setup'|'signin'|'ready';/** An administrator looks at t
 /** The branches picked at the top. Every list, inquiry and report shows only these; none picked means all. */
 let picked:string[]=[];
 export const pickSites=(sites:string[])=>{picked=sites};
-const SCOPED=['documents.list','bank.list','bank.open','choices','movements.list','entries.list','balances','balances.currency','stock.list','stock.expiry','stock.speed','statement','invoices.daily','events.list','discounts.list','sales.table','sales.detail','aged','cashiers','home','hub','dashboard','waiting','figures','customers.map','mails.list'];
+const SCOPED=['documents.list','bank.list','bank.open','choices','movements.list','entries.list','entries.account','balances','balances.currency','stock.list','stock.expiry','stock.speed','statement','invoices.daily','events.list','discounts.list','sales.table','sales.detail','aged','cashiers','home','hub','dashboard','waiting','figures','customers.map','mails.list'];
 /** The login an administrator looks at in this tab, if any. */
 const LOOK='tote-look';
 export const looking=()=>{try{return sessionStorage.getItem(LOOK)||''}catch{return ''}};

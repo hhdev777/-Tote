@@ -1,8 +1,9 @@
 // © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 // What the figures say: stock, expiry, statements, activity, alerts, margins and the CEO table.
 // port/reports.py is the same code in Python: change both together (scripts/check-flow.mjs compares them).
+import flow from './kinds.json';
 import {alerts,alertsSeen} from './notices';
-import {count,dateOf,divide,flowOf,LISTED,marks,own,Refused,type Request,saved,text,today,UNIT,words} from './store';
+import {count,dateOf,divide,flowOf,LISTED,marks,money,own,Refused,type Request,saved,text,today,UNIT,words} from './store';
 
 type Json=Record<string,any>;
 export const DIMENSIONS=['region','site','group','category','brand','subBrand','item','customer','area','rep'];
@@ -222,6 +223,49 @@ function byCurrency(self:Request,r:Json):Json{
  return {currency:own,exchange,limited:self.mine().length<self.all('sites').length,controls:[...controls].map(code=>({code,name:named(code)})),
   balances:[...sums.values()].map(line=>({account:line.account,name:named(line.account),currency:line.currency,...figures(line,value=>divide(value,divisor)),...(exchange?{converted:figures(line,value=>divide(value*UNIT,rate*divisor))}:{})}))};
 }
+/** The journal an entry is in, by the document that made it. What was entered by hand is in the general one. */
+const JOURNALS=['SAL','PUR','BNK','GEN'],journalOf=(kind:string)=>{const one=flow.kinds[kind as keyof typeof flow.kinds];return !one?'GEN':['pay','spend'].includes(one.role)?'BNK':one.side==='sale'?'SAL':one.side==='purchase'?'PUR':'GEN'};
+/** What the entries can be narrowed to, beside the criteria: a field of the journal or of its lines, compared with a value. */
+const RULES:Record<string,string>={number:'text',date:'date',site:'text',journal:'text',type:'text',source:'text',reference:'text',description:'text',currency:'text',account:'text',party:'text',amount:'amount',line:'count'},SAME=['Equal','Greater than','Less than','Different'],LONGEST=1000;
+function rulesOf(given:unknown):((row:Json)=>boolean)[]{
+ if(given===undefined||given===null)return [];if(!Array.isArray(given)||given.length>20)no('There can be 20 conditions at most');
+ return (given as unknown[]).map(one=>{
+  const {field,operator,value}=(one&&typeof one==='object'&&!Array.isArray(one)?one:{}) as Json;if(typeof field!=='string'||!Object.hasOwn(RULES,field))no('Choose a field for each condition');if(!SAME.includes(operator))no('Choose an operator for each condition');
+  const kind=RULES[field],typed=words(value,'Value',60),wanted=kind==='date'?dateOf(typed,'Value',true):kind==='amount'?money(typed,'Value'):kind==='count'?count(typed,'Value',0,999999999):typed.toUpperCase();
+  return (row:Json)=>{const held=kind==='text'?String(row[field]).toUpperCase():row[field];return operator==='Equal'?held===wanted:operator==='Different'?held!==wanted:operator==='Greater than'?held>wanted:held<wanted};
+ });
+}
+/** The entries of an account, the oldest first, with the balance after each, and its balances by month for whole fiscal years. */
+function accountLines(self:Request,r:Json):Json{
+ self.need('entries.view');const sites=self.scope(r),[from,to]=period(r);if(from>to)no('The end date is before the start date');
+ const account=words(r.account,'Account',20).toUpperCase(),control=words(r.control,'Control',20).toUpperCase(),party=words(r.party,'Customer or supplier',20).toUpperCase(),currency=words(r.currency,'Selection currency',3).toUpperCase(),source=words(r.source,'Source document',40).toUpperCase(),reference=words(r.reference,'Reference',60).toUpperCase();
+ const journal=words(r.journal,'Journal',3),type=words(r.type,'Type',20);if(journal&&!JOURNALS.includes(journal))no('This journal does not exist');if(type&&type!=='entry'&&!Object.hasOwn(flow.kinds,type))no('This type does not exist');
+ const own_=self.company!.currency,rate=currency&&currency!==own_?saved(self.rateFor(currency,to>today()?today():to)):UNIT,turn=(value:bigint)=>text(divide(value*UNIT,rate)),asked=count(r.page||'1','Page',1,999999999);
+ const named=(code:string)=>({code,name:self.record('accounts',code)?.name||''});
+ if(r.choices===true){const all=self.rows(`SELECT account,max(customer) AS party FROM entries WHERE site IN (${marks(sites)}) GROUP BY account ORDER BY account`,...sites);return {accounts:all.map(row=>named(row.account)),controls:all.filter(row=>row.party).map(row=>named(row.account))}} // To choose from, before anything is asked for
+ const rules=rulesOf(r.rules),begins=Number(self.company!.fiscalYearStart.slice(3,5))-1,at=(date:string)=>Number(date.slice(0,4))*12+Number(date.slice(5,7))-1;
+ let opening=ZERO,debit=ZERO,credit=ZERO,earliest='',latest='';const lines:Json[]=[],accounts=new Set<string>(),controls=new Set<string>(),months=new Map<number,{debit:bigint;credit:bigint}>();
+ for(const row of self.rows(`SELECT entries.id,entries.number,line,entries.date,account,entries.customer AS party,debit,credit,currency,description,source,entries.site,documents.kind,json_extract(documents.payload,'$.reference') AS reference FROM entries LEFT JOIN documents ON documents.number = entries.source WHERE entries.site IN (${marks(sites)}) ORDER BY entries.date,entries.id`,...sites)){
+  accounts.add(row.account);if(row.party)controls.add(row.account);const kind=row.kind||'',ref=kind&&self.can(`${flow.kinds[kind as keyof typeof flow.kinds].key}.view`)?row.reference||'':'';
+  if(account&&row.account!==account||control&&(row.account!==control||!row.party)||party&&row.party!==party||source&&row.source!==source||reference&&!ref.toUpperCase().includes(reference)||journal&&journalOf(kind)!==journal||type&&(kind||'entry')!==type)continue;
+  const plus=saved(row.debit),minus=saved(row.credit);if(rules.length){const held={...row,source:row.source||'',reference:ref,journal:journalOf(kind),type:kind||'entry',amount:plus||minus};if(!rules.every(rule=>rule(held)))continue}
+  const key=at(row.date),month=months.get(key)||{debit:ZERO,credit:ZERO};month.debit+=plus;month.credit+=minus;months.set(key,month);earliest||=row.date;latest=row.date;
+  if(row.date>to)continue;if(row.date<from){opening+=plus-minus;continue}
+  debit+=plus;credit+=minus;const balance=opening+debit-credit;
+  lines.push({id:row.id,number:row.number,line:row.line,date:row.date,account:row.account,party:row.party,debit:text(plus),credit:text(minus),currency:row.currency,description:row.description,source:row.source,site:row.site,kind,reference:ref,journal:journalOf(kind),balance:text(balance)});
+ }
+ const pages=Math.max(1,Math.ceil(lines.length/LONGEST)),page=Math.min(asked,pages),shown=lines.slice((page-1)*LONGEST,page*LONGEST),numbers=[...new Set(shown.map(line=>line.number))],sides=new Map<string,Json[]>();
+ // The accounts on the other side of the same journal
+ for(const row of self.rows(`SELECT number,account,debit FROM entries WHERE number IN (${marks(numbers)}) ORDER BY id`,...numbers)){const all=sides.get(row.number)||[];all.push(row);sides.set(row.number,all)}
+ for(const line of shown)line.offset=[...new Set((sides.get(line.number)||[]).filter(row=>!row.debit===(line.debit!==text(ZERO))).map(row=>row.account))];
+ // Every month of the fiscal years asked for, whole and also without movement, as far as there are entries
+ const now=today(),asked_=r.to?to:now,top=latest>now?latest:now,low=earliest&&from?from>earliest?from:earliest:earliest||asked_,high=earliest?[r.to&&to<top?to:top,low].sort(least)[1]:low,yearOf=(date:string)=>at(date)-(at(date)%12-begins+12)%12,start=yearOf(low),end=yearOf(high)+11,periods:Json[]=[];
+ let held=ZERO;for(const [key,month] of months)if(key<start)held+=month.debit-month.credit;
+ for(let key=start;key<=end;key++){const month=months.get(key)||{debit:ZERO,credit:ZERO};held+=month.debit-month.credit;periods.push({date:new Date(Date.UTC(Math.floor(key/12),key%12+1,0)).toISOString().slice(0,10),ledger:{balance:text(held),debit:text(month.debit),credit:text(month.credit)},selected:{balance:turn(held),debit:turn(month.debit),credit:turn(month.credit)}})}
+ return {currency:own_,selection:currency||own_,limited:self.mine().length<self.all('sites').length,accounts:[...accounts].sort(least).map(named),controls:[...controls].sort(least).map(named),partyName:party?(self.record('customers',party)||self.record('suppliers',party))?.name||'':'',
+  total:lines.length,page,pages,first:(page-1)*LONGEST,lines:shown,opening:text(opening),closing:text(opening+debit-credit),ledger:{debit:text(debit),credit:text(credit),balance:text(debit-credit)},selected:{debit:turn(debit),credit:turn(credit),balance:turn(debit-credit)},
+  periods};
+}
 /** The figures of the home page, each only for those who may see what it comes from. */
 function home(self:Request,r:Json):Json{
  const sites=self.scope(r),now=today(),month=now.slice(0,8)+'01',end=new Date(Date.parse(month)-864e5).toISOString().slice(0,10),same=end.slice(0,8)+(now.slice(8)<end.slice(8)?now.slice(8):end.slice(8)),found:Json={date:now,now:pending(self,sites),days:self.company!.expiryDays,todo:[]};
@@ -311,4 +355,4 @@ function dashboard(self:Request,r:Json):Json{
  return found;
 }
 export const REPORTS:Record<string,(self:Request,r:Json)=>Json>={'stock.list':stockList,'stock.expiry':expiry,'stock.speed':speed,statement,'invoices.daily':daily,'events.list':activity,alerts,'alerts.seen':alertsSeen,
- 'discounts.list':discounts,'sales.table':salesTable,'sales.detail':salesDetail,aged,credit,cashiers,home,hub,dashboard,waiting,'balances.currency':byCurrency};
+ 'discounts.list':discounts,'sales.table':salesTable,'sales.detail':salesDetail,aged,credit,cashiers,home,hub,dashboard,waiting,'balances.currency':byCurrency,'entries.account':accountLines};

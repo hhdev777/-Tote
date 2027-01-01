@@ -3,10 +3,11 @@
 
 lib/reports.ts is the same code in TypeScript: change both together (scripts/check-flow.mjs compares them).
 """
+from calendar import monthrange
 from datetime import date, timedelta
 import json
 
-from port.store import LISTED, UNIT, Refused, count, date_of, divide, flow_of, marks, own, saved, text, today, words
+from port.store import KINDS, LISTED, UNIT, Refused, count, date_of, divide, flow_of, marks, money, own, saved, text, today, words
 
 DIMENSIONS = ("region", "site", "group", "category", "brand", "subBrand", "item", "customer", "area", "rep")
 NEWEST, FAST = 200, 80  # Lines shown at once; the share of the units sold that makes a product fast-moving
@@ -453,6 +454,128 @@ def by_currency(self, r):
                           **({"converted": figures(line, lambda value: divide(value * UNIT, rate * divisor))} if exchange else {})} for (account, currency), line in sums.items()]}
 
 
+JOURNALS = ("SAL", "PUR", "BNK", "GEN")
+
+
+def journal_of(kind):
+    """The journal an entry is in, by the document that made it. What was entered by hand is in the general one."""
+    one = KINDS.get(kind)
+    if not one:
+        return "GEN"
+    return "BNK" if one["role"] in ("pay", "spend") else {"sale": "SAL", "purchase": "PUR"}.get(one["side"], "GEN")
+
+
+# What the entries can be narrowed to, beside the criteria: a field of the journal or of its lines, compared with a value
+RULES = {"number": "text", "date": "date", "site": "text", "journal": "text", "type": "text", "source": "text", "reference": "text", "description": "text", "currency": "text", "account": "text", "party": "text", "amount": "amount", "line": "count"}
+SAME = {"Equal": lambda a, b: a == b, "Greater than": lambda a, b: a > b, "Less than": lambda a, b: a < b, "Different": lambda a, b: a != b}
+LONGEST = 1000
+
+
+def rules_of(given):
+    if given is None:
+        return []
+    if not isinstance(given, list) or len(given) > 20:
+        raise Refused("There can be 20 conditions at most")
+    found = []
+    for one in given:
+        one = one if isinstance(one, dict) else {}
+        field, operator = one.get("field"), one.get("operator")
+        if not isinstance(field, str) or field not in RULES:
+            raise Refused("Choose a field for each condition")
+        if not isinstance(operator, str) or operator not in SAME:
+            raise Refused("Choose an operator for each condition")
+        kind, typed = RULES[field], words(one.get("value"), "Value", 60)
+        wanted = date_of(typed, "Value", True) if kind == "date" else money(typed, "Value") if kind == "amount" else count(typed, "Value", 0, 999999999) if kind == "count" else typed.upper()
+        found.append((field, kind, SAME[operator], wanted))
+    return found
+
+
+def account_lines(self, r):
+    """The entries of an account, the oldest first, with the balance after each, and its balances by month for whole fiscal years."""
+    self.need("entries.view")
+    sites, (start, end) = self.scope(r), period(r)
+    if start > end:
+        raise Refused("The end date is before the start date")
+    account, control, party = words(r.get("account"), "Account", 20).upper(), words(r.get("control"), "Control", 20).upper(), words(r.get("party"), "Customer or supplier", 20).upper()
+    currency, source, reference = words(r.get("currency"), "Selection currency", 3).upper(), words(r.get("source"), "Source document", 40).upper(), words(r.get("reference"), "Reference", 60).upper()
+    journal, type_ = words(r.get("journal"), "Journal", 3), words(r.get("type"), "Type", 20)
+    if journal and journal not in JOURNALS:
+        raise Refused("This journal does not exist")
+    if type_ and type_ != "entry" and type_ not in KINDS:
+        raise Refused("This type does not exist")
+    mine = self.company["currency"]
+    rate = saved(self.rate_for(currency, min(end, today()))) if currency and currency != mine else UNIT
+    turn = lambda value: text(divide(value * UNIT, rate))
+    asked = count(r.get("page") or "1", "Page", 1, 999999999)
+
+    def named(code):
+        return {"code": code, "name": (self.record("accounts", code) or {}).get("name", "")}
+
+    if r.get("choices") is True:  # To choose from, before anything is asked for
+        every = self.rows(f"SELECT account,max(customer) AS party FROM entries WHERE site IN ({marks(sites)}) GROUP BY account ORDER BY account", *sites)
+        return {"accounts": [named(row["account"]) for row in every], "controls": [named(row["account"]) for row in every if row["party"]]}
+    rules, begins = rules_of(r.get("rules")), int(self.company["fiscalYearStart"][3:5]) - 1
+    at = lambda day: int(day[:4]) * 12 + int(day[5:7]) - 1
+    opening = debit = credit = 0
+    earliest = latest = ""
+    lines, accounts, controls, months = [], set(), set(), {}
+    for row in self.rows(f"SELECT entries.id,entries.number,line,entries.date,account,entries.customer AS party,debit,credit,currency,description,source,entries.site,documents.kind,json_extract(documents.payload,'$.reference') AS reference FROM entries LEFT JOIN documents ON documents.number = entries.source WHERE entries.site IN ({marks(sites)}) ORDER BY entries.date,entries.id", *sites):
+        accounts.add(row["account"])
+        if row["party"]:
+            controls.add(row["account"])
+        kind = row["kind"] or ""
+        ref = (row["reference"] or "") if kind and self.can(f"{KINDS[kind]['key']}.view") else ""
+        if (account and row["account"] != account or control and (row["account"] != control or not row["party"]) or party and row["party"] != party or source and row["source"] != source
+                or reference and reference not in ref.upper() or journal and journal_of(kind) != journal or type_ and (kind or "entry") != type_):
+            continue
+        plus, minus = saved(row["debit"]), saved(row["credit"])
+        if rules:
+            held = {**dict(row), "reference": ref, "journal": journal_of(kind), "type": kind or "entry", "amount": plus or minus}
+            if not all(same(held[field].upper() if sort == "text" else held[field], wanted) for field, sort, same, wanted in rules):
+                continue
+        month = months.setdefault(at(row["date"]), {"debit": 0, "credit": 0})
+        month["debit"] += plus
+        month["credit"] += minus
+        earliest, latest = earliest or row["date"], row["date"]
+        if row["date"] > end:
+            continue
+        if row["date"] < start:
+            opening += plus - minus
+            continue
+        debit += plus
+        credit += minus
+        balance = opening + debit - credit
+        lines.append({**{key: row[key] for key in ("id", "number", "line", "date", "account", "party")}, "debit": text(plus), "credit": text(minus), **{key: row[key] for key in ("currency", "description", "source", "site")},
+                      "kind": kind, "reference": ref, "journal": journal_of(kind), "balance": text(balance)})
+    pages = max(1, -(-len(lines) // LONGEST))
+    page = min(asked, pages)
+    shown, sides = lines[(page - 1) * LONGEST:page * LONGEST], {}
+    numbers = list(dict.fromkeys(line["number"] for line in shown))
+    # The accounts on the other side of the same journal
+    for row in self.rows(f"SELECT number,account,debit FROM entries WHERE number IN ({marks(numbers)}) ORDER BY id", *numbers):
+        sides.setdefault(row["number"], []).append(row)
+    for line in shown:
+        line["offset"] = list(dict.fromkeys(row["account"] for row in sides.get(line["number"], []) if (not row["debit"]) == (line["debit"] != text(0))))
+
+    # Every month of the fiscal years asked for, whole and also without movement, as far as there are entries
+    now = today()
+    given, top = bool(r.get("to")), max(latest, now)
+    low = (max(start, earliest) if start else earliest) if earliest else end if given else now
+    high = max(min(end, top) if given else top, low) if earliest else low
+    year_of = lambda day: at(day) - (at(day) % 12 - begins) % 12
+    held, periods = sum(month["debit"] - month["credit"] for key, month in months.items() if key < year_of(low)), []
+    for key in range(year_of(low), year_of(high) + 12):
+        month = months.get(key, {"debit": 0, "credit": 0})
+        held += month["debit"] - month["credit"]
+        periods.append({"date": f"{key // 12:04d}-{key % 12 + 1:02d}-{monthrange(key // 12, key % 12 + 1)[1]:02d}", "ledger": {"balance": text(held), "debit": text(month["debit"]), "credit": text(month["credit"])},
+                        "selected": {"balance": turn(held), "debit": turn(month["debit"]), "credit": turn(month["credit"])}})
+    who = (self.record("customers", party) or self.record("suppliers", party) or {}) if party else {}
+    return {"currency": mine, "selection": currency or mine, "limited": len(self.mine()) < len(self.all("sites")), "accounts": [named(code) for code in sorted(accounts)], "controls": [named(code) for code in sorted(controls)], "partyName": who.get("name", ""),
+            "total": len(lines), "page": page, "pages": pages, "first": (page - 1) * LONGEST, "lines": shown, "opening": text(opening), "closing": text(opening + debit - credit),
+            "ledger": {"debit": text(debit), "credit": text(credit), "balance": text(debit - credit)}, "selected": {"debit": turn(debit), "credit": turn(credit), "balance": turn(debit - credit)},
+            "periods": periods}
+
+
 def home(self, r):
     """The figures of the home page, each only for those who may see what it comes from."""
     sites, now = self.scope(r), today()
@@ -626,4 +749,4 @@ from port.notices import alerts, alerts_seen  # noqa: E402  It uses what is abov
 
 REPORTS = {"stock.list": stock_list, "stock.expiry": expiry, "stock.speed": speed, "statement": statement, "invoices.daily": daily, "events.list": activity, "alerts": alerts, "alerts.seen": alerts_seen,
            "discounts.list": discounts, "sales.table": sales_table, "sales.detail": sales_detail,
-           "aged": aged, "credit": credit, "cashiers": cashiers, "home": home, "hub": hub, "dashboard": dashboard, "waiting": waiting, "balances.currency": by_currency}
+           "aged": aged, "credit": credit, "cashiers": cashiers, "home": home, "hub": hub, "dashboard": dashboard, "waiting": waiting, "balances.currency": by_currency, "entries.account": account_lines}

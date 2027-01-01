@@ -1,5 +1,5 @@
 /* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
-/* Balance by currency: a wide table whose first columns stay, the menu of a line, and the criteria in a window. */
+/* Balance by currency and Account inquiry: a wide table whose first columns stay, the menu of a line, and the criteria in a window. */
 .cw .bb-criteria{padding-top:16px}
 .cw .bb-grid{max-height:min(70dvh,720px)}
 .cw .bb-grid :is(th,td){min-width:136px;overflow-wrap:normal;vertical-align:top}
@@ -29,7 +29,7 @@
 .application .bb-menu button:is(:hover,:focus-visible){background:#e6e9fd;color:#0010d0}
 .bb-window{box-sizing:border-box;width:min(960px,calc(100vw - 24px));max-width:none;max-height:none;margin:auto;padding:0;border:0;border-radius:12px;background:#fff;color:#191919;font:400 14px/20px OpenSans,sans-serif}
 .bb-window::backdrop{background:#0006}
-.bb-window>div{box-sizing:border-box;min-width:0;max-height:calc(100dvh - 32px);padding:16px;overflow:auto;border-radius:12px;container:sx-page/inline-size}
+.bb-window>div:not(.bb-menu){box-sizing:border-box;min-width:0;max-height:calc(100dvh - 32px);padding:16px;overflow:auto;border-radius:12px;container:sx-page/inline-size}
 .bb-window header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:8px}
 .bb-window h2{flex:1 1 200px;min-width:0;margin:0;font:700 20px/26px OpenSans,sans-serif;overflow-wrap:anywhere}
 .bb-window header>span{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -46,4 +46,25 @@
 .bb-view>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;min-width:0;padding:6px 0;border-top:1px solid #eceff1}
 .bb-view dt{min-width:0;color:#595959;overflow-wrap:anywhere}
 .bb-view dd{min-width:0;margin:0 0 0 auto;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+/* The lines of an account: the date and the document stay; the periods keep the date only. */
+.cw .bb-lines :is(th,td):nth-child(3){width:100px;min-width:100px;max-width:100px;overflow-wrap:normal}
+.cw .bb-lines :is(th,td):nth-child(4){min-width:160px}
+.cw .bb-lines :is(th,td):nth-child(n+5):nth-child(-n+7){min-width:72px}
+.cw .bb-lines :is(th,td):nth-child(8){min-width:240px;white-space:normal;overflow-wrap:anywhere}
+.cw .bb-lines td:nth-child(n+11):nth-child(-n+16){white-space:normal;overflow-wrap:anywhere}
+.cw .bb-periods{max-height:min(50dvh,480px)}
+.cw .bb-periods :is(th,td):nth-child(n+4){min-width:136px}
+.bb-arrows{display:inline-flex;flex:none}
+@container sx-page (min-width:900px){
+.cw .bb-lines :is(th,td):nth-child(4){left:176px;width:180px;min-width:180px;max-width:180px}
+.cw .bb-lines :is(th,td):nth-child(5){position:static;width:auto;min-width:72px;max-width:none}
+.cw .bb-periods :is(th,td):nth-child(n+4):nth-child(-n+5){position:static;width:auto;min-width:136px;max-width:none}}
+.bb-tools>input{box-sizing:border-box;flex:0 1 200px;min-width:0;height:32px;padding:4px 8px;border:1px solid var(--sx-icon);border-radius:4px;background:#fff;color:#191919;font:400 14px/20px OpenSans,sans-serif}
+.bb-size{flex:none;width:116px}
+.application .bb-sort{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:0;color:inherit;font:inherit;text-align:inherit;text-decoration:none;cursor:pointer}
+.application .bb-sort:is(:hover,:focus-visible){text-decoration:underline}
+.bb-pick{display:block;min-width:140px}
+.bb-wide{width:calc(100vw - 16px)}
+.bb-wide>div:not(.bb-menu){height:calc(100dvh - 16px);max-height:none}
+.cw .bb-wide .bb-grid{max-height:calc(100dvh - 190px)}
 @media print{.bb-menu,.bb-window{display:none!important}}

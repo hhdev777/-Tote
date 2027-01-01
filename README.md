@@ -64,6 +64,11 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   choices: the amounts in the exchange currency are at its rate on the end date, or today's if that is earlier; the divisor divides what is
   shown, and 0 or 1 leaves it; the filter is how the account begins, or any part where a * stands; a control is an account with customers or
   suppliers in it. There is one ledger, called Legal. Memo keeps criteria under a code, for that person only.
+- Account inquiry (`app/Account.tsx`): the entries of an account, the oldest first, with the balance after each, its balances by month and its
+  totals by whole fiscal years. It asks for an account, a control or a BP. Header and Line narrow it to conditions that must all hold. Own choices: the journal follows from the document (sales, purchases, bank and cash, or general for what was
+  entered by hand); Offset names the accounts on the other side of the same journal; the selection currency is at its rate on the end date, or
+  today's if that is earlier; what is posted is called Actual and Temporary, and cannot be changed all the same. Tax, Marking, Match letter, Matching date and Mark stay empty, as Tote
+  matches payments by order and not by entry. The Reference is shown only to those who may see its document.
 - Period closing: month by month and in order. Nothing can be dated, posted or deleted in a closed period.
 - Conversion rates (Common data): a list of start dates and rates for each currency. A quote or order takes the latest rate that has
   started and keeps it, with everything that follows from it. A new rate never changes earlier documents or reports.
