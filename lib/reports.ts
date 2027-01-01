@@ -235,7 +235,7 @@ function rulesOf(given:unknown):((row:Json)=>boolean)[]{
   return (row:Json)=>{const held=kind==='text'?String(row[field]).toUpperCase():row[field];return operator==='Equal'?held===wanted:operator==='Different'?held!==wanted:operator==='Greater than'?held>wanted:held<wanted};
  });
 }
-/** The entries of an account, the oldest first, with the balance after each, and its balances by month for whole fiscal years. */
+/** The entries of an account, the oldest first, with the balance after each, and its balances by month, in the same dates. */
 function accountLines(self:Request,r:Json):Json{
  self.need('entries.view');const sites=self.scope(r),[from,to]=period(r);if(from>to)no('The end date is before the start date');
  const account=words(r.account,'Account',20).toUpperCase(),control=words(r.control,'Control',20).toUpperCase(),party=words(r.party,'Customer or supplier',20).toUpperCase(),currency=words(r.currency,'Selection currency',3).toUpperCase(),source=words(r.source,'Source document',40).toUpperCase(),reference=words(r.reference,'Reference',60).toUpperCase();
@@ -244,14 +244,14 @@ function accountLines(self:Request,r:Json):Json{
  const named=(code:string)=>({code,name:self.record('accounts',code)?.name||''});
  if(r.choices===true){const all=self.rows(`SELECT account,max(customer) AS party FROM entries WHERE site IN (${marks(sites)}) GROUP BY account ORDER BY account`,...sites);return {accounts:all.map(row=>named(row.account)),controls:all.filter(row=>row.party).map(row=>named(row.account))}} // To choose from, before anything is asked for
  // What is shown is in the currency of the ledger, each entry at the rate of its day; the selection currency goes from the company's own amounts
- const ledger=self.ledger(r.ledger),rules=rulesOf(r.rules),byAmount=rules.length>0&&(r.rules as Json[]).some(rule=>rule.field==='amount'),begins=Number(self.company!.fiscalYearStart.slice(3,5))-1,at=(date:string)=>Number(date.slice(0,4))*12+Number(date.slice(5,7))-1;
- type Month={debit:bigint;credit:bigint;plus:bigint;minus:bigint};let opening=ZERO,debit=ZERO,credit=ZERO,ownDebit=ZERO,ownCredit=ZERO,earliest='',latest='';const lines:Json[]=[],accounts=new Set<string>(),controls=new Set<string>(),months=new Map<number,Month>(),empty=():Month=>({debit:ZERO,credit:ZERO,plus:ZERO,minus:ZERO}),debits=new Set<number>();
+ const ledger=self.ledger(r.ledger),rules=rulesOf(r.rules),byAmount=rules.length>0&&(r.rules as Json[]).some(rule=>rule.field==='amount'),at=(date:string)=>Number(date.slice(0,4))*12+Number(date.slice(5,7))-1;
+ type Month={debit:bigint;credit:bigint;plus:bigint;minus:bigint};let opening=ZERO,debit=ZERO,credit=ZERO,ownOpening=ZERO,ownDebit=ZERO,ownCredit=ZERO,earliest='',latest='';const lines:Json[]=[],accounts=new Set<string>(),controls=new Set<string>(),months=new Map<number,Month>(),empty=():Month=>({debit:ZERO,credit:ZERO,plus:ZERO,minus:ZERO}),debits=new Set<number>();
  for(const row of self.rows(`SELECT entries.id,entries.number,line,entries.date,account,entries.customer AS party,debit,credit,currency,description,source,entries.site,documents.kind,json_extract(documents.payload,'$.reference') AS reference FROM entries LEFT JOIN documents ON documents.number = entries.source WHERE entries.site IN (${marks(sites)}) ORDER BY entries.date,entries.id`,...sites)){
   accounts.add(row.account);if(row.party)controls.add(row.account);const kind=row.kind||'',ref=kind&&self.can(`${flow.kinds[kind as keyof typeof flow.kinds].key}.view`)?row.reference||'':'';
   if(account&&row.account!==account||control&&(row.account!==control||!row.party)||party&&row.party!==party||source&&row.source!==source||reference&&!ref.toUpperCase().includes(reference)||journal&&journalOf(kind)!==journal||type&&(kind||'entry')!==type)continue;
   const ownPlus=saved(row.debit),ownMinus=saved(row.credit),turned=(value:bigint)=>ledger.turn(value,row.date,row.number);if(rules.length){const held={...row,source:row.source||'',reference:ref,journal:journalOf(kind),type:kind||'entry',amount:byAmount?turned(ownPlus||ownMinus):ZERO};if(!rules.every(rule=>rule(held)))continue}
-  const plus=turned(ownPlus),minus=turned(ownMinus),key=at(row.date),month=months.get(key)||empty();month.debit+=plus;month.credit+=minus;month.plus+=ownPlus;month.minus+=ownMinus;months.set(key,month);earliest||=row.date;latest=row.date;
-  if(row.date>to)continue;if(row.date<from){opening+=plus-minus;continue}
+  earliest||=row.date;latest=row.date;if(row.date>to)continue;const plus=turned(ownPlus),minus=turned(ownMinus);if(row.date<from){opening+=plus-minus;ownOpening+=ownPlus-ownMinus;continue}
+  const key=at(row.date),month=months.get(key)||empty();month.debit+=plus;month.credit+=minus;month.plus+=ownPlus;month.minus+=ownMinus;months.set(key,month);
   debit+=plus;credit+=minus;ownDebit+=ownPlus;ownCredit+=ownMinus;if(ownPlus!==ZERO)debits.add(Number(row.id));const balance=opening+debit-credit;
   lines.push({id:row.id,number:row.number,line:row.line,date:row.date,account:row.account,party:row.party,debit:text(plus),credit:text(minus),currency:row.currency,description:row.description,source:row.source,site:row.site,kind,reference:ref,journal:journalOf(kind),balance:text(balance)});
  }
@@ -259,10 +259,10 @@ function accountLines(self:Request,r:Json):Json{
  // The accounts on the other side of the same journal
  for(const row of self.rows(`SELECT number,account,debit FROM entries WHERE number IN (${marks(numbers)}) ORDER BY id`,...numbers)){const all=sides.get(row.number)||[];all.push(row);sides.set(row.number,all)}
  for(const line of shown)line.offset=[...new Set((sides.get(line.number)||[]).filter(row=>!row.debit===debits.has(Number(line.id))).map(row=>row.account))];
- // Every month of the fiscal years asked for, whole and also without movement, as far as there are entries
- const now=today(),asked_=r.to?to:now,top=latest>now?latest:now,low=earliest&&from?from>earliest?from:earliest:earliest||asked_,high=earliest?[r.to&&to<top?to:top,low].sort(least)[1]:low,yearOf=(date:string)=>at(date)-(at(date)%12-begins+12)%12,start=yearOf(low),end=yearOf(high)+11,periods:Json[]=[];
- let held=ZERO,ownHeld=ZERO;for(const [key,month] of months)if(key<start){held+=month.debit-month.credit;ownHeld+=month.plus-month.minus}
- for(let key=start;key<=end;key++){const month=months.get(key)||empty();held+=month.debit-month.credit;ownHeld+=month.plus-month.minus;periods.push({date:new Date(Date.UTC(Math.floor(key/12),key%12+1,0)).toISOString().slice(0,10),ledger:{balance:text(held),debit:text(month.debit),credit:text(month.credit)},selected:{balance:turn(ownHeld),debit:turn(month.plus),credit:turn(month.minus)}})}
+ // The months of the dates asked for and nothing outside them, also without movement, from the first entry on
+ const now=today(),asked_=r.to?to:now,top=latest>now?latest:now,first_=from>earliest?from:earliest||asked_,low=r.to&&first_>to?to:first_,high=r.to?to:top>low?top:low,start=at(low),end=Math.min(at(high),Math.max(at(low),at(top))),periods:Json[]=[];
+ let held=opening,ownHeld=ownOpening;
+ for(let key=start;key<=end;key++){const month=months.get(key)||empty();held+=month.debit-month.credit;ownHeld+=month.plus-month.minus;const last=new Date(Date.UTC(Math.floor(key/12),key%12+1,0)).toISOString().slice(0,10);periods.push({date:last>to?to:last,ledger:{balance:text(held),debit:text(month.debit),credit:text(month.credit)},selected:{balance:turn(ownHeld),debit:turn(month.plus),credit:turn(month.minus)}})}
  return {currency:ledger.code,selection:currency||own_,limited:self.mine().length<self.all('sites').length,accounts:[...accounts].sort(least).map(named),controls:[...controls].sort(least).map(named),partyName:party?(self.record('customers',party)||self.record('suppliers',party))?.name||'':'',
   total:lines.length,page,pages,first:(page-1)*LONGEST,lines:shown,opening:text(opening),closing:text(opening+debit-credit),ledger:{debit:text(debit),credit:text(credit),balance:text(debit-credit)},selected:{debit:turn(ownDebit),credit:turn(ownCredit),balance:turn(ownDebit-ownCredit)},
   periods};

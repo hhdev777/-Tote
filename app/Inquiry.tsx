@@ -2,12 +2,22 @@
 'use client';
 import {useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {api,useSave,useSession,type Boot} from './api';
-import {Choice,Group,Table,Text} from './parts';
+import {Choice,Group,None,Table,Text} from './parts';
 import {ArrowDown,ArrowDownToLine,ArrowUp,ArrowUpToLine,Maximize,Menu,X} from './ToteIcons';
 import './balance.css';
 
-/** The first day of the fiscal year we are in: where the pages on accounts start, up to today. */
+/** The same day 12 months ago, or the last of that month: where the inquiries start. */
+export const yearAgo=()=>{const now=new Date(),then=new Date(now.getFullYear()-1,now.getMonth(),Math.min(now.getDate(),new Date(now.getFullYear()-1,now.getMonth()+1,0).getDate()),12);return then.toLocaleDateString('sv-SE')};
+/** The first day of the fiscal year we are in: where the income statement starts. */
 export const yearStart=(boot:Boot)=>{const [date,month]=String(boot.company!.fiscalYearStart).split('/'),now=new Date().toLocaleDateString('sv-SE'),year=Number(now.slice(0,4)),start=`${year}-${month}-${date}`;return start<=now?start:`${year-1}-${month}-${date}`};
+/** A date, a branch or a ledger that is changed is searched for by itself, once the date is whole and nothing else is loading. */
+export function useChosen(chosen:Record<string,string>,shown:Record<string,string>|undefined,busy:boolean,search:()=>void){
+ const key=JSON.stringify(chosen),held=shown&&JSON.stringify(Object.fromEntries(Object.keys(chosen).map(one=>[one,shown[one]]))),tried=useRef(key),run=useRef(search);run.current=search;
+ useEffect(()=>{
+  const {from='',to=''}=chosen;if(busy||key===held||key===tried.current||[from,to].some(date=>date&&!/^(19|2\d)/.test(date))||from&&to&&from>to)return;
+  const timer=setTimeout(()=>{tried.current=key;run.current()},500);return()=>clearTimeout(timer);
+ },[key,held,busy]);
+}
 /** What was chosen on a page on accounts and goes along to the next one: also what was changed there without a new search. */
 const ALONG=['site','ledgerType','local','currency','from','to'] as const;
 export const along=(chosen:{get:(key:string)=>string|null|undefined})=>Object.fromEntries(ALONG.map(key=>[key,chosen.get(key)||'']).filter(one=>one[1])) as Record<string,string>;
@@ -62,15 +72,15 @@ export const Arrows=({of,runs}:{of:string;runs:((()=>void)|undefined)[]})=><span
 export type GridColumn<T>=[label:string,show:(row:T)=>string,right?:boolean];
 const SIZES=[5,10,15,20,25,50,75,100,150,200,500,1000],asDate=(text:string)=>text.split('/').reverse().join('-');
 /** The lines of an inquiry: searched, put in order by a column, so many at a time, or over the whole screen. What is not here yet is asked for when it is needed. */
-export function Grid<T>({label,kind,columns,rows,total,start,onRest,items,cell}:{label:string;kind:string;columns:GridColumn<T>[];rows:T[];/** With those that are not here yet. */total:number;/** Lines at a time. */start:number;onRest?:()=>void;items:(row:T)=>[string,()=>void][];cell:(column:GridColumn<T>,row:T)=>ReactNode}){
+export function Grid<T>({label,kind,columns,rows,total,start,onRest,items,cell,empty='Nothing was found.'}:{/** What it says without lines. */empty?:string;label:string;kind:string;columns:GridColumn<T>[];rows:T[];/** With those that are not here yet. */total:number;/** Lines at a time. */start:number;onRest?:()=>void;items:(row:T)=>[string,()=>void][];cell:(column:GridColumn<T>,row:T)=>ReactNode}){
  const [find,setFind]=useState(''),[order,setOrder]=useState<{at:number;down:boolean}|null>(null),[size,setSize]=useState(start),[page,setPage]=useState(0),[full,setFull]=useState(false),{menu,setMenu,act}=useLineMenu<T>(),sought=find.trim().toLowerCase(),sorted=order&&columns[order.at];
  let found=sought?rows.filter(row=>columns.some(column=>column[1](row).toLowerCase().includes(sought))):rows;
  if(sorted){const [name,show,right]=sorted,key=(row:T)=>/date/i.test(name)?asDate(show(row)):show(row),number=(text:string)=>text?Number(text.replaceAll(',','')):-Infinity;found=found.map((row,at)=>({row,at,key:key(row)})).sort((a,b)=>{const way=right?number(a.key)-number(b.key)||0:a.key.localeCompare(b.key,undefined,{numeric:true});return (order.down?-way:way)||a.at-b.at}).map(one=>one.row)}
  const narrowed=!!sought||!!order,count=sought?found.length:Math.max(total,found.length),pages=Math.max(1,Math.ceil(count/size)),now=Math.min(page,pages-1),shown=found.slice(now*size,(now+1)*size),short=rows.length<total&&(narrowed||(now+1)*size>rows.length);
  useEffect(()=>{if(short)onRest?.()},[short]);const to=(next:number)=>next>=0&&next<pages&&next!==now?()=>setPage(next):undefined;
  const body=<><div className="sx-tools cw-count bb-tools"><input type="search" aria-label={`Search in ${label}`} placeholder="Search" value={find} onChange={event=>{setFind(event.target.value);setPage(0)}}/><span className="bb-size"><Choice bare must label={`Lines to show in ${label}`} options={SIZES.map(one=>[String(one),`${one} lines`])} value={String(size)} onChange={value=>{setSize(Number(value));setPage(0)}}/></span><span className="sx-results" role="status">{short?'Loading…':count>shown.length&&shown.length?`${now*size+1} to ${now*size+shown.length} of ${count} Results`:`${count} ${count===1?'Result':'Results'}`}</span>{pages>1&&<Arrows of="page" runs={[to(0),to(now-1),to(now+1),to(pages-1)]}/>}{!full&&<button type="button" className="sx-icon" aria-label={`Full screen: ${label}`} title="Full screen" onClick={()=>setFull(true)}><Maximize size={16}/></button>}</div>
-  {shown.length?<div className={`sx-grid bb-grid bb-${kind}`} tabIndex={0} role="region" aria-label={label}><table><thead><tr><th className="cw-index" aria-label="Line"/><th className="bb-act" aria-label="Actions"/>{columns.map(([name,,right],at)=><th key={at} className={right?'sx-number':undefined} aria-sort={order?.at===at?order.down?'descending':'ascending':undefined}><button type="button" className="bb-sort" title={`Put in order by ${name}`} onClick={()=>{setOrder(order?.at!==at?{at,down:false}:order.down?null:{at,down:true});setPage(0)}}>{name}{order?.at===at&&(order.down?<ArrowDown size={12}/>:<ArrowUp size={12}/>)}</button></th>)}</tr></thead>
-   <tbody>{shown.map((row,at)=><tr key={now*size+at}><td className="cw-index">{now*size+at+1}</td><td className="bb-act">{act(row,`line ${now*size+at+1}`)}</td>{columns.map((one,at)=><td key={at} className={one[2]?'sx-number':undefined} title={one[1](row)||undefined}>{cell(one,row)}</td>)}</tr>)}</tbody></table></div>:<p className="cw-note">{short?'Loading…':'Nothing was found.'}</p>}</>,over=menu&&<LineMenu menu={menu} close={()=>setMenu(null)} items={items(menu.line)}/>;
+  <div className={`sx-grid bb-grid bb-${kind}`} tabIndex={0} role="region" aria-label={label}><table><thead><tr><th className="cw-index" aria-label="Line"/><th className="bb-act" aria-label="Actions"/>{columns.map(([name,,right],at)=><th key={at} className={right?'sx-number':undefined} aria-sort={order?.at===at?order.down?'descending':'ascending':undefined}><button type="button" className="bb-sort" title={`Put in order by ${name}`} onClick={()=>{setOrder(order?.at!==at?{at,down:false}:order.down?null:{at,down:true});setPage(0)}}>{name}{order?.at===at&&(order.down?<ArrowDown size={12}/>:<ArrowUp size={12}/>)}</button></th>)}</tr></thead>
+   <tbody>{!shown.length&&<None span={columns.length+2} text={short?'Loading…':sought?'Nothing was found.':empty}/>}{shown.map((row,at)=><tr key={now*size+at}><td className="cw-index">{now*size+at+1}</td><td className="bb-act">{act(row,`line ${now*size+at+1}`)}</td>{columns.map((one,at)=><td key={at} className={one[2]?'sx-number':undefined} title={one[1](row)||undefined}>{cell(one,row)}</td>)}</tr>)}</tbody></table></div></>,over=menu&&<LineMenu menu={menu} close={()=>setMenu(null)} items={items(menu.line)}/>;
  return full?<Window title={label} wide over={over} onClose={()=>setFull(false)}>{body}</Window>:<>{body}{over}</>
 }
 export type Rule={field:string;operator:string;value:string};

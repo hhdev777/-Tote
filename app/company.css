@@ -51,6 +51,8 @@
 .cw .cw-suggest{margin-top:8px}
 .cw-foot{display:flex;justify-content:flex-end;padding-bottom:16px}
 .cw .sx-grid td{padding:2px 8px}
+.cw .cw-none td[colspan]{max-width:none;padding:12px 8px;color:var(--sx-soft);text-align:left}
+.cw-none span{position:sticky;left:8px;display:inline-block}
 .cw .sx-grid th{padding:4px 8px}
 .cw .sx-grid :is(th,td).sx-number{text-align:right}
 .cw .cw-cell{width:140px;height:25px;padding:0 6px;border:1px solid var(--sx-icon);border-radius:4px;background:#fff;text-align:right}

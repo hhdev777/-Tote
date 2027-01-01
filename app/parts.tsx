@@ -58,8 +58,9 @@ export function Tick({label,checked,onChange,help,off}:{label:string;checked:boo
 export const PAGE=100,turn=(page:number,count:number,go:(page:number)=>void):Button[]=>[{label:'Back',off:page<1,run:()=>go(page-1)},{label:'Next',off:(page+1)*PAGE>=count,run:()=>go(page+1)}];
 export type Column<T>={label:string;right?:boolean;show:(row:T,at:number)=>ReactNode;/** Its text on hover, when it may be cut. */title?:(row:T)=>string};
 /** A table that scrolls inside its own box, with numbered lines. */
+/** What an empty table says, under its headings. */
+export const None=({span,text}:{span:number;text:string})=><tr className="cw-none"><td colSpan={span}><span>{text||'No lines.'}</span></td></tr>;
 export function Table<T>({label,columns,rows,empty,bare,onRemove}:{/** Without the number of lines. */bare?:boolean;label:string;columns:Column<T>[];rows:T[];empty:string;onRemove?:(at:number)=>void}){
- if(!rows.length)return <p className="cw-note">{empty}</p>;
  return <>{!bare&&<div className="sx-tools cw-count"><span className="sx-results" role="status">{rows.length} {rows.length===1?'Result':'Results'}</span></div>}<div className="sx-grid" tabIndex={0} role="region" aria-label={label}><table><thead><tr><th className="cw-index" aria-label="Line"/>{columns.map((column,i)=><th key={i} className={column.right?'sx-number':undefined}>{column.label}</th>)}{onRemove&&<th aria-label="Remove"/>}</tr></thead>
-  <tbody>{rows.map((row,at)=><tr key={at}><td className="cw-index">{at+1}</td>{columns.map((column,i)=><td key={i} className={column.right?'sx-number':undefined} title={column.title?.(row)}>{column.show(row,at)}</td>)}{onRemove&&<td><button type="button" className="cw-remove" aria-label={`Remove line ${at+1}`} disabled={rows.length===1} onClick={()=>onRemove(at)}><X size={12}/></button></td>}</tr>)}</tbody></table></div></>
+  <tbody>{!rows.length&&<None span={columns.length+(onRemove?2:1)} text={empty}/>}{rows.map((row,at)=><tr key={at}><td className="cw-index">{at+1}</td>{columns.map((column,i)=><td key={i} className={column.right?'sx-number':undefined} title={column.title?.(row)}>{column.show(row,at)}</td>)}{onRemove&&<td><button type="button" className="cw-remove" aria-label={`Remove line ${at+1}`} disabled={rows.length===1} onClick={()=>onRemove(at)}><X size={12}/></button></td>}</tr>)}</tbody></table></div></>
 }

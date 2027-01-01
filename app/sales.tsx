@@ -9,6 +9,7 @@ import {ArrowDown,ArrowUp,ChevronLeft,X} from './ToteIcons';
 import './ceo.css';
 import './home.css';
 import './sales.css';
+import {None} from './parts';
 
 // What the home page, the board, the overview, the weekly brief and the map share: asking for figures, dates, and how they are drawn
 export type Sum={net:string;quantity:string;invoices:number;customers:number};
@@ -103,9 +104,8 @@ export type Col={label:string;right?:boolean;/** Left out first where there is l
 /** Rows in order of sales; each opens what is behind it, and each heading sorts. */
 export function League({rows,of,cols,onOpen,few=8,name,none='Nothing was sold here.'}:{rows:Line[];of:string;cols:Col[];onOpen?:(row:Line)=>void;few?:number;name:(row:Line,at:number)=>ReactNode;none?:string}){
  const [all,setAll]=useState(false),[sort,setSort]=useState<[string,number]|null>(null),by=sort&&cols.find(col=>col.label===sort[0]),sorted=by?.value?[...rows].sort((a,b)=>{const [x,y]=[by.value!(a),by.value!(b)];return (x<y?-1:x>y?1:0)*sort![1]}):rows,shown=all?sorted:sorted.slice(0,few);
- if(!rows.length)return <p className="cw-note">{none}</p>;
  return <><div className="sa-table"><table><thead><tr><th className="sa-rank">#</th><th>{of}</th>{cols.map(col=><th key={col.label} className={[col.right&&'sa-n',col.spare&&'sa-spare'].filter(Boolean).join(' ')||undefined} aria-sort={sort?.[0]===col.label?sort[1]>0?'ascending':'descending':undefined}>{col.value?<button type="button" onClick={()=>setSort(sort?.[0]===col.label?[col.label,-sort[1]]:[col.label,-1])}>{col.label}</button>:col.label}</th>)}</tr></thead>
-  <tbody>{shown.map((row,at)=><tr key={row.key} className={onOpen?'sa-open':undefined} onClick={onOpen&&(()=>onOpen(row))}><td className="sa-rank">{at+1}</td><th scope="row">{onOpen?<button type="button" onClick={event=>{event.stopPropagation();onOpen(row)}}>{name(row,at)}</button>:name(row,at)}</th>{cols.map(col=><td key={col.label} className={[col.right&&'sa-n',col.spare&&'sa-spare'].filter(Boolean).join(' ')||undefined}>{col.show(row,at)}</td>)}</tr>)}</tbody></table></div>
+  <tbody>{!rows.length&&<None span={cols.length+2} text={none}/>}{shown.map((row,at)=><tr key={row.key} className={onOpen?'sa-open':undefined} onClick={onOpen&&(()=>onOpen(row))}><td className="sa-rank">{at+1}</td><th scope="row">{onOpen?<button type="button" onClick={event=>{event.stopPropagation();onOpen(row)}}>{name(row,at)}</button>:name(row,at)}</th>{cols.map(col=><td key={col.label} className={[col.right&&'sa-n',col.spare&&'sa-spare'].filter(Boolean).join(' ')||undefined}>{col.show(row,at)}</td>)}</tr>)}</tbody></table></div>
   {rows.length>few&&<button type="button" className="ct-more" onClick={()=>setAll(!all)}>{all?'Show fewer':`Show all ${rows.length}`}</button>}</>
 }
 
