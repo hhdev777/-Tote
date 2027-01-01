@@ -207,7 +207,10 @@ export class Request{
   if(typeof given!=='string'||!matches(given.slice(0,1000),this.row('SELECT password FROM users WHERE id = ?',id)!.password)){this.guessed=key;no(wrong)}
  }
  run(r:Json,token:string,caller:Caller):Reply{
-  this.session=token?digest(token):'';if(r.as!==undefined)return this.look(r,token);const reply=this.answer(r,token,caller),action=r.action;
+  this.session=token?digest(token):'';
+  // Who is signed in already, and what a phone asks for its notifications, is turned away over a VPN like a sign-in. The session stays, for when it is off
+  if(!['signin','signin.link','signout'].includes(r.action)){const device=r.action==='device.read'||r.action==='device.do';this.user=token?this.signedIn(token):null;const shut=(this.user||device)&&this.overVpn(caller,this.user?.username||'','Blocked Tote over a VPN');if(shut)return shut;this.user=null}
+  if(r.as!==undefined)return this.look(r,token);const reply=this.answer(r,token,caller),action=r.action;
   if(reply.status!==200&&(action==='signin'||action==='signin.link')){
    const who=action==='signin'&&typeof r.username==='string'?this.row('SELECT username,name FROM users WHERE username = ?',r.username.trim().toLowerCase().slice(0,100)):undefined; // An unknown name is not kept: it may be a password typed in the wrong place
    if(reply.status!==429)act(this,caller,action==='signin'?'Sign-in refused':'Link refused','','',who?{username:who.username,name:who.name}:{username:'',name:'Unknown'});if(reply.status===429)sign(this,caller,'Guesses passwords',who?.username||'');
@@ -364,10 +367,10 @@ export class Request{
   const blocked=this.overVpn(caller,username);if(blocked)return blocked;
   this.set('DELETE FROM failures WHERE username = ?',here);this.user=person(found);return {status:200,body:this.boot(),token:this.open(found.id,r.remember===true?REMEMBER_SECONDS:SESSION_SECONDS)};
  }
- /** A sign-in over a VPN or datacenter is turned away, so nobody hides where they come from. The owner's own marked devices and this computer get through, and TOTE_VPN_OFF lifts it. */
- private overVpn(caller:Caller,username:string):Reply|undefined{
+ /** A sign-in or any other request over a VPN or datacenter is turned away, so nobody hides where they come from. The owner's own marked devices and this computer get through, and TOTE_VPN_OFF lifts it. */
+ private overVpn(caller:Caller,username:string,what='Blocked a sign-in over a VPN'):Reply|undefined{
   if(process.env.TOTE_VPN_OFF==='1'||caller.ip==='127.0.0.1'||caller.ip==='Unknown'||(caller.own&&this.row('SELECT 1 AS n FROM mine WHERE key = ?',digest(caller.own)))||!datacenter(caller.ip))return undefined;
-  sign(this,caller,'Blocked a sign-in over a VPN',username);return {status:403,body:{error:'Tote cannot be opened over a VPN or anonymiser. Turn it off and sign in again.'}};
+  sign(this,caller,what,username);return {status:403,body:{error:'Tote cannot be opened over a VPN or anonymiser. Turn it off and try again.',vpn:true}};
  }
  private find(id:unknown):User{const found=Number.isInteger(id)?this.row('SELECT * FROM users WHERE id = ?',id):undefined;return found?person(found):no('This user does not exist',404)}
  /** Adds a user, or changes the one with this id. An empty password keeps the present one. */

@@ -502,6 +502,13 @@ class Request:
 
     def run(self, r, token, caller):
         self.session = digest(token) if token else ""
+        # Who is signed in already, and what a phone asks for its notifications, is turned away over a VPN like a sign-in. The session stays, for when it is off
+        if r.get("action") not in ("signin", "signin.link", "signout"):
+            self.user = self.signed_in(token) if token else None
+            shut = (self.user or r.get("action") in ("device.read", "device.do")) and self.over_vpn(caller, self.user["username"] if self.user else "", "Blocked Tote over a VPN")
+            if shut:
+                return shut
+            self.user = None
         if "as" in r:
             return self.look(r, token)
         reply, action = self.answer(r, token, caller), r.get("action")
@@ -821,12 +828,12 @@ class Request:
         self.user = person(found)
         return 200, self.boot(), self.open(found["id"], REMEMBER_SECONDS if r.get("remember") is True else SESSION_SECONDS)
 
-    def over_vpn(self, caller, username):
-        """A sign-in over a VPN or datacenter is turned away, so nobody hides where they come from. The owner's own marked devices and this computer get through, and TOTE_VPN_OFF lifts it."""
+    def over_vpn(self, caller, username, what="Blocked a sign-in over a VPN"):
+        """A sign-in or any other request over a VPN or datacenter is turned away, so nobody hides where they come from. The owner's own marked devices and this computer get through, and TOTE_VPN_OFF lifts it."""
         if os.environ.get("TOTE_VPN_OFF") == "1" or caller["ip"] in ("127.0.0.1", "Unknown") or (caller.get("own") and self.row("SELECT 1 AS n FROM mine WHERE key = ?", digest(caller["own"]))) or not watch.datacenter(caller["ip"]):
             return None
-        watch.sign(self, caller, "Blocked a sign-in over a VPN", username)
-        return 403, {"error": "Tote cannot be opened over a VPN or anonymiser. Turn it off and sign in again."}, None
+        watch.sign(self, caller, what, username)
+        return 403, {"error": "Tote cannot be opened over a VPN or anonymiser. Turn it off and try again.", "vpn": True}, None
 
     def find(self, user):
         found = self.row("SELECT * FROM users WHERE id = ?", user) if whole(user) else None

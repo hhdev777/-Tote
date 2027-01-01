@@ -148,7 +148,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   password asked for inside the app. A changed password ends the other sessions, devices and the temporary link.
 - The browser runs only the scripts Tote was built with (`script-src` with their digests). From outside, nobody can create the company or clear
   everything: that is done on the computer Tote runs on. With `TOTE_MAIL_HOST` set (required on the internet), the mail password goes to that server only.
-- **No VPNs.** A sign-in from a VPN or datacenter network is turned away, so nobody signs in from behind a hidden location. The list of such
+- **No VPNs.** A sign-in from a VPN or datacenter network is turned away, and so is every request of who is signed in already, until the VPN
+  is off: nobody works from behind a hidden location. The list of such
   networks is `lib/networks.json`; refresh it now and then with `node scripts/networks.mjs`. This computer and the owner's own marked devices
   are never turned away, and `TOTE_VPN_OFF=1` lifts the block if it ever gets in the way. A VPN that comes out through an ordinary home
   connection is not caught; this stops the common ones, not every one.

@@ -124,6 +124,10 @@ async function flow(app,keys){
   const admin=(await from('198.51.100.9','signin',{username:'admin',password:keys.admin})).set.split(',').map(one=>one.split(';')[0]).filter(Boolean).join('; ');
   const ownKey=/tote_session_own=([0-9a-f]{64})/.exec((await from('198.51.100.9','log.mine',{},admin)).set)?.[1];
   assert.ok(ownKey,'The owner marked this device');assert.equal((await from('198.18.5.5','signin',{username:'cashier',password:keys.other},'tote_session_own='+ownKey)).status,200,"The owner's own device is let in over a VPN");
+  // Who is signed in and then turns a VPN on is shut out of everything until it is off, and is still signed in then
+  for(const [action,rest] of [['boot',{}],['accounts.list',{}],['boot',{as:'cashier'}],['alerts',{}]]){const shut=await from('198.18.5.5',action,rest,admin);assert.deepEqual([shut.status,shut.body.vpn,Object.keys(shut.body).length],[403,true,2],action);assert.match(shut.body.error,/VPN/)}
+  assert.equal((await from('198.18.5.5','device.read',{key:'x'})).status,403);assert.equal((await from('198.51.100.9','boot',{},admin)).body.state,'ready');assert.equal((await from('198.18.5.5','boot',{},admin+'; tote_session_own='+ownKey)).status,200);assert.equal((await from('198.18.5.5','boot')).body.state,'signin');checks+=9;
+  assert.ok(db(open=>open.prepare("SELECT COUNT(*) AS n FROM signs WHERE what = 'Blocked Tote over a VPN'").get().n)>=1);
   const link=(await from('198.51.100.9','links.make',{user:people.cashier.id,days:'3'},admin)).body;assert.equal((await from('198.18.5.5','signin.link',{link:link.token})).status,403,'A link over a VPN is turned away too');assert.equal((await from('198.51.100.9','signin.link',{link:link.token})).status,200);
   assert.ok(db(open=>open.prepare("SELECT COUNT(*) AS n FROM signs WHERE what = 'Blocked a sign-in over a VPN'").get().n)>=2,'The block is written to the log, one row per address');
   db(open=>{for(const table of ['visits','acts','signs','mine'])open.prepare(`DELETE FROM ${table} WHERE id > ?`).run(was[table])},true); // wipe every log row this block made, so the later checks compare the two versions on the same rows
