@@ -111,6 +111,15 @@ def words(value, name, limit, required=False):
     return clean
 
 
+def phone(value, name="Phone"):
+    """A phone number: 10 digits. The 0 in front is not kept, and spaces, dots, dashes and brackets are not either."""
+    given = words(value, name, 40)
+    clean = re.sub(r"[ ().-]", "", given).removeprefix("0")
+    if given and not re.fullmatch(r"[1-9][0-9]{9}", clean):
+        raise Refused(f"{name} must have 10 digits, without the 0 in front, such as 9099000000")
+    return clean
+
+
 def mail(value):
     clean = words(value, "Email", 120)
     if clean and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", clean):
@@ -242,10 +251,10 @@ def company_of(given):
 
     return {
         "name": words(given.get("name"), "Company name", 80, True), "legalName": words(given.get("legalName"), "Legal name", 120, True),
-        "logo": logo_of(given.get("logo")), "address": words(given.get("address"), "Address", 300), "phone": words(given.get("phone"), "Phone", 40),
+        "logo": logo_of(given.get("logo")), "address": words(given.get("address"), "Address", 300), "phone": phone(given.get("phone")),
         "email": mail(given.get("email")), "registrationNumber": words(given.get("registrationNumber"), "Registration number", 40),
-        "taxNumber": words(given.get("taxNumber"), "Tax number", 40), "website": words(given.get("website"), "Website", 120), "installPhone": words(given.get("installPhone"), "Phone for installation", 40),
-        "deliveryPhone": words(given.get("deliveryPhone"), "Phone for delivery", 40), "supportPhone": words(given.get("supportPhone"), "Phone for complaints", 80), "invoiceTerms": words(given["invoiceTerms"], "Text at the foot of invoices", 1000) if "invoiceTerms" in given else INVOICE_TERMS, "country": country, "currency": currency, "fiscalYearStart": start, "site": site,
+        "taxNumber": words(given.get("taxNumber"), "Tax number", 40), "website": words(given.get("website"), "Website", 120), "installPhone": phone(given.get("installPhone"), "Phone for installation"),
+        "deliveryPhone": phone(given.get("deliveryPhone"), "Phone for delivery"), "supportPhone": phone(given.get("supportPhone"), "Phone for complaints"), "invoiceTerms": words(given["invoiceTerms"], "Text at the foot of invoices", 1000) if "invoiceTerms" in given else INVOICE_TERMS, "country": country, "currency": currency, "fiscalYearStart": start, "site": site,
         "headOffice": words(given.get("headOffice"), "Head office", 5).upper(), "siteName": words(given.get("siteName"), "Site name", 80, True), "prefixes": prefixes, "expiryDays": count(given.get("expiryDays") or "90", "Days of warning before expiry", 1, 3650),
         **{key: account(key, name) for key, name in ACCOUNTS.items()}, "mail": mail_of(obj(given.get("mail") or {}, "Email")),
     }
@@ -1062,7 +1071,7 @@ class Request:
         if not is_new and not before:
             raise Refused(f"{what} {key} does not exist", 404)
         if table in ("customers", "suppliers"):
-            record |= {"phone": words(given.get("phone"), "Phone", 40), "email": mail(given.get("email")), "address": words(given.get("address"), "Address", 300),
+            record |= {"phone": phone(given.get("phone")), "email": mail(given.get("email")), "address": words(given.get("address"), "Address", 300),
                        "taxNumber": words(given.get("taxNumber"), "Tax number", 40), "taxRule": self.optional(given.get("taxRule"), "Tax rule")}
             before_terms = {"terms": "", **({"credit": "Free", "limit": text(0)} if table == "customers" else {}), **{key: before[key] for key in ("terms", "credit", "limit") if before and key in before}}
             terms = {"terms": self.optional(given.get("terms", before_terms["terms"]), "Payment term")}
@@ -1128,7 +1137,7 @@ class Request:
                 raise Refused("Branch code can have 1 to 5 letters or digits")
             if key == self.company["site"] and not record["active"]:
                 raise Refused("The first branch stays active")
-            record |= {"region": words(given.get("region"), "Region", 40) or record["name"][:40], "address": words(given.get("address"), "Address", 300), "phone": words(given.get("phone"), "Phone", 40)}
+            record |= {"region": words(given.get("region"), "Region", 40) or record["name"][:40], "address": words(given.get("address"), "Address", 300), "phone": phone(given.get("phone"))}
         if table in COLORED:
             record["color"] = self.color_for(table, record, before, given)
         self.db.execute(f"INSERT INTO {table} VALUES (?, ?) ON CONFLICT(code) DO UPDATE SET payload = excluded.payload", (key, dump(record)))
@@ -1363,6 +1372,8 @@ class Request:
             value = given[key] if given.get(key) is not None else before.get(key) or ""
             if type == ["date"]:
                 value = date_of(value, label)
+            elif type == ["phone"]:
+                value = phone(value, label)
             elif type == ["yes"]:
                 if value not in ("", "Yes", "No"):
                     raise Refused(f"{label}: choose Yes or No")

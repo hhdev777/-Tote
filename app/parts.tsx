@@ -42,6 +42,7 @@ const Head=({label,required}:Common)=><span className="sf-label"><span title={la
 const Help=({help}:{help?:string})=>help?<small className="cw-help">{help}</small>:null;
 const size=(width=240)=>({'--w':width+'px'} as React.CSSProperties);
 export function Text({value,onChange,type='text',placeholder,number,complete='off',limit,...rest}:Common&{value:string;onChange?:(value:string)=>void;type?:string;placeholder?:string;number?:boolean;complete?:string;limit?:number}){
+ if(type==='tel'&&onChange){const put=onChange,digits=value.length;onChange=text=>put(text.replace(/\D/g,'').replace(/^0+/,''));rest.help=digits&&digits!==10?`${digits} ${digits===1?'digit':'digits'}. It must be 10.`:rest.help||'10 digits, without the 0'}
  return <label className={'sf-field'+(number?' sf-number':'')+(onChange?'':' sf-readonly')} style={size(rest.width)}><Head {...rest}/><span className="sf-box"><input type={type==='date'&&!onChange?'text':type} value={type==='date'&&!onChange?value.split('-').reverse().join('/'):value} title={type==='password'?undefined:value||undefined} readOnly={!onChange} required={rest.required} maxLength={limit} placeholder={placeholder} autoComplete={complete} inputMode={number?'decimal':undefined} onChange={event=>onChange?.(event.target.value)}/></span><Help help={rest.help}/></label>
 }
 export function Memo({value,onChange,limit,...rest}:Common&{value:string;onChange:(value:string)=>void;limit?:number}){

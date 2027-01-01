@@ -77,6 +77,8 @@ export function words(value:unknown,name:string,max:number,required=false):strin
  if([...clean].length>max)no(`${name} can have at most ${max} characters`);
  return clean;
 }
+/** A phone number: 10 digits. The 0 in front is not kept, and spaces, dots, dashes and brackets are not either. */
+export const phone=(value:unknown,name='Phone')=>{const given=words(value,name,40),clean=given.replace(/[ ().-]/g,'').replace(/^0/,'');if(given&&!/^[1-9][0-9]{9}$/.test(clean))no(`${name} must have 10 digits, without the 0 in front, such as 9099000000`);return clean};
 export const mail=(value:unknown)=>{const clean=words(value,'Email',120);if(clean&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean))no('Email is not valid');return clean};
 function code(value:unknown,name:string):string{const clean=words(value,name,20,true).toUpperCase();if(!CODE.test(clean))no(`${name} can have letters, digits, - and _ only`);return clean}
 const object=(value:unknown,name:string):Json=>value&&typeof value==='object'&&!Array.isArray(value)?value as Json:no(`${name} is missing`);
@@ -126,8 +128,8 @@ function companyOf(given:Json):Json{
  if(new Set(Object.values(prefixes)).size!==PREFIXES.length)no('Every number prefix must be different');
  const account=(value:unknown,name:string)=>{const clean=words(value,name,20).toUpperCase();if(clean&&!ACCOUNT.test(clean))no(`${name} can have letters and digits only`);return clean};
  return {name:words(given.name,'Company name',80,true),legalName:words(given.legalName,'Legal name',120,true),logo:logoOf(given.logo),
-  address:words(given.address,'Address',300),phone:words(given.phone,'Phone',40),email:mail(given.email),registrationNumber:words(given.registrationNumber,'Registration number',40),
-  taxNumber:words(given.taxNumber,'Tax number',40),website:words(given.website,'Website',120),installPhone:words(given.installPhone,'Phone for installation',40),deliveryPhone:words(given.deliveryPhone,'Phone for delivery',40),supportPhone:words(given.supportPhone,'Phone for complaints',80),invoiceTerms:given.invoiceTerms===undefined?profile.invoiceTerms:words(given.invoiceTerms,'Text at the foot of invoices',1000),
+  address:words(given.address,'Address',300),phone:phone(given.phone),email:mail(given.email),registrationNumber:words(given.registrationNumber,'Registration number',40),
+  taxNumber:words(given.taxNumber,'Tax number',40),website:words(given.website,'Website',120),installPhone:phone(given.installPhone,'Phone for installation'),deliveryPhone:phone(given.deliveryPhone,'Phone for delivery'),supportPhone:phone(given.supportPhone,'Phone for complaints'),invoiceTerms:given.invoiceTerms===undefined?profile.invoiceTerms:words(given.invoiceTerms,'Text at the foot of invoices',1000),
   country,currency,fiscalYearStart:start,site,headOffice:words(given.headOffice,'Head office',5).toUpperCase(),siteName:words(given.siteName,'Site name',80,true),prefixes,expiryDays:count(given.expiryDays||'90','Days of warning before expiry',1,3650),
   ...Object.fromEntries(Object.entries(ACCOUNTS).map(([key,name])=>[key,account(given[key],name)])),mail:mailOf(object(given.mail||{},'Email'))};
 }
@@ -485,7 +487,7 @@ export class Request{
   }
   const key=record.code,before=this.record(table,key);
   if(isNew&&before)no(`${what} ${key} already exists`);if(!isNew&&!before)no(`${what} ${key} does not exist`,404);
-  if(table==='customers'||table==='suppliers')record={...record,phone:words(given.phone,'Phone',40),email:mail(given.email),address:words(given.address,'Address',300),taxNumber:words(given.taxNumber,'Tax number',40),taxRule:this.optional(given.taxRule,'Tax rule')};
+  if(table==='customers'||table==='suppliers')record={...record,phone:phone(given.phone),email:mail(given.email),address:words(given.address,'Address',300),taxNumber:words(given.taxNumber,'Tax number',40),taxRule:this.optional(given.taxRule,'Tax rule')};
   if(table==='customers'||table==='suppliers'){
    const was:Json={terms:before?.terms??'',...(table==='customers'?{credit:before?.credit??'Free',limit:before?.limit??text(ZERO)}:{})},now:Json={terms:this.optional(given.terms===undefined?was.terms:given.terms,'Payment term')};
    if(now.terms&&now.terms!==was.terms)this.active('terms',now.terms);
@@ -512,7 +514,7 @@ export class Request{
   if(table==='brands'){const names=Array.isArray(given.subBrands)?given.subBrands.map(name=>words(name,'Sub brand',80,true)):[];if(names.length>200||new Set(names).size!==names.length)no('Every sub brand must be different');record={...record,subBrands:names}}
   if(table==='sites'){
    if(!SHORT.test(key))no('Branch code can have 1 to 5 letters or digits');if(key===this.company!.site&&!record.active)no('The first branch stays active');
-   record={...record,region:words(given.region,'Region',40)||[...record.name].slice(0,40).join(''),address:words(given.address,'Address',300),phone:words(given.phone,'Phone',40)};
+   record={...record,region:words(given.region,'Region',40)||[...record.name].slice(0,40).join(''),address:words(given.address,'Address',300),phone:phone(given.phone)};
   }
   if(COLORED[table])record={...record,color:this.colorFor(table,record,before,given)};
   this.set(`INSERT INTO ${table} VALUES (?, ?) ON CONFLICT(code) DO UPDATE SET payload = excluded.payload`,key,JSON.stringify(record));return {record};
@@ -629,7 +631,7 @@ export class Request{
  /** What else is written on a document, such as the cell number or the carrier. What is not given follows from the document before it. */
  private more(kind:string,r:Json,from?:Json|null):Json{
   const asked=(flow as Json).more[kind] as string[][]|undefined;if(!asked)return {};const given=r.more===undefined?{}:object(r.more,'Details');if(Object.keys(given).some(key=>!asked.some(one=>one[0]===key)))no('Unknown detail');
-  return {more:Object.fromEntries(asked.map(([key,label,type])=>{const value=given[key]??from?.more?.[key]??'';return [key,type==='date'?dateOf(value,label):type==='yes'?['','Yes','No'].includes(value)?value:no(`${label}: choose Yes or No`):words(value,label,type==='long'?200:60)]}))};
+  return {more:Object.fromEntries(asked.map(([key,label,type])=>{const value=given[key]??from?.more?.[key]??'';return [key,type==='date'?dateOf(value,label):type==='phone'?phone(value,label):type==='yes'?['','Yes','No'].includes(value)?value:no(`${label}: choose Yes or No`):words(value,label,type==='long'?200:60)]}))};
  }
  private make(kind:string,site:string,party:string,r:Json,rest:Json):Json{
   const document={kind,number:this.number(kind,site),site,party,date:day(r.date),reference:words(r.reference,'Reference',60),createdBy:this.user!.username,...rest,...this.more(kind,r,rest.first||rest.order?this.stored('SELECT payload FROM documents WHERE number = ?',rest.first||rest.order):null)};if(!['first','order'].includes(kinds[kind].role))this.stillOpen(document.date);

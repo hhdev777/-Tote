@@ -51,6 +51,7 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Discounts: selling below the list price needs the right to approve discounts. Everyone else asks for a discount on the invoice after it
   is created. It cannot be posted until someone else approves or refuses.
 - Payment terms (Common tables): months, days and end of month. A customer or supplier has one, an order takes it, and the invoice gets its due date.
+- Phone numbers, everywhere: 10 digits, or empty. The 0 in front is not kept: 09099000000 is saved as 9099000000. Anything else is refused.
 - Customer credit: Free; Controlled, which stops a delivery while what is delivered and not paid is over the authorised credit; or Blocked.
   Changing terms and credit needs its own permission.
 - Price lists: for one customer or for all, from a date, by unit or box, and by quantity. They replace the price of the product.

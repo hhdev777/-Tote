@@ -205,7 +205,8 @@
    ],
    [
     "cell",
-    "Cell number"
+    "Cell number",
+    "phone"
    ],
    [
     "contact1",
@@ -228,7 +229,8 @@
    ],
    [
     "cell",
-    "Cell number"
+    "Cell number",
+    "phone"
    ],
    [
     "name",
@@ -326,7 +328,8 @@
    ],
    [
     "cell",
-    "Cell number"
+    "Cell number",
+    "phone"
    ],
    [
     "departure",
@@ -342,7 +345,8 @@
   "return": [
    [
     "cell",
-    "Cell number"
+    "Cell number",
+    "phone"
    ]
   ],
   "receipt": [
