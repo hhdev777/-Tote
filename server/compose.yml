@@ -3,7 +3,7 @@
 name: tote
 services:
   app:
-    build: {context: .., dockerfile: server/Dockerfile}
+    image: ghcr.io/auditx3fg/tote:latest # Built by GitHub from main
     restart: unless-stopped
     depends_on: {db: {condition: service_healthy}}
     env_file: .env

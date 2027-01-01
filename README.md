@@ -193,9 +193,12 @@ still in Neon (`tote-trial-db`).
 `server/` runs the same thing on a Linux server with Docker and nginx, beside other apps. Tote and its own Postgres 18 run in containers of
 their own; Tote answers only on 127.0.0.1:8300, where nginx passes the public address to it, and Postgres is reached by Tote alone.
 
+- GitHub tests every push to `main` and builds Tote from it (`.github/workflows/build.yml`), as the private image `ghcr.io/auditx3fg/tote`. The
+  server needs leave to download it: a GitHub token with `read:packages` only, under Docker Manager, Credentials in Hostinger, or with
+  `docker login ghcr.io`. When the token expires, updates stop until there is a new one; what runs goes on.
 - Copy the files to `/opt/tote`, make `server/.env` from `server/env.example` and `server/.env.db` from `server/env.db.example`. `TOTE_ADDRESS`
   is the address people use; any other is turned away. `server/nginx.conf` is the site, with the address in place of `TOTE_HOST`.
-- In `server/`: `docker compose build app`, `docker compose up -d db`, then fill it as the owner, give Tote its account, and open it:
+- In `server/`: `docker compose pull`, `docker compose up -d db`, then fill it as the owner, give Tote its account, and open it:
 
       docker compose run --rm --no-deps -v /root/file.sqlite:/file.sqlite:ro \
         -e DATABASE_URL="postgres://tote:$(sed -n 's/^POSTGRES_PASSWORD=//p' .env.db)@db:5432/tote" app node scripts/cloud.mjs fill /file.sqlite
@@ -208,7 +211,10 @@ their own; Tote answers only on 127.0.0.1:8300, where nginx passes the public ad
   `scripts/server-backups.sh root@<server> --daily`, on a Mac, brings them there every day and keeps them for 90 days in
   `~/Library/Application Support/tote/server-backups`. It checks each one against the server, never writes over one, and says so when none came.
   To put one back: `docker compose stop app`, an empty database `tote`, `pg_restore -U tote -d tote`, `./app-role.sh`, `docker compose up -d`.
-- An update: copy the files again and `docker compose up -d --build`. Tote is away for some seconds.
+- An update: push to `main`, wait for the build, then Update on the project `tote` in Hostinger's Docker Manager, or `docker compose pull app` and
+  `docker compose up -d app` in `server/`. Tote is away for some seconds. Nothing changes on the server before that.
+- An earlier version: each stays under its commit. Put `ghcr.io/auditx3fg/tote:<the whole commit number>` as the image in `compose.yml`, then
+  `docker compose up -d app`.
 
 `npm run share` is the other way: it opens the trial on this computer to other places for 3 days, through a temporary Cloudflare address
 (needs `cloudflared`; the computer must stay on, and the address must answer before links are made).
