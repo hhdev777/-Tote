@@ -5,7 +5,7 @@ import {api,amount,day,saveCsv,useSave,useSession,type Boot} from './api';
 import {crumbsOf} from './menu';
 import {Choice,Fields,Group,Page,Section,Text,Tick} from './parts';
 import {Report} from './Print';
-import {CriteriaWindow,Grid,ledgerFields,ledgerFirst,ledgerIn,NO_LOCAL,Window,type GridColumn} from './Inquiry';
+import {CriteriaWindow,Grid,ledgerFields,ledgerFirst,ledgerIn,NO_LOCAL,Window,type GridColumn,yearStart} from './Inquiry';
 import ToteInformationMessage from './ToteInformationMessage';
 import './balance.css';
 
@@ -15,7 +15,6 @@ type Found={currency:string;ledger:string;exchange:string;limited:boolean;contro
 type Criteria={site:string;ledger:string;/** The local currency of the Analytical ledger. */local:string;from:string;to:string;control:string;filter:string;exchange:string;divisor:string;screen:string};
 type Column=[label:string,show:(line:Line,exchange:string,ledger:string)=>string,right?:boolean];
 const CODE='BALANCES',TITLE='Balance by currency inquiry',iso=()=>new Date().toLocaleDateString('sv-SE');
-const yearStart=(boot:Boot)=>{const [date,month]=String(boot.company!.fiscalYearStart).split('/'),now=iso(),year=Number(now.slice(0,4)),start=`${year}-${month}-${date}`;return start<=now?start:`${year-1}-${month}-${date}`};
 /** Exact, as the figures come with 4 decimals. */
 const whole=(value:string)=>BigInt(value.replace('.','')),ZERO=BigInt(0),shown=(value:bigint)=>{const size=(value<ZERO?-value:value).toString().padStart(5,'0');return (value<ZERO?'-':'')+amount(size.slice(0,-4)+'.'+size.slice(-4),4)};
 /** An amount on the side it is on, and nothing where there is none. */

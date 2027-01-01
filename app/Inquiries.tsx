@@ -9,7 +9,7 @@ import {Letter,Report,type Head} from './Print';
 import {Mark} from './colours';
 import {crumbsOf} from './menu';
 import {Choice,Fields,Page,Section,Table,Text,type Column} from './parts';
-import {Grid,Window,type GridColumn} from './Inquiry';
+import {Grid,Window,type GridColumn,yearStart} from './Inquiry';
 import ToteSidebar from './ToteSidebar';
 
 type Row=Record<string,any>;
@@ -35,7 +35,6 @@ const line=(name:string,amount:number):Row=>({type:'',account:'',name,amount}),S
 /** The lines of a financial statement. An account without a type is on none, so it is named. */
 const sheet=(rows:Row[],notes:[string,string][],accounts:Row[]):Found=>{const bare=accounts.filter(row=>!row.type&&(row.closing!=='0.0000'||row.debit!=='0.0000')).map(row=>row.account);return {rows,total:rows.length,notes,warning:bare.length?`Not here, as their type is not set in the chart of accounts: ${bare.join(', ')}.`:''}};
 /** The first day of the fiscal year we are in. */
-const yearStart=(boot:Boot)=>{const [date,month]=String(boot.company!.fiscalYearStart).split('/'),now=iso(),year=Number(now.slice(0,4)),start=`${year}-${month}-${date}`;return start<=now?start:`${year-1}-${month}-${date}`};
 const aged=(title:string,by:string):Inquiry=>({title,asks:['party','to'],labels:{to:'At date'},print:true,start:()=>({to:iso()}),help:'What is posted and still to pay, by the days it is overdue. Open items shows the invoices behind it.',load:async asked=>{const got=await api('aged',{by,date:asked.to}),rows=(got.parties as Row[]).filter(row=>!asked.party||row.party===asked.party);return {rows,total:rows.length,notes:[...AGES.map(([label,key]):[string,string]=>[label,totalOf(rows,key)]),['Total',totalOf(rows,'total')]],warning:unposted(got.unposted)}},columns:[['BP',row=>row.party,(row,{to})=>['OPEN_ITEMS',{state:by==='supplier'?'Suppliers':'',party:row.party,to},'credit.view']],['Company name',row=>row.partyName],['Telephone',row=>row.phone],...AGES.map(([label,key]):Show=>[label,row=>pay(row[key]),right]),['Total',row=>amount(row.total),right]]}),AGES:[string,string][]=[['Not due','later'],['1-30 days','d30'],['31-60 days','d60'],['61-90 days','d90'],['Over 90 days','over'],['Advances','advance']];
 export const INQUIRIES:Record<string,Inquiry>={
  STOCK:{title:'Stock by product',asks:['find','group'],help:'Available: the quantity less what customers, and branches at the head office, ordered and did not get yet. On order: what suppliers or the head office still have to bring.',load:async asked=>all(matching((await api('stock.list')).stock,asked)),columns:[...item,branch,['Quantity',row=>quantity(row.quantity)||'0',right],['Unit',row=>row.unit],['In boxes',boxes,right],['Ordered',row=>pay(row.ordered)&&quantity(row.ordered),right],['Available',row=>quantity(row.available)||'0',right],['On order',row=>pay(row.coming)&&quantity(row.coming),right],['Minimum',row=>pay(row.minimum)&&quantity(row.minimum),right]]},

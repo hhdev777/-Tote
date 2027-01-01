@@ -6,6 +6,8 @@ import {Choice,Group,Table,Text} from './parts';
 import {ArrowDown,ArrowDownToLine,ArrowUp,ArrowUpToLine,Maximize,Menu,X} from './ToteIcons';
 import './balance.css';
 
+/** The first day of the fiscal year we are in: where the pages on accounts start, up to today. */
+export const yearStart=(boot:Boot)=>{const [date,month]=String(boot.company!.fiscalYearStart).split('/'),now=new Date().toLocaleDateString('sv-SE'),year=Number(now.slice(0,4)),start=`${year}-${month}-${date}`;return start<=now?start:`${year-1}-${month}-${date}`};
 /** The ledgers: Legal is in US dollars, Analytical in the currency that is chosen. Each entry is shown at the rate of its own date. */
 export const LEDGERS:[string,string][]=[['Legal','Legal'],['Analytical','Analytical']];const DOLLAR='USD';
 /** The currencies to choose from, the company's own first. */

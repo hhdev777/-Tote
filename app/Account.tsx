@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from 'react';
 import flow from '../lib/kinds.json';
 import {api,amount as shown,day,saveCsv,useSave,useSession,type Boot} from './api';
 import {DOCUMENTS,keyOf} from './Documents';
-import {Arrows,CriteriaWindow,Grid,ledgerFields,ledgerFirst,ledgerIn,ledgerOwn,NO_LOCAL,RuleWindow,Window,type GridColumn,type Rule,type RuleField} from './Inquiry';
+import {Arrows,CriteriaWindow,Grid,ledgerFields,ledgerFirst,ledgerIn,ledgerOwn,NO_LOCAL,RuleWindow,Window,type GridColumn,type Rule,type RuleField,yearStart} from './Inquiry';
 import {crumbsOf} from './menu';
 import {Choice,Fields,Group,Page,Section,Text,Tick} from './parts';
 import {Report} from './Print';
@@ -17,7 +17,6 @@ type Found={currency:string;selection:string;limited:boolean;accounts:Named[];co
 type Criteria={site:string;ledgerType:string;/** The local currency of the Analytical ledger. */local:string;currency:string;from:string;to:string;account:string;control:string;party:string;journal:string;type:string;source:string;reference:string;/** Conditions on the journal and on its lines, as text. */header:string;lines:string};
 type Column<T>=GridColumn<T>;
 const CODE='ACCOUNT_INQUIRY',TITLE='Account inquiry',NONE='0.0000',iso=()=>new Date().toLocaleDateString('sv-SE');
-const yearStart=(boot:Boot)=>{const [date,month]=String(boot.company!.fiscalYearStart).split('/'),now=iso(),year=Number(now.slice(0,4)),start=`${year}-${month}-${date}`;return start<=now?start:`${year-1}-${month}-${date}`};
 /** With the 4 decimals that are kept. */
 const amount=(value:string)=>shown(value,4);
 const pay=(value:string)=>value===NONE?'':amount(value),minus=(value:string)=>value.startsWith('-'),/** An amount on the side it is on. */debit=(value:string)=>minus(value)?'':pay(value),credit=(value:string)=>minus(value)?amount(value.slice(1)):'',side=(value:string)=>value===NONE?amount(value):minus(value)?`${amount(value.slice(1))} Credit`:`${amount(value)} Debit`;
