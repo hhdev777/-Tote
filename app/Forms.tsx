@@ -33,7 +33,7 @@ export function ranked(kind:string,buttons:Button[]):Button[]{
  return [...names.map(label=>buttons.find(one=>one.label===label)||{label,off:true,run:()=>{}}),...buttons.filter(one=>!names.includes(one.label))];
 }
 /** A table with its headings and nothing in it, for what Tote does not keep. */
-export const Blank=({label,heads}:{label:string;heads:string[]})=><Table bare label={label} rows={[{}]} empty="" columns={heads.map(head=>({label:head,show:()=>''}))}/>;
+export const Blank=({label,heads}:{label:string;heads:string[]})=><Table bare still label={label} rows={[{}]} empty="" columns={heads.map(head=>({label:head,show:()=>''}))}/>;
 /** The printed page of a document, as a file that Word opens. */
 export function saveWord(name:string){
  const page=document.querySelector('.pr');if(!page)return;const copy=page.cloneNode(true) as HTMLElement;copy.querySelectorAll('style,img').forEach(one=>one.remove());

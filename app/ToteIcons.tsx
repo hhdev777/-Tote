@@ -5,6 +5,8 @@ import icons from '../lib/tote-icons.json';
 type IconProps=SVGProps<SVGSVGElement>&{size?:number|string};
 function icon(name:keyof typeof icons){return function ToteIcon({size=16,fill,strokeWidth:_strokeWidth,...props}:IconProps){const {box,body}=icons[name==='star_empty'&&fill==='currentColor'?'star':name];return <svg width={size} height={size} viewBox={box} fill="currentColor" aria-hidden="true" focusable="false" {...props} dangerouslySetInnerHTML={{__html:body}}/>}}
 export const Menu=icon('menu');
+/** Lines, and one that comes in between. */
+export const ListPlus=({size=16}:{size?:number})=><svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M3 5h18M11 12h10M3 19h18M2 12h6M5 9l3 3-3 3"/></svg>;
 export const Excel=icon('ms_excel');
 export const Sheet=icon('spreadsheet');
 export const X=icon('close');

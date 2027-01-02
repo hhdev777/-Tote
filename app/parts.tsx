@@ -3,7 +3,8 @@
 import {useSession} from './api';
 import {createContext,useContext,useEffect,useId,useRef,useState,type ReactNode} from 'react';
 import ToteCrumbs from './ToteCrumbs';
-import {ArrowDown,ArrowDownToLine,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronsDownUp,ChevronsUpDown,ChevronUp,Home,LogOut,Plus,Printer,RefreshCw,Save,Trash2,Triangle,Upload,X} from './ToteIcons';
+import {goes,useLines,type Item} from './lines';
+import {ArrowDown,ArrowDownToLine,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronsDownUp,ChevronsUpDown,ChevronUp,Home,LogOut,Plus,Printer,RefreshCw,Save,Trash2,Triangle,Upload,X,ListPlus} from './ToteIcons';
 import ToteInformationMessage from './ToteInformationMessage';
 
 export type Button={label:string;run:()=>void;off?:boolean;main?:boolean;/** Asked before it is done, for what cannot be undone. */ask?:string};
@@ -52,7 +53,7 @@ export function Memo({value,onChange,limit,...rest}:Common&{value:string;onChang
 /** The logo of Tote, in the colour the company chose. */
 export const Logo=({className=''}:{className?:string})=><span className={'tl '+className} role="img" aria-label="Tote"/>;
 export function Choice({value,onChange,options,empty='',bare,must,...rest}:Common&{value:string;onChange:(value:string)=>void;options:[string,string][];empty?:string;bare?:boolean;/** Without an empty choice. */must?:boolean}){
- const box=<span className="sf-box"><select aria-label={rest.label} value={value} title={options.find(option=>option[0]===value)?.[1]} required={rest.required} onChange={event=>onChange(event.target.value)}>{!must&&<option value="">{empty}</option>}{options.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select><i><Triangle style={{transform:'rotate(180deg)'}}/></i></span>;
+ const box=<span className="sf-box"><select aria-label={rest.label} value={value} title={options.find(option=>option[0]===value)?.[1]} required={rest.required} onChange={event=>onChange(event.target.value)}>{!must&&!(rest.required&&value&&options.some(option=>option[0]===value))&&<option value="">{empty}</option>}{options.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select><i><Triangle style={{transform:'rotate(180deg)'}}/></i></span>;
  return bare?box:<label className="sf-field" style={size(rest.width)}><Head {...rest}/>{box}<Help help={rest.help}/></label>
 }
 export function Tick({label,checked,onChange,help,off}:{label:string;checked:boolean;off?:boolean;onChange:(value:boolean)=>void;help?:string}){
@@ -60,7 +61,7 @@ export function Tick({label,checked,onChange,help,off}:{label:string;checked:boo
 }
 /** The lines of a long list on one page, and the buttons that turn it. */
 export const PAGE=100,turn=(page:number,count:number,go:(page:number)=>void):Button[]=>[{label:'Back',off:page<1,run:()=>go(page-1)},{label:'Next',off:(page+1)*PAGE>=count,run:()=>go(page+1)}];
-export type Column<T>={label:string;right?:boolean;show:(row:T,at:number)=>ReactNode;/** Its text on hover, when it may be cut. */title?:(row:T)=>string};
+export type Column<T>={label:string;right?:boolean;show:(row:T,at:number)=>ReactNode;/** Its text on hover, when it may be cut. */title?:(row:T)=>string;/** What is pressed in it is done there, such as Send again; what only opens something is in the menu of the line. */acts?:boolean};
 /** The columns of every table that hold account numbers, one or several with a comma between them. */
 const NUMBERED=['Account','General accounts','Control','Offset'];
 /** What a cell says on hover: its own text, and with an account number the name of the account. */
@@ -68,8 +69,9 @@ export function useHover(){const names=useSession()?.boot.accounts;return (label
 /** A table that scrolls inside its own box, with numbered lines. */
 /** What an empty table says, under its headings. */
 export const None=({span,text}:{span:number;text:string})=><tr className="cw-none"><td colSpan={span}><span>{text||'No lines.'}</span></td></tr>;
-export function Table<T>({label,columns,rows,empty,bare,onRemove}:{/** Without the number of lines. */bare?:boolean;label:string;columns:Column<T>[];rows:T[];empty:string;onRemove?:(at:number)=>void}){
- const hover=useHover();
- return <>{!bare&&<div className="sx-tools cw-count"><span className="sx-results" role="status">{rows.length} {rows.length===1?'Result':'Results'}</span></div>}<div className="sx-grid" tabIndex={0} role="region" aria-label={label}><table><thead><tr><th className="cw-index" aria-label="Line"/>{columns.map((column,i)=><th key={i} className={column.right?'sx-number':undefined}>{column.label}</th>)}{onRemove&&<th aria-label="Remove"/>}</tr></thead>
-  <tbody>{!rows.length&&<None span={columns.length+(onRemove?2:1)} text={empty}/>}{rows.map((row,at)=><tr key={at}><td className="cw-index">{at+1}</td>{columns.map((column,i)=><td key={i} className={column.right?'sx-number':undefined} title={hover(column.label,column.title?.(row))}>{column.show(row,at)}</td>)}{onRemove&&<td><button type="button" className="cw-remove" aria-label={`Remove line ${at+1}`} disabled={rows.length===1} onClick={()=>onRemove(at)}><X size={12}/></button></td>}</tr>)}</tbody></table></div></>
+export function Table<T>({label,columns,rows,empty,bare,still,onRemove,onInsert}:{/** Without the number of lines. */bare?:boolean;/** Without functions on its lines. */still?:boolean;label:string;columns:Column<T>[];rows:T[];empty:string;onRemove?:(at:number)=>void;/** A new line before this one. */onInsert?:(at:number)=>void}){
+ const hover=useHover(),{act,layer}=useLines<T>({label,rows,cells:(row,at)=>columns.map(one=>[one.label,one.show(row,at),one.acts]),first:(_,at)=>[...(onInsert?[['Insert',()=>onInsert(at),<ListPlus key="i" size={16}/>] as Item]:[]),...(onRemove?[['Delete',rows.length>1?()=>onRemove(at):null,<Trash2 key="d" size={16}/>] as Item]:[])]});
+ return <>{!bare&&<div className="sx-tools cw-count"><span className="sx-results" role="status">{rows.length} {rows.length===1?'Result':'Results'}</span></div>}<div className="sx-grid" tabIndex={0} role="region" aria-label={label}><table><thead><tr><th className="cw-index" aria-label="Line"/>{!still&&<th className="bb-act" aria-label="Actions"/>}{columns.map((column,i)=><th key={i} className={column.right?'sx-number':undefined}>{column.label}</th>)}</tr></thead>
+  <tbody>{!rows.length&&<None span={columns.length+(still?1:2)} text={empty}/>}{rows.map((row,at)=><tr key={at}><td className="cw-index">{at+1}</td>{!still&&<td className="bb-act">{act(at)}</td>}{columns.map((column,i)=>{const cell=column.show(row,at);return <td key={i} className={column.right?'sx-number':undefined} title={hover(column.label,column.title?.(row))}>{column.acts?cell:goes(cell).words}</td>})}</tr>)}</tbody></table></div>
+  {layer}</>
 }

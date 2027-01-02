@@ -105,7 +105,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   totals in the dates that are asked for. A date, branch or ledger that is changed is searched for by itself. A table without lines keeps its headings. It asks for an account, a control or a BP. The BP field takes a code or a whole name when it is left (Tab), and its glass lists those one may see (`app/Find.tsx`); one that is chosen is searched at once. Header and Line narrow it to conditions that must all hold. Own choices: the journal follows from the document (sales, purchases, bank and cash, or general for what was
   entered by hand); Offset names the accounts on the other side of the same journal; the selection currency is at its rate on the end date, or
   today's if that is earlier; what is posted is called Actual and Temporary, and cannot be changed all the same. Tax, Marking, Match letter, Matching date and Mark stay empty, as Tote
-  matches payments by order and not by entry. A month under Balances opens the entries of that month, within the dates that were asked for. The Reference is shown only to those who may see its document.
+  matches payments by order and not by entry. A journal by hand: an account or a BP is typed by its number or name, or chosen with the glass; each line has its own
+  description, and one left empty takes the default description. A month under Balances opens the entries of that month, within the dates that were asked for. The Reference is shown only to those who may see its document.
 - The forms (`app/Forms.tsx`, `app/Documents.tsx`), the list inquiries (`app/Lists.tsx`) and the journal, bank, cashier, item list and income statement
   pages keep one fixed order of fields, columns and buttons. A field that Tote has nothing for is shown empty: projects, loans, signature, allocation,
   grouping codes, serial numbers, warranty, distribution, cost centre, purchase costs, branch and corporate price, goods on the water or in transit.
@@ -163,6 +164,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - The cost of a product is its average purchase cost in each branch; before the first receipt, its purchase price.
 - Fast-moving items make the first 80% of the units sold in the period. Dormant items are in stock and none were sold.
 - Reports show sales in the company's currency, without tax, less returns.
+- Every line of a table has the menu of the original at its start: Insert, Delete and Popup view, then what the line opens. A number in a line
+  opens nothing when it is pressed. On the Executive pages a press on a row still goes one deeper, as a press on the graph above it does.
 - A customer's own price list counts before one for all customers; then the highest quantity reached; then the newest list.
 - Orders that are not delivered do not use up credit; they give a warning. Credit counts over all branches.
 - A payment goes to the invoices of its order, the first due first. What is left shows as an advance.

@@ -8,7 +8,8 @@ export type Option={value:string;label:string;/** Shown at the right, such as it
 export function usePlace(button:RefObject<HTMLElement|null>,panel:RefObject<HTMLElement|null>,left:()=>void=()=>{}){
  const [place,setPlace]=useState<CSSProperties|null>(null),close=()=>{setPlace(null);left()},back=()=>button.current?.querySelector<HTMLElement>('input')?.focus()??button.current?.focus();
  // The panel stays inside the window, below the button or above it
- const put=()=>{const box=(button.current!.querySelector('.sf-box')||button.current!).getBoundingClientRect(),width=Math.min(320,innerWidth-16),below=innerHeight-box.bottom-12,above=box.top-12,under=below>=260||below>=above;setPlace({width,left:Math.max(8,Math.min(box.left,innerWidth-width-8)),maxHeight:Math.min(420,under?below:above),...(under?{top:box.bottom+4}:{bottom:innerHeight-box.top+4})})},open=()=>place?close():put()
+ const put=()=>{const box=(button.current!.querySelector('.sf-box')||button.current!).getBoundingClientRect();if(box.bottom<1||box.top>innerHeight-1)return close(); // Its field is not on the screen any more
+  const width=Math.min(320,innerWidth-16),below=innerHeight-box.bottom-12,above=box.top-12,under=below>=260||below>=above;setPlace({width,left:Math.max(8,Math.min(box.left,innerWidth-width-8)),maxHeight:Math.min(420,under?below:above),...(under?{top:box.bottom+4}:{bottom:innerHeight-box.top+4})})},open=()=>place?close():put()
  useEffect(()=>{if(!place)return;
   const press=(event:PointerEvent)=>{const to=event.target as Node;if(!panel.current?.contains(to)&&!button.current?.contains(to))close()},key=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.stopPropagation();close();back()}},moved=(event:Event)=>{if(!panel.current?.contains(event.target as Node))put()};
   document.addEventListener('pointerdown',press);document.addEventListener('keydown',key,true);addEventListener('resize',put);document.addEventListener('scroll',moved,true);

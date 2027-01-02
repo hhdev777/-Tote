@@ -912,9 +912,9 @@ export class Request{
   this.change(document);this.log('Posted',document);if(kind==='invoice')this.tell(document);return this.named(document);
  }
  /** Above 0 is a debit, below it a credit. */
- private post(number:string,date:string,description:string,source:string,site:string,lines:[string,string,bigint][]){
+ private post(number:string,date:string,description:string,source:string,site:string,lines:[string,string,bigint,/** Its own description, or that of the journal. */string?][]){
   this.stillOpen(date);if(lines.reduce((sum,line)=>sum+line[2],ZERO)!==ZERO)no('Debit and credit are not equal');
-  lines.filter(line=>line[2]!==ZERO).forEach(([account,party,amount],at)=>this.set('INSERT INTO entries (number,line,date,account,customer,debit,credit,currency,description,source,site) VALUES (?,?,?,?,?,?,?,?,?,?,?)',number,at+1,date,account,party,amount>ZERO?text(amount):'',amount<ZERO?text(-amount):'',this.company!.currency,description,source,site));
+  lines.filter(line=>line[2]!==ZERO).forEach(([account,party,amount,own],at)=>this.set('INSERT INTO entries (number,line,date,account,customer,debit,credit,currency,description,source,site) VALUES (?,?,?,?,?,?,?,?,?,?,?)',number,at+1,date,account,party,amount>ZERO?text(amount):'',amount<ZERO?text(-amount):'',this.company!.currency,own||description,source,site));
  }
  /** Takes back a document nothing else rests on. Its number is not used again. */
  remove(kind:string,number:unknown):Json{
@@ -1109,10 +1109,10 @@ export class Request{
 
  // Accounting
  private journal(r:Json):Json{
-  const date=day(r.date),description=words(r.description,'Description',200,true),lines=this.lines(r.lines).map((line,index):[string,string,bigint]=>{
+  const date=day(r.date),description=words(r.description,'Description',200,true),lines=this.lines(r.lines).map((line,index):[string,string,bigint,string]=>{
    const at=`Line ${index+1}`,account=this.active('accounts',line.account),debit=money(line.debit||'0',`${at} debit`),credit=money(line.credit||'0',`${at} credit`);
    if(debit<ZERO||credit<ZERO||(debit===ZERO)===(credit===ZERO))no(`${at}: enter a debit or a credit above 0`);
-   const party=this.optional(line.party,'Customer or supplier');if(party&&!this.record('customers',party)&&!this.record('suppliers',party))no(`${at}: ${party} is not a customer or supplier`);return [account.code,party,debit-credit];
+   const party=this.optional(line.party,'Customer or supplier');if(party&&!this.record('customers',party)&&!this.record('suppliers',party))no(`${at}: ${party} is not a customer or supplier`);return [account.code,party,debit-credit,words(line.description,`${at} description`,200)];
   });
   if(lines.length<2)no('A journal needs at least 2 lines');const site=this.place(r),number=this.number('entry',site);this.post(number,date,description,'',site,lines);return {number};
  }

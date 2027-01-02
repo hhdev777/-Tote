@@ -19,7 +19,7 @@ function Follow({label,rows,error,states,columns,late,goes,empty}:{label:string;
  if(!rows)return <p className="cw-note" role={error?'alert':undefined}>{error||'Loading…'}</p>;
  const chosen=states.find(one=>one[0]===only),shown=chosen?rows.filter(chosen[1]):rows,items=(row:Row)=>may.map(([name,code,rest]):[string,()=>void]=>[name,()=>go(code,rest(row))]);
  return <div className="fo" role="group" aria-label={label}><Fields><Choice label="State" width={180} empty="All" options={states.map(([name])=>[name,name])} value={only} onChange={setOnly}/>{states.map(([name,test])=><Text key={name} label={name} number width={150} value={String(rows.filter(test).length)}/>)}</Fields>
-  <Grid<Row> key={only} label={label} kind="list bb-follow" columns={columns} rows={shown} total={shown.length} start={10} items={items} empty={empty} cell={(column,row)=>column===columns[0]&&may.length?<button type="button" onClick={()=>items(row)[0][1]()}>{column[1](row)}</button>:column[0]===late[0]&&late[1](row)?<span className="cw-low">{column[1](row)}</span>:column[1](row)}/></div>
+  <Grid<Row> key={only} label={label} kind="list bb-follow" columns={columns} rows={shown} total={shown.length} start={10} items={items} empty={empty} cell={(column,row)=>column[0]===late[0]&&late[1](row)?<span className="cw-low">{column[1](row)}</span>:column[1](row)}/></div>
 }
 /** What has expired and what expires next. */
 export function ExpiryTable(){

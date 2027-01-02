@@ -2008,13 +2008,13 @@ class Request:
         return self.named(document)
 
     def post(self, number, date, description, source, site, lines):
-        """Above 0 is a debit, below it a credit."""
+        """Above 0 is a debit, below it a credit. A line can have its own description."""
         self.still_open(date)
-        if sum(amount for _, _, amount in lines):
+        if sum(line[2] for line in lines):
             raise Refused("Debit and credit are not equal")
-        for at, (account, party, amount) in enumerate((line for line in lines if line[2]), 1):
+        for at, (account, party, amount, *own) in enumerate((line for line in lines if line[2]), 1):
             self.db.execute("INSERT INTO entries (number,line,date,account,customer,debit,credit,currency,description,source,site) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                            (number, at, date, account, party, text(amount) if amount > 0 else "", text(-amount) if amount < 0 else "", self.company["currency"], description, source, site))
+                            (number, at, date, account, party, text(amount) if amount > 0 else "", text(-amount) if amount < 0 else "", self.company["currency"], (own and own[0]) or description, source, site))
 
     def remove(self, kind, number):
         """Takes back a document nothing else rests on. Its number is not used again."""
@@ -2426,7 +2426,7 @@ class Request:
             party = self.optional(line.get("party"), "Customer or supplier")
             if party and not self.record("customers", party) and not self.record("suppliers", party):
                 raise Refused(f"{at}: {party} is not a customer or supplier")
-            lines.append((account["code"], party, debit - credit))
+            lines.append((account["code"], party, debit - credit, words(line.get("description"), f"{at} description", 200)))
         if len(lines) < 2:
             raise Refused("A journal needs at least 2 lines")
         site = self.place(r)
