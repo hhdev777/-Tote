@@ -261,18 +261,25 @@ def company_of(given):
     }
 
 
+def allowed(role, permission):
+    """What is saved is changed and deleted only by those who manage a branch, whatever else a person was given."""
+    key, action = permission.split(".")
+    rule = ACCESS["managers"]
+    return role in rule["roles"] or action not in rule["actions"] or key in rule["except"]
+
+
 def permissions_of(role, given):
     if role == ADMIN:
         return []
     if not isinstance(given, list) or any(not isinstance(p, str) or p not in PERMISSIONS for p in given):
         raise Refused("Unknown permission")
     wanted = {*given, *(p.split(".")[0] + ".view" for p in given)}  # What someone may make they may also see
-    return [p for p in PERMISSIONS if p in wanted]
+    return [p for p in PERMISSIONS if p in wanted and allowed(role, p)]
 
 
 def person(row):
     return {"id": row["id"], "username": row["username"], "name": row["name"], "role": row["role"],
-            "permissions": json.loads(row["permissions"]), "sites": json.loads(row["sites"]), "active": bool(row["active"])}
+            "permissions": [one for one in json.loads(row["permissions"]) if allowed(row["role"], one)], "sites": json.loads(row["sites"]), "active": bool(row["active"])}
 
 
 NORMAL, DIRECT, BRANCH = "Normal", "Direct invoicing", "Head office"

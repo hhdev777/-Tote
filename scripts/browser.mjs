@@ -30,6 +30,6 @@ export async function browser(){
   fill:async(label,value)=>{const find=`(document.querySelector('[aria-label=${JSON.stringify(label)}]')||[...document.querySelectorAll('.sf-label>span:first-child')].find(s=>s.textContent===${JSON.stringify(label)})?.closest('label').querySelector('input,select,textarea'))`;await until(`!!${find}`,`field ${label}`);
    await run(`(()=>{const f=${find},p=f.tagName==='SELECT'?HTMLSelectElement:f.tagName==='TEXTAREA'?HTMLTextAreaElement:HTMLInputElement;f.focus();Object.getOwnPropertyDescriptor(p.prototype,'value').set.call(f,${JSON.stringify(value)});if(f.value!==${JSON.stringify(value)})throw new Error('No choice '+${JSON.stringify(value)}+' in '+${JSON.stringify(label)});f.dispatchEvent(new Event(f.tagName==='SELECT'?'change':'input',{bubbles:true}))})()`)},
   tick:async label=>{const find=`(document.querySelector('input[type=checkbox][aria-label=${JSON.stringify(label)}]')||[...document.querySelectorAll('.tp-list label,.cw-tick')].find(e=>e.innerText.includes(${JSON.stringify(label)}))?.querySelector('input'))`;await until(`!!(${find})`,`box ${label}`);await run(`(${find}).click()`)},
-  cookie:(url,cookie)=>{const [name,value]=cookie.split('=');return send('Network.setCookie',{url,name,value})},
+  cookie:(url,cookies)=>Promise.all(cookies.split('; ').map(one=>{const at=one.indexOf('=');return send('Network.setCookie',{url,name:one.slice(0,at),value:one.slice(at+1)})})),
   close:()=>{socket.close();child.kill();setTimeout(()=>rmSync(profile,{recursive:true,force:true}),500)}};
 }

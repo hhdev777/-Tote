@@ -135,11 +135,13 @@ function companyOf(given:Json):Json{
   country,currency,fiscalYearStart:start,site,headOffice:words(given.headOffice,'Head office',5).toUpperCase(),siteName:words(given.siteName,'Site name',80,true),prefixes,expiryDays:count(given.expiryDays||'90','Days of warning before expiry',1,3650),
   ...Object.fromEntries(Object.entries(ACCOUNTS).map(([key,name])=>[key,account(given[key],name)])),mail:mailOf(object(given.mail||{},'Email'))};
 }
+/** What is saved is changed and deleted only by those who manage a branch, whatever else a person was given. */
+export const allowed=(role:string,permission:string)=>{const [key,action]=permission.split('.'),{roles,actions,except}=access.managers;return roles.includes(role)||!actions.includes(action)||except.includes(key)};
 function permissionsOf(role:string,given:unknown):string[]{
  if(role===ADMIN)return [];
  if(!Array.isArray(given)||given.some(p=>!PERMISSIONS.includes(p)))return no('Unknown permission');
  const wanted=new Set<string>(given);for(const p of given)wanted.add(p.split('.')[0]+'.view'); // What someone may make they may also see
- return PERMISSIONS.filter(p=>wanted.has(p));
+ return PERMISSIONS.filter(p=>wanted.has(p)&&allowed(role,p));
 }
 
 /** What the documents leave behind. The rest is set up once: products, customers, prices, users. */
@@ -1191,7 +1193,7 @@ const worth=(line:Json,quantity:bigint)=>saved(sums([priced(line,quantity)]).tot
 const pieces=(line:{size:number;unit:string},quantity:bigint,at:string)=>{const size=BigInt(line.size);if(line.size>1&&quantity*size%UNIT)no(`${at}: ${text(quantity)} ${line.unit} is not a whole number of units`);return quantity*size};
 /** An amount in the company's currency, at the rate its document keeps. */
 export const own=(amount:bigint,rate:string)=>divide(amount*saved(rate),UNIT);
-export const person=(row:Json):User=>({id:row.id,username:row.username,name:row.name,role:row.role,permissions:JSON.parse(row.permissions),sites:JSON.parse(row.sites),active:!!row.active});
+export const person=(row:Json):User=>({id:row.id,username:row.username,name:row.name,role:row.role,permissions:JSON.parse(row.permissions).filter((one:string)=>allowed(row.role,one)),sites:JSON.parse(row.sites),active:!!row.active});
 /** A date written as 2026-01-31. */
 export function dateOf(value:unknown,name:string,required=false):string{
  const clean=words(value,name,10,required);if(clean&&!(/^\d{4}-\d{2}-\d{2}$/.test(clean)&&clean>='1900'&&!Number.isNaN(Date.parse(clean))&&new Date(clean+'T00:00:00Z').toISOString().startsWith(clean)))no(`${name} is not a date`);return clean;

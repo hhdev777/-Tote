@@ -68,6 +68,11 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Cash customer: for each customer and branch the balance on the account (A/R), what is ordered and not on the account yet (Orders), and the two
   together (Difference), which is 0 when everything ordered is paid. Press a difference for what is pending: orders to be paid or to be refunded,
   payments not posted or dated later, and journals by hand. Orders are counted with tax until their invoice is posted, this app's own choice.
+- What is saved, a document or a record, is changed, closed or deleted only by an administrator or the branch admin of its branch. Everyone else sees it
+  as plain text, whatever access they were given before. Three things are part of daily work and stay with the access of a person: entering a stock
+  count, closing a cash register, and the conversion rates.
+- Delete is off on an order that was delivered, received, invoiced or paid, and on a delivery or receipt that is invoiced. The developer still sees it
+  there, and is told what rests on it: it is not deleted for them either.
 - Returns are taken in by the warehouse of the branch, and the goods go back into its stock, whatever the reason. Only its branch admin makes and
   posts the credit memo and pays the customer back: both need the access "Credit memos and refunds".
 - Accounts and tax reconciliation (Financials, Inquiries; this app's own, the original has none): every income, expense and tax account, with what its

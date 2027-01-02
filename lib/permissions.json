@@ -315,6 +315,21 @@
    ]
   }
  ],
+ "managers": {
+  "roles": [
+   "Administrator",
+   "Branch admin"
+  ],
+  "actions": [
+   "modify",
+   "delete"
+  ],
+  "except": [
+   "counts",
+   "registers",
+   "currencies"
+  ]
+ },
  "roles": {
   "Administrator": [],
   "Branch admin": [
@@ -418,10 +433,8 @@
   "Sales": [
    "quotes.view",
    "quotes.create",
-   "quotes.modify",
    "orders.view",
    "orders.create",
-   "orders.modify",
    "invoices.view",
    "discounts.view",
    "discounts.create",
@@ -429,7 +442,6 @@
    "transfers.view",
    "customers.view",
    "customers.create",
-   "customers.modify",
    "products.view",
    "prices.view",
    "credit.view",
@@ -462,7 +474,6 @@
    "expenses.view",
    "expenses.create",
    "expenses.post",
-   "expenses.delete",
    "registers.view",
    "registers.create",
    "registers.modify",
@@ -480,13 +491,11 @@
    "taxes.view",
    "accounts.view",
    "accounts.create",
-   "accounts.modify",
    "currencies.view",
    "currencies.create",
    "currencies.modify",
    "credit.view",
    "credit.create",
-   "credit.modify",
    "statements.view",
    "margins.view",
    "mails.view"
@@ -523,15 +532,12 @@
   "Purchasing": [
    "requests.view",
    "requests.create",
-   "requests.modify",
    "porders.view",
    "porders.create",
-   "porders.modify",
    "receipts.view",
    "stock.view",
    "suppliers.view",
    "suppliers.create",
-   "suppliers.modify",
    "products.view"
   ]
  }

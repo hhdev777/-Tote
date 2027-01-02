@@ -57,9 +57,9 @@ async function flow(app,keys,port){
  const banked=await create(cashier,'expense',{site:'T1',account:'A300',amount:'60',description:'To the bank',method:'Cash'});assert.equal((await get(cashier,'register',till.number)).document.closing,'40.0000');
  // Posting: cash and bank have their own accounts
  await act(cashier,'post','expense',fuel.number,403);await act(books,'post','expense',fuel.number,400);await go(app,'company.save',{company:{...full,cashAccount:'A310'}});
- await act(books,'post','expense',fuel.number);await act(books,'post','expense',fuel.number,400);await act(books,'delete','expense',fuel.number,400);await act(books,'post','expense',euro.number);await act(books,'post','expense',banked.number);await act(books,'post','payment',cash.number);await act(books,'post','payment',card.number);
+ await act(books,'post','expense',fuel.number);await act(books,'post','expense',fuel.number,400);await act(books,'delete','expense',fuel.number,403);await act(app,'delete','expense',fuel.number,400);await act(books,'post','expense',euro.number);await act(books,'post','expense',banked.number);await act(books,'post','payment',cash.number);await act(books,'post','payment',card.number);
  let balances=Object.fromEntries((await go(books,'balances')).balances.map(row=>[row.account,row.closing]));assert.deepEqual([balances.RENT,balances.A310,balances.A300,balances.A100],['50.0000','-60.0000','80.0000','-70.0000']);
- const rent=await create(books,'expense',{site:'T2',account:'RENT',amount:'7',description:'Rent',method:'Bank transfer'});await act(cashier,'delete','expense',rent.number,403);await act(books,'delete','expense',rent.number);
+ const rent=await create(books,'expense',{site:'T2',account:'RENT',amount:'7',description:'Rent',method:'Bank transfer'});await act(cashier,'delete','expense',rent.number,403);await act(books,'delete','expense',rent.number,403);await act(app,'delete','expense',rent.number);
  // Taking back what is not posted puts the cash back
  const wrongOne=await create(cashier,'payment',{order:first.number,amount:'15',method:'Cash'});await act(app,'delete','payment',wrongOne.number);assert.deepEqual((({revenue,closing})=>[revenue,closing])((await get(cashier,'register',till.number)).document),['50.0000','40.0000']);
  // Closing: what is counted, why it differs, and nothing after

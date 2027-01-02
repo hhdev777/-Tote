@@ -11,6 +11,8 @@ import {Choice,Fields,Logo,Message,Page,Section,Table,Text,Tick} from './parts';
 import ToteSidebar from './ToteSidebar';
 
 export const ADMIN='Administrator';
+/** As in the store: only those who manage a branch change and delete what is saved. */
+const lets=(role:string,permission:string)=>{const [key,action]=permission.split('.'),{roles,actions,except}=access.managers;return roles.includes(role)||!actions.includes(action)||except.includes(key)};
 const roles=access.roles as Record<string,string[]>,ACTIONS:[string,string][]=[['view','See'],['create','Create'],['modify','Change'],['validate','Validate or approve'],['post','Post'],['delete','Delete']];
 const whole=menuFor(()=>true);
 const NEW:User={username:'',name:'',role:'',permissions:[],sites:[],active:true};
@@ -70,6 +72,6 @@ export function Users(){
    <Section title="Branches" note={user.role===ADMIN?'An administrator works in every branch.':'This person sees and works in these branches only.'}>{user.role!==ADMIN&&<div className="cw-ticks">{boot.sites!.map(site=><Tick key={site.code} label={`${site.name} (${site.code})`} checked={user.sites.includes(site.code)} onChange={on=>set({sites:on?[...user.sites,site.code]:user.sites.filter(code=>code!==site.code)})}/>)}</div>}</Section>
    <Section title="Password" note={isNew?undefined:'Leave it empty to keep the present one.'}><Fields><Passwords required={isNew} password={rest} again={again} onPassword={password=>set({password})} onAgain={setAgain}/></Fields></Section>
    <Section title="Function profile" note={user.role===ADMIN?'An administrator can do everything, and gives the others their access.':'Tick what this person may do. A function without a tick does not show in their menu.'}>
-    {user.role!==ADMIN&&<div className="sx-grid cw-access" tabIndex={0} role="region" aria-label="Function profile"><table><thead><tr><th>Function</th>{ACTIONS.map(([,label])=><th key={label}>{label}</th>)}</tr></thead><tbody>{access.functions.map(f=><tr key={f.key}><td>{f.label}</td>{ACTIONS.map(([action,label])=><td key={action}>{f.actions.includes(action)&&<input type="checkbox" aria-label={`${label} ${f.label.toLowerCase()}`} checked={has(`${f.key}.${action}`)} onChange={event=>tick(f.key,action,event.target.checked)}/>}</td>)}</tr>)}</tbody></table></div>}</Section></>}
+    {user.role!==ADMIN&&<div className="sx-grid cw-access" tabIndex={0} role="region" aria-label="Function profile"><table><thead><tr><th>Function</th>{ACTIONS.map(([,label])=><th key={label}>{label}</th>)}</tr></thead><tbody>{access.functions.map(f=><tr key={f.key}><td>{f.label}</td>{ACTIONS.map(([action,label])=><td key={action}>{f.actions.includes(action)&&lets(user!.role,`${f.key}.${action}`)&&<input type="checkbox" aria-label={`${label} ${f.label.toLowerCase()}`} checked={has(`${f.key}.${action}`)} onChange={event=>tick(f.key,action,event.target.checked)}/>}</td>)}</tr>)}</tbody></table></div>}</Section></>}
  </Page>
 }
