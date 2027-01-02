@@ -23,7 +23,7 @@
 .cw .bb-grid th:nth-child(-n+5){z-index:2}}
 .bb-window{box-sizing:border-box;width:min(960px,calc(100vw - 24px));max-width:none;max-height:none;margin:auto;padding:0;border:0;border-radius:12px;background:#fff;color:#191919;font:400 14px/20px OpenSans,sans-serif}
 .bb-window::backdrop{background:#0006}
-.bb-window>div:not(.bb-menu,.tp-panel){box-sizing:border-box;min-width:0;max-height:calc(100dvh - 32px);padding:16px;overflow:auto;border-radius:12px;container:sx-page/inline-size}
+.bb-window>div:not(.bb-menu,.tp-panel,.tt-panel){box-sizing:border-box;min-width:0;max-height:calc(100dvh - 32px);padding:16px;overflow:auto;border-radius:12px;container:sx-page/inline-size}
 .bb-window header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:8px}
 .bb-window h2{flex:1 1 200px;min-width:0;margin:0;font:700 20px/26px OpenSans,sans-serif;overflow-wrap:anywhere}
 .bb-window header>span{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -44,7 +44,7 @@
 .bb-view dd :is(input,select){max-width:100%}
 /* One line by itself. */
 .bb-slim{width:min(760px,calc(100vw - 24px));border-radius:4px;box-shadow:0 16px 48px #00000052}
-.bb-slim>div:not(.bb-menu,.tp-panel){padding:0;border-radius:4px}
+.bb-slim>div:not(.bb-menu,.tp-panel,.tt-panel){padding:0;border-radius:4px}
 .bb-slim header{position:sticky;top:0;z-index:1;margin:0;padding:10px 12px 10px 16px;border-bottom:1px solid #dfe5e8;background:#fff}
 .bb-slim h2{font:700 16px/22px OpenSans,sans-serif}
 .bb-slim .bb-view{grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px 16px;padding:16px}
@@ -72,9 +72,35 @@
 .application .bb-sort:is(:hover,:focus-visible){text-decoration:underline}
 .bb-pick{display:block;min-width:140px}
 .bb-wide{width:calc(100vw - 16px)}
-.bb-wide>div:not(.bb-menu,.tp-panel){height:calc(100dvh - 16px);max-height:none}
-.cw .bb-wide .bb-grid{max-height:calc(100dvh - 190px)}
-@media print{.bb-menu,.bb-window{display:none!important}}
+.bb-wide>div:not(.bb-menu,.tp-panel,.tt-panel){height:calc(100dvh - 16px);max-height:none}
+.cw .bb-wide .sx-grid{max-height:calc(100dvh - 190px)}
+/* The tools of a table: its headings put it in order, a funnel narrows it, and its columns are chosen. */
+.cw .sx-grid [hidden]{display:none!important}
+.tt-head{display:inline-flex;align-items:center;gap:4px;max-width:100%}
+.application .sx-grid th .tt-funnel{display:grid;flex:none;place-items:center;width:20px;height:20px;padding:0;border-radius:4px;color:inherit;opacity:.5}
+.application .sx-grid th .tt-funnel:is(:hover,:focus-visible,[aria-expanded=true]){background:#fff;opacity:1}
+.application .sx-grid th .tt-funnel[aria-pressed=true]{background:var(--sx-brand);color:#fff;opacity:1}
+.tt-panel{position:fixed;z-index:82;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;width:min(272px,calc(100vw - 16px));padding:12px;overflow:auto;border:1px solid #cfd9df;border-radius:10px;background:#fff;color:#191919;font:400 14px/20px OpenSans,sans-serif;box-shadow:0 8px 28px #0003}
+.tt-panel>b{flex:none;overflow-wrap:anywhere}
+.tt-two{display:grid;flex:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tt-two label{display:grid;gap:2px;min-width:0;color:#595959;font-size:12px}
+.tt-two button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:32px;padding:4px 8px;border:1px solid #cfd9df;border-radius:6px;background:#fff;color:#191919;font:400 13px/18px OpenSans,sans-serif;cursor:pointer}
+.tt-two button:hover:not(:disabled){background:var(--sx-tint)}
+.tt-two button:is([aria-pressed=true],.tt-done),.tt-two button:is([aria-pressed=true],.tt-done):hover{border-color:var(--sx-brand);background:var(--sx-brand);color:#fff}
+.tt-two button:disabled{opacity:.45;cursor:default}
+.tt-panel :is(select,input:not([type=checkbox])){box-sizing:border-box;flex:none;width:100%;min-width:0;height:32px;padding:0 8px;border:1px solid var(--sx-icon);border-radius:4px;background:#fff;color:#191919;font:400 14px/20px OpenSans,sans-serif}
+.tt-panel select{display:flex;align-items:center;justify-content:space-between}
+.tt-list{flex:0 1 auto;min-height:36px;max-height:260px;overflow:auto;overscroll-behavior:contain}
+.tt-list label{display:flex;align-items:center;gap:8px;min-height:28px;padding:2px 6px;border-radius:4px;cursor:pointer}
+.tt-list label:nth-child(even){background:var(--sx-pale)}
+.tt-list label:hover{background:var(--sx-tint)}
+.tt-list input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--sx-brand)}
+.tt-list span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tt-list small{flex:none;color:#595959}
+.tt-list p{margin:6px;color:#595959;font-size:13px}
+@media (pointer:coarse){.tt-list label,.tt-two button{min-height:44px}.tt-panel :is(select,input:not([type=checkbox])){height:44px;font-size:16px}}
+@media (prefers-reduced-motion:no-preference){.tt-panel{animation:bb-in .12s ease-out}}
+@media print{.bb-menu,.bb-window,.tt-panel,.cw .tt-funnel{display:none!important}}
 /* The list inquiries: ticks stand side by side and wrap, and a column is as wide as what is in it. */
 .li-ticks{display:flex;flex-wrap:wrap;align-items:end;gap:10px 20px;min-width:0}
 .li-ticks>.sf-field{max-width:100%}

@@ -3,7 +3,8 @@
 import {useSession} from './api';
 import {createContext,useContext,useEffect,useId,useRef,useState,type ReactNode} from 'react';
 import ToteCrumbs from './ToteCrumbs';
-import {goes,LineMenu,useLineMenu,useLines,type Item} from './lines';
+import {goes,LineMenu,useLineMenu,useLines,Window,type Item} from './lines';
+import {FEW,textOf,useTools} from './tools';
 import {ArrowDown,ArrowDownToLine,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronsDownUp,ChevronsUpDown,ChevronUp,Home,LogOut,Plus,Printer,RefreshCw,Save,Trash2,Triangle,Upload,X,ListPlus} from './ToteIcons';
 import ToteInformationMessage from './ToteInformationMessage';
 
@@ -75,9 +76,14 @@ export function useHover(){const names=useSession()?.boot.accounts;return (label
 /** A table that scrolls inside its own box, with numbered lines. */
 /** What an empty table says, under its headings. */
 export const None=({span,text}:{span:number;text:string})=><tr className="cw-none"><td colSpan={span}><span>{text||'No lines.'}</span></td></tr>;
-export function Table<T>({label,columns,rows,empty,bare,still,onRemove,onInsert}:{/** Without the number of lines. */bare?:boolean;/** Without functions on its lines. */still?:boolean;label:string;columns:Column<T>[];rows:T[];empty:string;onRemove?:(at:number)=>void;/** A new line before this one. */onInsert?:(at:number)=>void}){
- const hover=useHover(),{act,layer}=useLines<T>({label,rows,cells:(row,at)=>columns.map(one=>[one.label,one.show(row,at),one.acts]),first:(_,at)=>[...(onInsert?[['Insert',()=>onInsert(at),<ListPlus key="i" size={16}/>] as Item]:[]),...(onRemove?[['Delete',rows.length>1?()=>onRemove(at):null,<Trash2 key="d" size={16}/>] as Item]:[])]});
- return <>{!bare&&<div className="sx-tools cw-count"><span className="sx-results" role="status">{rows.length} {rows.length===1?'Result':'Results'}</span></div>}<div className="sx-grid" tabIndex={0} role="region" aria-label={label}><table><thead><tr><th className="cw-index" aria-label="Line"/>{!still&&<th className="bb-act" aria-label="Actions">{act(-1)}</th>}{columns.map((column,i)=><th key={i} className={column.right?'sx-number':undefined}>{column.label}</th>)}</tr></thead>
-  <tbody>{!rows.length&&<None span={columns.length+(still?1:2)} text={empty}/>}{rows.map((row,at)=><tr key={at}><td className="cw-index">{at+1}</td>{!still&&<td className="bb-act">{act(at)}</td>}{columns.map((column,i)=>{const cell=column.show(row,at);return <td key={i} className={column.right?'sx-number':undefined} title={hover(column.label,column.title?.(row))}>{column.acts?cell:goes(cell).words}</td>})}</tr>)}</tbody></table></div>
-  {layer}</>
+export function Table<T>({label,columns,rows,empty,bare,still,fixed,page=0,size,onRemove,onInsert}:{/** Without the number of lines and the tools. */bare?:boolean;/** Without functions on its lines. */still?:boolean;/** Its order is its meaning, as in a statement: it is not sorted or filtered. */fixed?:boolean;/** The page shown, where so many lines are shown at a time. */page?:number;size?:number;label:string;columns:Column<T>[];rows:T[];empty:string;onRemove?:(at:number)=>void;/** A new line before this one. */onInsert?:(at:number)=>void}){
+ type Line={row:T;at:number};const hover=useHover(),[full,setFull]=useState(false),all=rows.map((row,at):Line=>({row,at})),typed=!!(onRemove||onInsert);
+ const tools=useTools<Line>({label,rows:all,still:bare||fixed||typed,onFull:full||bare?undefined:()=>setFull(true),heads:columns.map(one=>{const text=({row,at}:Line)=>textOf(one.show(row,at));return {label:one.label,right:one.right,text:!one.acts&&!bare&&all.some(line=>text(line))?text:undefined}})}),{found}=tools;
+ // A page that is no longer there is the last one
+ const from=size?Math.min(page,Math.max(0,Math.ceil(found.length/size)-1))*size:0,shown=size?found.slice(from,from+size):found;
+ const {act,layer}=useLines<Line>({label,rows:shown,tools:bare?undefined:tools.items,cells:({row,at})=>columns.map(one=>[one.label,one.show(row,at),one.acts]),first:({at})=>[...(onInsert?[['Insert',()=>onInsert(at),<ListPlus key="i" size={16}/>] as Item]:[]),...(onRemove?[['Delete',rows.length>1?()=>onRemove(at):null,<Trash2 key="d" size={16}/>] as Item]:[])]});
+ const body=<>{!bare&&<div className="sx-tools cw-count bb-tools">{tools.search(FEW)}<span className="sx-results" role="status">{shown.length<found.length?`${from+1} to ${from+shown.length} of ${found.length} Results`:tools.narrowed?`${found.length} of ${rows.length} Results`:`${rows.length} ${rows.length===1?'Result':'Results'}`}</span>{tools.buttons(FEW)}</div>}<div className="sx-grid" tabIndex={0} role="region" aria-label={label}><table><thead><tr><th className="cw-index" aria-label="Line"/>{!still&&<th className="bb-act" aria-label="Actions">{act(-1)}</th>}{columns.map((column,i)=><th key={i} hidden={tools.hides(i)} className={column.right?'sx-number':undefined} aria-sort={tools.sort(i)}>{tools.head(i)}</th>)}</tr></thead>
+  <tbody>{!shown.length&&<None span={columns.length+(still?1:2)} text={rows.length?'Nothing was found.':empty}/>}{shown.map(({row,at},n)=><tr key={at}><td className="cw-index">{from+n+1}</td>{!still&&<td className="bb-act">{act(n)}</td>}{columns.map((column,i)=>{const cell=column.show(row,at);return <td key={i} hidden={tools.hides(i)} className={column.right?'sx-number':undefined} title={hover(column.label,column.title?.(row))}>{column.acts?cell:goes(cell).words}</td>})}</tr>)}</tbody></table></div>
+  {layer}{tools.layer}</>;
+ return full?<Window title={label} wide onClose={()=>setFull(false)}>{body}</Window>:body
 }
