@@ -62,12 +62,15 @@
 .cw .sx-grid .bb-act,.cw .sa-table .bb-act{box-sizing:border-box;width:36px;min-width:36px;padding:2px 6px}
 .cw :is(.sx-grid,.sa-table) .bb-act button{display:grid;place-items:center;width:24px;height:24px;border-radius:4px;color:var(--sx-icon)}
 .cw :is(.sx-grid,.sa-table) .bb-act button:hover{background:var(--sx-pale)}
-.bb-menu{position:fixed;z-index:81;box-sizing:border-box;width:max-content;min-width:150px;max-width:min(300px,calc(100vw - 16px));padding:6px;border:1px solid #cfd9df;border-radius:8px;background:#fff;box-shadow:0 8px 24px #0003}
-.bb-menu button{display:flex;align-items:flex-start;justify-content:flex-start;gap:8px;width:100%;min-height:28px;padding:4px 10px;border:0;border-radius:6px;background:none;color:#191919;font:700 14px/20px OpenSans,sans-serif;text-align:left;cursor:pointer}
-.bb-menu button>i{display:grid;flex:none;place-items:center;width:18px;height:20px}
-.bb-menu button>span{min-width:0;overflow-wrap:anywhere}
-.bb-menu button:is(:hover,:focus-visible){background:var(--sx-tint);color:var(--sx-brand)}
-.bb-menu button:disabled{background:none;color:#8a8a8a;cursor:default}
+.bb-menu{position:fixed;z-index:81;box-sizing:border-box;width:max-content;min-width:190px;max-width:min(360px,calc(100vw - 16px));max-height:calc(100dvh - 16px);padding:4px 0;overflow-y:auto;border:1px solid #cfd9df;border-radius:4px;background:#fff;box-shadow:0 8px 24px #00000038}
+.bb-menu button{display:flex;align-items:center;justify-content:flex-start;gap:10px;box-sizing:border-box;width:100%;min-height:28px;padding:4px 14px 4px 10px;border:0;border-radius:0;background:none;color:#191919;font:400 14px/20px OpenSans,sans-serif;text-align:left;cursor:pointer}
+.bb-menu button>i{display:grid;flex:none;place-items:center;width:16px;height:16px;color:var(--sx-brand)}
+.bb-menu button>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bb-menu button:is(:hover,:focus-visible):not(:disabled){background:var(--sx-tint);outline:none;box-shadow:inset 3px 0 0 var(--sx-brand)}
+.bb-menu button:disabled{opacity:.45;cursor:default}
+.bb-menu hr{height:1px;margin:4px 0;border:0;background:#dfe5e8}
+@media (pointer:coarse){.bb-menu button{min-height:44px}}
+@media (prefers-reduced-motion:no-preference){.bb-menu{animation:bb-in .12s ease-out}@keyframes bb-in{from{opacity:0;transform:translateY(-6px)}}}
 @media print{.cw .sx-grid .bb-act,.cw .sa-table .bb-act{display:none}}
 .cw .sx-tools{padding:0 0 8px}
 .cw .cw-access :is(th,td):not(:first-child){width:72px;text-align:center}

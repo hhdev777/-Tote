@@ -42,6 +42,16 @@
 .bb-view dd{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;min-width:0;min-height:20px;margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .bb-view dd:not(:has(input,select,button)){padding:5px 8px;border:1px solid #ccd6db;border-radius:4px;background:#f7f9fa}
 .bb-view dd :is(input,select){max-width:100%}
+/* One line by itself. */
+.bb-slim{width:min(760px,calc(100vw - 24px));border-radius:4px;box-shadow:0 16px 48px #00000052}
+.bb-slim>div:not(.bb-menu,.tp-panel){padding:0;border-radius:4px}
+.bb-slim header{position:sticky;top:0;z-index:1;margin:0;padding:10px 12px 10px 16px;border-bottom:1px solid #dfe5e8;background:#fff}
+.bb-slim h2{font:700 16px/22px OpenSans,sans-serif}
+.bb-slim .bb-view{grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px 16px;padding:16px}
+.bb-slim dt{font-size:13px;line-height:18px}
+.bb-slim .bb-view dd:not(:has(input,select,button)){box-sizing:border-box;min-height:32px;padding:5px 9px;border-radius:2px;font-weight:400}
+.bb-slim dd.sx-number{justify-content:flex-end;text-align:right}
+@media (prefers-reduced-motion:no-preference){.bb-slim{animation:bb-in .18s ease-out}}
 /* The lines of an account: the date and the document stay; the periods keep the date only. */
 .cw .bb-lines :is(th,td):nth-child(3){width:100px;min-width:100px;max-width:100px}
 .cw .bb-lines :is(th,td):nth-child(4){min-width:160px}

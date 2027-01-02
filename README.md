@@ -186,7 +186,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Fast-moving items make the first 80% of the units sold in the period. Dormant items are in stock and none were sold.
 - Reports show sales in the company's currency, without tax, less returns.
 - Every line of a table has the menu of the original at its start: Insert, Delete and Popup view, then what the line opens. A number in a line
-  opens nothing when it is pressed. On the Executive pages a press on a row still goes one deeper, as a press on the graph above it does.
+  opens nothing when it is pressed. The menu ends with Copy the line, and the one in the headings has Popup view, Excel export (CSV) of the lines
+  shown and Copy the table; the two copies and that export are this app's own choice. On the Executive pages a press on a row still goes one deeper, as a press on the graph above it does.
 - A customer's own price list counts before one for all customers; then the highest quantity reached; then the newest list.
 - Orders that are not delivered do not use up credit; they give a warning. Credit counts over all branches.
 - A payment goes to the invoices of its order, the first due first. What is left shows as an advance.
