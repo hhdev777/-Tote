@@ -29,6 +29,7 @@ async function flow(app,keys){
  const people={};
  for(const role of ['Sales','Cashier','Accounts','Warehouse','Purchasing']){await go(app,'users.save',{user:{username:role,name:'Test '+role,role,permissions:role==='Sales'?[...roles.Sales,'discounts.validate']:roles[role],active:true,password:keys[role]}});people[role]=app.other();await go(people[role],'signin',{username:role.toUpperCase(),password:keys[role]})}
  const {Sales,Cashier,Accounts,Warehouse}=people;
+ await go(app,'users.save',{user:{username:'manager',name:'Test manager',role:'Branch admin',permissions:roles['Branch admin'],active:true,password:keys.Sales}});const Chief=app.other();await go(Chief,'signin',{username:'manager',password:keys.Sales});
  await go(app,'users.save',{user:{username:'sales',name:'Twice',role:'Sales',permissions:[],active:true,password:keys.Sales}},400);
  await go(app,'users.save',{user:{username:'x1x',name:'Wrong',role:'Sales',permissions:['everything'],active:true,password:keys.Sales}},400);
  for(const who of Object.values(people))for(const [action,rest] of [['users.list',{}],['users.save',{user:{id:1,role:'Administrator'}}],['company.get',{}],['company.save',{company:company()}],['sites.list',{}],['sites.save',{record:{code:'T1',name:'x'}}]])await deny(who,action,rest);
@@ -107,18 +108,20 @@ async function flow(app,keys){
 
  // The invoice takes the return off; what comes back later needs a credit memo
  await create(app,'invoice',{order:o.number},400);const i=await create(Accounts,'invoice',{move:d.number});assert.equal(i.total,'14.6196');await create(Accounts,'invoice',{move:d.number},400);await go(Accounts,'choices',{kind:'invoice'});
- await create(app,'credit',{back:back1.number},400);const late=await create(app,'return',{move:d.number,lines:[{line:1,quantity:'0.5',reason:'Late'}]});assert.equal(late.deducted,false);await create(app,'return',{...back,updateOrder:true},400);await act(app,'delete','invoice',i.number,400);await go(Accounts,'choices',{kind:'credit'});
- const c=await create(Accounts,'credit',{back:late.number});assert.equal(c.total,'4.7250');await create(Accounts,'credit',{back:late.number},400);await act(app,'delete','return',late.number,400);await create(Accounts,'credit',{bill:i.number,lines:[{line:1,quantity:'1.1'}]},400);
- const c2=await create(Accounts,'credit',{bill:i.number,lines:[{line:1,quantity:'1'}]});await act(app,'delete','credit',c2.number);assert.equal((await get('invoice',i.number)).lines[0].credited,'0.5000');
+ await create(app,'credit',{back:back1.number},400);const late=await create(app,'return',{move:d.number,lines:[{line:1,quantity:'0.5',reason:'Late'}]});assert.equal(late.deducted,false);await create(app,'return',{...back,updateOrder:true},400);await act(app,'delete','invoice',i.number,400);await go(Chief,'choices',{kind:'credit'});
+ await deny(Accounts,'create',{kind:'credit',back:late.number});const c=await create(Chief,'credit',{back:late.number});assert.equal(c.total,'4.7250');await create(Chief,'credit',{back:late.number},400);await act(app,'delete','return',late.number,400);await create(Chief,'credit',{bill:i.number,lines:[{line:1,quantity:'1.1'}]},400);
+ const c2=await create(Chief,'credit',{bill:i.number,lines:[{line:1,quantity:'1'}]});await act(app,'delete','credit',c2.number);assert.equal((await get('invoice',i.number)).lines[0].credited,'0.5000');
 
  // Posting needs the accounts, and a posted document stays
  await act(Accounts,'post','invoice',i.number,400);await go(app,'company.save',{company:company(accounts)});assert.equal((await go(Accounts,'accounts.list',{})).accounts.length,7);await deny(Cashier,'post',{kind:'invoice',number:i.number});
- await act(Accounts,'post','invoice',i.number);await act(Accounts,'post','invoice',i.number,400);await act(app,'delete','invoice',i.number,400);await act(Accounts,'post','credit',c.number);await act(app,'post','quote',q.number,400);
+ await act(Accounts,'post','invoice',i.number);await act(Accounts,'post','invoice',i.number,400);await act(app,'delete','invoice',i.number,400);await deny(Accounts,'post',{kind:'credit',number:c.number});await act(Chief,'post','credit',c.number);await act(app,'post','quote',q.number,400);
  // 28.7946 less the two returns of 4.7250 leaves 19.3446 to pay
  for(const amount of ['0','-1','19.3447','x'])await create(Cashier,'payment',{order:o.number,amount},400);await deny(Sales,'create',{kind:'payment',order:o.number,amount:'1'});await deny(Accounts,'create',{kind:'payment',order:o.number,amount:'1'});
  const p=await create(Cashier,'payment',{order:o.number,amount:'10',reference:'Slip 1'});assert.equal(p.posted,false);await deny(Cashier,'post',{kind:'payment',number:p.number});assert.equal((await act(Accounts,'post','payment',p.number)).document.entry,'ET100000001');await go(Cashier,'choices',{kind:'payment'});await create(Cashier,'payment',{order:o.number,amount:'9.3446'});await create(Cashier,'payment',{order:o.number,amount:'0.0001'},400);
- await create(Cashier,'payment',{order:o.number,amount:'1',refund:true},400);await deny(Cashier,'close',{kind:'order',number:o.number});await act(Sales,'close','order',o.number);await act(Sales,'close','order',o.number,400);await create(app,'delivery',{order:o.number,lines:[{line:1,quantity:'1'}]},400);
- assert.equal((await go(Cashier,'choices',{kind:'payment'})).from[0].refund,true);await create(Cashier,'payment',{order:o.number,amount:'9.4501',refund:true},400);const refund=await create(Cashier,'payment',{order:o.number,amount:'9.45',refund:true});await act(Accounts,'post','payment',refund.number);
+ await create(Chief,'payment',{order:o.number,amount:'1',refund:true},400);await deny(Cashier,'close',{kind:'order',number:o.number});await act(Sales,'close','order',o.number);await act(Sales,'close','order',o.number,400);await create(app,'delivery',{order:o.number,lines:[{line:1,quantity:'1'}]},400);
+ // Only the branch admin pays back: made, posted and deleted
+ assert.ok((await go(Cashier,'choices',{kind:'payment'})).from.every(one=>!one.refund));await deny(Cashier,'create',{kind:'payment',order:o.number,amount:'9.45',refund:true});await deny(Cashier,'bank.open',{way:'out'});await go(Cashier,'bank.open',{way:'in'});
+ assert.equal((await go(Chief,'choices',{kind:'payment'})).from[0].refund,true);await create(Chief,'payment',{order:o.number,amount:'9.4501',refund:true},400);const refund=await create(Chief,'payment',{order:o.number,amount:'9.45',refund:true});await deny(Accounts,'post',{kind:'payment',number:refund.number});await act(Chief,'post','payment',refund.number);
 
  // An order without a quote, with tax, and one that is invoiced at once
  const taxed=await create(Sales,'order',{category:'Normal',...quote([line({product:'TAXED',quantity:'2',grossPrice:'100',discount:''})],'C2')});assert.equal(taxed.net,'200.0000');assert.equal(taxed.tax,'22.0000');assert.equal(taxed.total,'222.0000');assert.equal(taxed.lines[0].tax,'T1');

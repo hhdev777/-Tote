@@ -1832,8 +1832,15 @@ class Request:
             self.cash(way["register"], flow_of(made))
         return made
 
+    def repay(self, kind, refund, action):
+        """Paying a customer back is for those who may do the same with credit memos: the branch admin."""
+        if kind == "payment" and refund:
+            self.need(f"credits.{action}")
+
     def pay(self, kind, side, r):
-        order, refund, amount = self.load(r.get("order"), side["order"]), r.get("refund") is True, money(r.get("amount"), "Amount")
+        refund = r.get("refund") is True
+        self.repay(kind, refund, "create")
+        order, amount = self.load(r.get("order"), side["order"]), money(r.get("amount"), "Amount")
         most = -self.balance(order) if refund else self.balance(order)
         if amount <= 0:
             raise Refused("Amount must be above 0")
@@ -1959,6 +1966,7 @@ class Request:
     def post_document(self, kind, number):
         """Makes the accounting entry. After this the document stays as it is."""
         document, role, side = self.load(number, kind), KINDS[kind]["role"], SIDES.get(KINDS[kind]["side"])
+        self.repay(kind, document.get("refund"), "post")
         if document["posted"]:
             raise Refused(f"{document['number']} is already posted")
         self.settled(document)
@@ -2007,6 +2015,7 @@ class Request:
         """Takes back a document nothing else rests on. Its number is not used again."""
         d, role, side = self.load(number, kind), KINDS[kind]["role"], SIDES.get(KINDS[kind]["side"])
         name, title = f"{KINDS[kind]['title']} {d['number']}", lambda role: KINDS[side[role]]["title"]
+        self.repay(kind, d.get("refund"), "delete")
         if d.get("posted"):
             raise Refused(f"{name} is posted and cannot be deleted")
         if role not in ("first", "order"):
@@ -2541,7 +2550,7 @@ class Request:
                     "from": [brief(d, lines=d["lines"], **({"total": d["total"], "currency": d["currency"], "rate": d["rate"]} if d.get("total") else {})) for d in self.near(side["first"], r) if not d["order"] and not d.get("closed")] if role == "order" else []}
 
         if role == "pay":
-            return {"from": [brief(d, total=d["total"], refund=self.balance(d) < 0, left=text(abs(self.balance(d))), currency=d["currency"]) for d in self.near(side["order"], r) if self.balance(d)], "tills": tills}
+            return {"from": [brief(d, total=d["total"], refund=self.balance(d) < 0, left=text(abs(self.balance(d))), currency=d["currency"]) for d in self.near(side["order"], r) if self.balance(d) > 0 or self.balance(d) < 0 and (kind != "payment" or self.can("credits.create"))], "tills": tills}
         if role == "bill":
             moved = [brief(d, role="move", order=d["order"], currency=self.load(d["order"], side["order"])["currency"], **sums(self.billed(d, self.load(d["order"], side["order"])))) for d in self.near(side["move"], r) if d["validated"] and not d["bill"]]
             return {"from": [d for d in moved if saved(d["total"]) > 0] +

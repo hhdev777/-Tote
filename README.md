@@ -68,7 +68,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Cash customer: for each customer and branch the balance on the account (A/R), what is ordered and not on the account yet (Orders), and the two
   together (Difference), which is 0 when everything ordered is paid. Press a difference for what is pending: orders to be paid or to be refunded,
   payments not posted or dated later, and journals by hand. Orders are counted with tax until their invoice is posted, this app's own choice.
-- Returns are taken in by the warehouse of the branch. Its branch admin makes the credit memo and pays the customer back.
+- Returns are taken in by the warehouse of the branch, and the goods go back into its stock, whatever the reason. Only its branch admin makes and
+  posts the credit memo and pays the customer back: both need the access "Credit memos and refunds".
 - Aged balances and open items show who owes what and since when. The income statement and the balance sheet come from the posted journals and the
   type of each account.
 - Balance by currency inquiry (`app/Balance.tsx`): every account by the currency of its entries, before the dates, in them and after them. Own

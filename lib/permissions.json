@@ -60,7 +60,7 @@
   },
   {
    "key": "credits",
-   "label": "Credit memos",
+   "label": "Credit memos and refunds",
    "actions": [
     "view",
     "create",
@@ -445,8 +445,6 @@
    "invoices.post",
    "discounts.view",
    "credits.view",
-   "credits.create",
-   "credits.post",
    "payments.view",
    "payments.post",
    "porders.view",

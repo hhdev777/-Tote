@@ -85,6 +85,7 @@ def get(self, r):
 def offer(self, r):
     """The customers there is something for, and what each has open."""
     self.need("payments.create")
+    self.repay("payment", out_of(r), "create")
     lines = still_open(self, r)
     codes = {line["party"] for line in lines}
     return {"lines": lines, "parties": [{"code": one["code"], "name": one["name"], "phone": one.get("phone") or "", "address": one.get("address") or ""} for one in self.all("customers") if one["code"] in codes], "tills": self.tills()}
@@ -93,6 +94,7 @@ def offer(self, r):
 def make(self, r):
     self.need("payments.create")
     out, lines = out_of(r), r.get("lines")
+    self.repay("payment", out, "create")
     if not isinstance(lines, list) or not lines or len(lines) > MOST:
         raise Refused("Give at least one line an amount")
     free, seen, wanted = still_open(self, r), set(), []

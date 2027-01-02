@@ -46,11 +46,11 @@ export const BANK:Record<string,(self:Request,r:Json)=>Json>={
  },
  /** The customers there is something for, and what each has open. */
  'bank.open'(self,r){
-  self.need('payments.create');const lines=open(self,r),codes=new Set(lines.map(line=>line.party));
+  self.need('payments.create');self.repay('payment',outOf(r),'create');const lines=open(self,r),codes=new Set(lines.map(line=>line.party));
   return {lines,parties:self.all('customers').filter(one=>codes.has(one.code)).map(one=>({code:one.code,name:one.name,phone:one.phone||'',address:one.address||''})),tills:self.tills()};
  },
  'bank.make'(self,r){
-  self.need('payments.create');const out=outOf(r);if(!Array.isArray(r.lines)||!r.lines.length||r.lines.length>MOST)no('Give at least one line an amount');
+  self.need('payments.create');const out=outOf(r);self.repay('payment',out,'create');if(!Array.isArray(r.lines)||!r.lines.length||r.lines.length>MOST)no('Give at least one line an amount');
   const free=open(self,r),seen=new Set<string>(),wanted=(r.lines as Json[]).map(line=>{
    const found=free.find(one=>one.number===line?.number);if(!found)return no(`${out?'Credit memo':'Order'} ${String(line?.number).slice(0,40)} has nothing open for this customer`);if(seen.has(found.number))no(`${found.number} is there twice`);seen.add(found.number);
    const amount=money(line.amount,'Amount');if(amount<=ZERO)no('Amount must be above 0');if(amount>saved(found.left))no(`Only ${found.left} is open on ${found.number}`);return {found,amount};

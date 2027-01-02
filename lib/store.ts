@@ -837,8 +837,10 @@ export class Request{
   if(amount<=ZERO)no('Amount must be above 0');if(account.type!=='Expense'&&!(way.method==='Cash'&&account.code===this.company!.bankAccount))no('Choose an account of the type Expense');
   const made=this.make('expense',site,'',r,{account:account.code,accountName:account.name,description:words(r.description,'Description',200,true),currency,rate,amount:text(amount),...way,posted:false,entry:''});if(way.register)this.cash(way.register,flowOf(made));return made;
  }
+ /** Paying a customer back is for those who may do the same with credit memos: the branch admin. */
+ repay(kind:string,refund:unknown,action:string){if(kind==='payment'&&refund)this.need(`credits.${action}`)}
  pay(kind:string,side:Json,r:Json):Json{
-  const order=this.load(r.order,side.order),refund=flag(r.refund),amount=money(r.amount,'Amount'),balance=this.balance(order),most=refund?-balance:balance;
+  const refund=flag(r.refund);this.repay(kind,refund,'create');const order=this.load(r.order,side.order),amount=money(r.amount,'Amount'),balance=this.balance(order),most=refund?-balance:balance;
   if(amount<=ZERO)no('Amount must be above 0');if(amount>most)no(refund?`Only ${text(most>ZERO?most:ZERO)} was paid too much`:`Amount is above the order balance of ${text(most>ZERO?most:ZERO)}`);
   const way=this.method(r,order.site);add(order,'paid',refund?-amount:amount);this.change(order);
   const made=this.make(kind,order.site,order.party,r,{currency:order.currency,rate:order.rate,order:order.number,refund,amount:text(amount),...way,posted:false,entry:''});if(way.register)this.cash(way.register,flowOf(made));return made;
@@ -894,7 +896,7 @@ export class Request{
  }
  /** Makes the accounting entry. After this the document stays as it is. */
  postDocument(kind:string,number:unknown):Json{
-  const document=this.load(number,kind),{role}=kinds[kind],side=sides[kinds[kind].side],from=document.method==='Cash'?'cashAccount':'bankAccount';if(document.posted)no(`${document.number} is already posted`);this.settled(document);
+  const document=this.load(number,kind),{role}=kinds[kind],side=sides[kinds[kind].side],from=document.method==='Cash'?'cashAccount':'bankAccount';this.repay(kind,document.refund,'post');if(document.posted)no(`${document.number} is already posted`);this.settled(document);
   const net=role==='pay'?ZERO:own(saved(document.net),document.rate),tax=role==='pay'?ZERO:own(saved(document.tax),document.rate),paid=role==='pay'?own(saved(document.amount),document.rate):ZERO;
   const account=(key:string)=>this.company![key]||no(`Enter the ${ACCOUNTS[key].toLowerCase()} in the company profile first`),at=document.currency===this.company!.currency?'':` (${document.currency} at ${document.rate})`;
   if(role==='spend'){
@@ -914,7 +916,7 @@ export class Request{
  }
  /** Takes back a document nothing else rests on. Its number is not used again. */
  remove(kind:string,number:unknown):Json{
-  const d=this.load(number,kind),{role,title}=kinds[kind],side=sides[kinds[kind].side],name=`${title} ${d.number}`;
+  const d=this.load(number,kind),{role,title}=kinds[kind],side=sides[kinds[kind].side],name=`${title} ${d.number}`;this.repay(kind,d.refund,'delete');
   if(d.posted)no(`${name} is posted and cannot be deleted`);if(role!=='first'&&role!=='order')this.stillOpen(d.date);
   if(d.register)this.cash(d.register,-flowOf(d),true);
   if(role==='first'){if(d.order)no(`${name} is ordered by ${d.order}`)}else if(role==='spend'){/* Nothing rests on it */}
@@ -1163,7 +1165,7 @@ export class Request{
     from:role==='order'?this.near(side.first,r).filter(d=>!d.order&&!d.closed).map(d=>brief(d,{lines:d.lines,...(d.total?{total:d.total,currency:d.currency,rate:d.rate}:{})})):[]};
   }
   let from:Json[]=[];
-  if(role==='pay')from=this.near(side.order,r).filter(d=>this.balance(d)!==ZERO).map(d=>{const balance=this.balance(d);return brief(d,{total:d.total,refund:balance<ZERO,left:text(balance<ZERO?-balance:balance),currency:d.currency})});if(role==='pay')return {from,tills:tills()};
+  if(role==='pay')from=this.near(side.order,r).filter(d=>this.balance(d)>ZERO||this.balance(d)<ZERO&&(kind!=='payment'||this.can('credits.create'))).map(d=>{const balance=this.balance(d);return brief(d,{total:d.total,refund:balance<ZERO,left:text(balance<ZERO?-balance:balance),currency:d.currency})});if(role==='pay')return {from,tills:tills()};
   if(role==='bill')from=[...this.near(side.move,r).filter(d=>d.validated&&!d.bill).map(d=>brief(d,{role:'move',order:d.order,currency:this.load(d.order,side.order).currency,...sums(this.billed(d,this.load(d.order,side.order)))})).filter(d=>saved(d.total)>ZERO),...this.near(side.order,r).filter(d=>d.category===DIRECT&&!d.bill).map(d=>brief(d,{role:'order',order:d.number,currency:d.currency,net:d.net,tax:d.tax,total:d.total}))];
   if(role==='credit')from=[...this.near(side.back,r).filter(d=>!d.deducted&&!d.credit).map(d=>brief(d,{role:'back',lines:[]})),...this.near(side.bill,r).map(d=>brief(d,{role:'bill',lines:open(d,'credited')})).filter(d=>d.lines.length)];
   if(role==='move')from=this.near(side.order,r).filter(d=>d.category===NORMAL&&!d.closed).map(d=>brief(d,{lines:open(d,'delivered')})).filter(d=>d.lines.length);
