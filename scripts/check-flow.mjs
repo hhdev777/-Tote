@@ -2,7 +2,7 @@
 // The whole flow in both versions: company, people, permissions, taxes, stock, sales, purchasing and accounting.
 //   npm run build && npm test
 import assert from 'node:assert/strict';
-import {readFileSync,statSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {accounts,company,secret,start,stop} from './servers.mjs';
 
@@ -333,7 +333,8 @@ async function flow(app,keys){
  // Requests from elsewhere
  for(const headers of [{Origin:'http://example.com'},{'Content-Type':'text/plain'}]){assert.equal((await app.send('boot',{},headers)).status,403);checks++}
  assert.equal((await app.send('','not json')).status,400);assert.equal((await app.send('',JSON.stringify('x'.repeat(1100000)))).status,413);checks+=2;
- const file=readFileSync(app.path).toString('latin1')+(statSync(app.path+'-wal',{throwIfNoEntry:false})?readFileSync(app.path+'-wal').toString('latin1'):'');for(const key of Object.values(keys))assert.ok(!file.includes(key),'No password is stored as typed');
+ let log='';try{log=readFileSync(app.path+'-wal').toString('latin1')}catch(problem){if(problem.code!=='ENOENT')throw problem} // Read first: what leaves it goes into the file itself
+ const file=log+readFileSync(app.path).toString('latin1');for(const key of Object.values(keys))assert.ok(!file.includes(key),'No password is stored as typed');
  return said;
 }
 

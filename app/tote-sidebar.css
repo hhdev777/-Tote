@@ -32,3 +32,9 @@
 .tote-sidebar:not(.tote-sidebar-hidden) .tote-sidebar-grip{left:0;right:auto}
 .tote-sidebar:not(.tote-sidebar-hidden)+*{margin-left:16px}
 }
+/* The signs of a filter open under the field they belong to, over everything else */
+.tote-list-signs{position:fixed;z-index:910;box-sizing:border-box;display:flex;flex-direction:column;width:190px;max-width:calc(100vw - 8px);max-height:calc(100dvh - 8px);padding:6px;overflow:auto;border:1px solid #cfd9df;border-radius:10px;background:#fff;color:#292929;box-shadow:0 8px 28px #0003}
+.tote-list-signs button{display:flex;align-items:center;justify-content:flex-start;gap:10px;flex:none;width:100%;height:28px;padding:0 8px;border:0;border-radius:6px;background:none;color:inherit;font:12px/18px OpenSans,sans-serif;text-align:left;white-space:nowrap;cursor:pointer}
+.tote-list-signs button:is(:hover,:focus-visible){background:var(--sx-tint);color:var(--sx-brand);outline:0}
+.tote-list-signs button[aria-pressed=true]{color:var(--sx-brand);font-weight:700}
+.tote-list-signs svg{flex:none}

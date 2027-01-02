@@ -16,6 +16,8 @@ export default function Find({label,value,onChange,onPick,options,width=180,requ
  useEffect(()=>{if(!options)api('parties.list').then(got=>setAll(got.parties)).catch(()=>{})},[!options]);
  const meant=(text:string)=>{const codes=list.filter(one=>same(one.code,text)),names=codes.length?codes:list.filter(one=>same(one.name,text));return text.trim()&&names.length===1?names[0]:undefined},now=meant(value),wrong=!now&&!!value.trim()&&left&&!!list.length,input=()=>field.current!.querySelector('input')!;
  const take=(code:string)=>{setLeft(false);if(code!==value)onChange(code);if(code!==taken.current){taken.current=code;onPick?.(code)}},settle=()=>{const one=meant(value);setLeft(true);if(one)take(one.code);else taken.current=value};
+ // Left before the names were here: it is settled once they are
+ useEffect(()=>{if(left&&all.length)settle()},[all]);
  const choose=(code:string)=>{close();input().focus();take(code)};
  // The words of the glass, or those in the field itself
  const typing=term===null,word=(typing?value:term).trim().toLowerCase(),shown=list.filter(one=>!word||one.code.toLowerCase().includes(word)||one.name.toLowerCase().includes(word)),most=200,last=Math.min(shown.length,most)-1;
