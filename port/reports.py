@@ -180,6 +180,52 @@ def aged(self, r):
             "parties": [{"party": code, "partyName": self.record(table, code)["name"], "phone": self.record(table, code).get("phone") or "", **{key: text(value) for key, value in found.items()}} for code, found in sorted(parties.items())]}
 
 
+def cash_customer(self, r):
+    """What is on the account of each customer against the orders that are not on it yet. What came in for orders that are not invoiced is a credit on the account, so the two come to nothing once every order is paid, and the difference is what is pending."""
+    self.need("credit.view")
+    sites, at, party = self.scope(r), today(), words(r.get("party"), "Customer", 20).upper()
+    sums, pending, orders = {}, [], {}
+
+    def of(site, code):
+        return sums.setdefault((site, code), {"site": site, "party": code, "ar": 0, "orders": 0})
+
+    def wait(kind, d, amount, state):
+        if amount:
+            pending.append({"kind": kind, "number": d["number"], "date": d["date"], "site": d["site"], "party": d["party"], "amount": text(amount), "state": state})
+
+    for one in aged(self, {**r, "by": "customer", "date": ""})["items"]:
+        if party and one["party"] != party:
+            continue
+        of(one["site"], one["party"])["ar"] += saved(one["open"])
+        if one["kind"] == "entry":
+            wait("entry", one, saved(one["open"]), "By hand")
+    for row in self.rows(f"SELECT payload FROM documents WHERE kind IN ('order','invoice','credit','payment') AND site IN ({marks(sites)}){' AND customer = ?' if party else ''} ORDER BY kind = 'order' DESC, id", *sites, *([party] if party else [])):
+        d = json.loads(row["payload"])
+        found = of(d["site"], d["party"])
+        if d["kind"] == "order":
+            left = own(saved(d["total"]) - saved(d["reduced"]), d["rate"])
+            orders[d["number"]] = {"d": d, "left": left}
+            found["orders"] += left
+            continue
+        counts = d["posted"] and d["date"] <= at
+        if d["kind"] != "payment":
+            if counts:
+                found["orders"] -= (own(saved(d["net"]), d["rate"]) + own(saved(d["tax"]), d["rate"])) * (-1 if d["kind"] == "credit" else 1)
+            continue
+        worth = own(saved(d["amount"]), d["rate"]) * (-1 if d.get("refund") else 1)
+        orders[d["order"]]["left"] -= worth
+        if not counts:
+            wait("payment", d, worth, "Dated later" if d["posted"] else "Not posted")
+    for one in orders.values():
+        wait("order", one["d"], one["left"], "To be paid" if one["left"] > 0 else "To be refunded")
+
+    def name(code):
+        return (self.record("customers", code) or {}).get("name", "")
+
+    return {"customers": [{"site": one["site"], "party": one["party"], "partyName": name(one["party"]), "ar": text(one["ar"]), "orders": text(one["orders"]), "difference": text(one["ar"] + one["orders"])} for _, one in sorted(sums.items())],
+            "pending": [{**one, "partyName": name(one["party"])} for one in sorted(pending, key=lambda one: (one["date"], one["number"]))]}
+
+
 def credit(self, r):
     """Where one customer stands against the authorised credit."""
     self.need("credit.view")
@@ -860,4 +906,4 @@ def lists(self, r):
 
 REPORTS = {"stock.list": stock_list, "stock.expiry": expiry, "stock.speed": speed, "statement": statement, "invoices.daily": daily, "events.list": activity, "alerts": alerts, "alerts.seen": alerts_seen,
            "discounts.list": discounts, "lists": lists, "sales.table": sales_table, "sales.detail": sales_detail,
-           "aged": aged, "credit": credit, "cashiers": cashiers, "home": home, "hub": hub, "dashboard": dashboard, "waiting": waiting, "balances.currency": by_currency, "entries.account": account_lines}
+           "aged": aged, "cash.customer": cash_customer, "credit": credit, "cashiers": cashiers, "home": home, "hub": hub, "dashboard": dashboard, "waiting": waiting, "balances.currency": by_currency, "entries.account": account_lines}

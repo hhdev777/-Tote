@@ -99,6 +99,22 @@ function aged(self:Request,r:Json):Json{
  return {items:shown.sort((a,b)=>least(a.due,b.due)||least(a.number,b.number)),unposted,date:at,
   parties:[...parties].sort((a,b)=>least(a[0],b[0])).map(([party,found])=>({party,partyName:nameOf(party),phone:self.record(table,party)!.phone||'',...Object.fromEntries(Object.entries(found).map(([key,value])=>[key,text(value)]))}))};
 }
+/** What is on the account of each customer against the orders that are not on it yet. What came in for orders that are not invoiced is a credit on the account, so the two come to nothing once every order is paid, and the difference is what is pending. */
+function cashCustomer(self:Request,r:Json):Json{
+ self.need('credit.view');const sites=self.scope(r),at=today(),party=words(r.party,'Customer',20).toUpperCase(),sums=new Map<string,{site:string;party:string;ar:bigint;orders:bigint}>(),pending:Json[]=[];
+ const of=(site:string,code:string)=>{const key=`${code}\n${site}`;if(!sums.has(key))sums.set(key,{site,party:code,ar:ZERO,orders:ZERO});return sums.get(key)!},wait=(kind:string,d:Json,amount:bigint,state:string)=>{if(amount)pending.push({kind,number:d.number,date:d.date,site:d.site,party:d.party,amount:text(amount),state})};
+ for(const one of aged(self,{...r,by:'customer',date:''}).items){if(party&&one.party!==party)continue;of(one.site,one.party).ar+=saved(one.open);if(one.kind==='entry')wait('entry',one,saved(one.open),'By hand')}
+ const orders=new Map<string,{d:Json;left:bigint}>();
+ for(const row of self.rows(`SELECT payload FROM documents WHERE kind IN ('order','invoice','credit','payment') AND site IN (${marks(sites)})${party?' AND customer = ?':''} ORDER BY kind = 'order' DESC, id`,...sites,...(party?[party]:[]))){
+  const d=JSON.parse(row.payload),sum=of(d.site,d.party);if(d.kind==='order'){const left=own(saved(d.total)-saved(d.reduced),d.rate);orders.set(d.number,{d,left});sum.orders+=left;continue}
+  const counts=d.posted&&d.date<=at;if(d.kind!=='payment'){if(counts)sum.orders-=(own(saved(d.net),d.rate)+own(saved(d.tax),d.rate))*BigInt(d.kind==='credit'?-1:1);continue}
+  const worth=own(saved(d.amount),d.rate)*BigInt(d.refund?-1:1);orders.get(d.order)!.left-=worth;if(!counts)wait('payment',d,worth,d.posted?'Dated later':'Not posted');
+ }
+ for(const {d,left} of orders.values())wait('order',d,left,left>ZERO?'To be paid':'To be refunded');
+ const name=(code:string)=>self.record('customers',code)?.name||'';
+ return {customers:[...sums.values()].sort((a,b)=>least(a.site,b.site)||least(a.party,b.party)).map(({ar,orders,...row})=>({...row,partyName:name(row.party),ar:text(ar),orders:text(orders),difference:text(ar+orders)})),
+  pending:pending.sort((a,b)=>least(a.date,b.date)||least(a.number,b.number)).map(row=>({...row,partyName:name(row.party)}))};
+}
 /** Where one customer stands against the authorised credit. */
 function credit(self:Request,r:Json):Json{
  self.need('credit.view');const party=words(r.party,'Customer',20,true).toUpperCase(),customer=self.record('customers',party);if(!customer)return no(`Customer ${party} does not exist`);
@@ -389,4 +405,4 @@ function lists(self:Request,r:Json):Json{
 }
 
 export const REPORTS:Record<string,(self:Request,r:Json)=>Json>={'stock.list':stockList,'stock.expiry':expiry,'stock.speed':speed,statement,'invoices.daily':daily,'events.list':activity,alerts,'alerts.seen':alertsSeen,
- 'discounts.list':discounts,lists,'sales.table':salesTable,'sales.detail':salesDetail,aged,credit,cashiers,home,hub,dashboard,waiting,'balances.currency':byCurrency,'entries.account':accountLines};
+ 'discounts.list':discounts,lists,'sales.table':salesTable,'sales.detail':salesDetail,aged,'cash.customer':cashCustomer,credit,cashiers,home,hub,dashboard,waiting,'balances.currency':byCurrency,'entries.account':accountLines};

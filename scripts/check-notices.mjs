@@ -25,7 +25,7 @@ async function flow(app,keys,ports){
  await go(app,'setup',{company:{...full,headOffice:'ZZ'},administrator:{name:'Test Admin',username:'admin',password:keys.admin},sites},400);await go(app,'setup',{company:full,administrator:{name:'Test Admin',username:'admin',password:keys.admin},sites,categories:[{code:'FOOD',name:'Food',group:'Grocery'}]});
  const people={};for(const [name,role,where] of [['buyer','Purchasing',['T1']],['south','Purchasing',['T3']],['keeper','Warehouse',['HQ']],['taker','Warehouse',['T1']],['sales','Sales',['T1']]]){await go(app,'users.save',{user:{username:name,name:'Test '+name,role,permissions:roles[role],sites:where,active:true,password:keys.other}});people[name]=app.other();await go(people[name],'signin',{username:name,password:keys.other})}
  const {buyer,south,keeper,taker,sales}=people;
- await go(app,'suppliers.save',{record:{code:'S1',name:'Supplier',active:true},isNew:true});await go(app,'customers.save',{record:{code:'C1',name:'Shop',active:true},isNew:true});
+ await go(app,'suppliers.save',{record:{code:'S1',name:'Supplier',active:true},isNew:true});await go(app,'customers.save',{record:{code:'C1',name:'Shop',active:true,limit:'900000000'},isNew:true});
  for(const [code,more] of [['RICE',{boxUnit:'BAG',boxSize:'10'}],['MILK',{expiry:true}],['HELP',{stock:false}]])await go(app,'products.save',{record:{code,name:code,category:'FOOD',unit:'UN',price:'100',purchasePrice:'60',stock:true,active:true,...more},isNew:true});
  await create(app,'stockin',{site:'HQ',description:'Start',lines:[{product:'RICE',quantity:'100'},{product:'MILK',quantity:'5',lot:'A',expiry:day(200)},{product:'MILK',quantity:'5',lot:'B',expiry:day(300)}]});
 

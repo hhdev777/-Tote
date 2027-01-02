@@ -29,13 +29,14 @@ export function Report({title,asked=[],heads,rows,total,sums}:{title:string;aske
   <table className="pr-lines"><thead><tr className="pr-page"><th colSpan={heads.length}><span>{long()}</span>{title}</th></tr><tr className="pr-gap"><th colSpan={heads.length}/></tr><Band heads={heads}/></thead><Lines {...{heads,rows,total,sums}}/></table>{!rows.length&&<p>Nothing was found.</p>}</div>
 }
 /** A letter: the company, the address in the window of the envelope, the facts, the lines, and the totals at the foot. */
-export function Letter({title,number,site,to,facts,heads,rows,total,taxes,totals,note,counted}:{title:string;number?:string;site?:string;to?:Row;facts:[string,string|undefined|false][];heads:Head[];rows:Cell[][];total?:Cell[];taxes?:Cell[][];totals?:[string,string][];note?:string;counted?:number}){
+export function Letter({title,number,site,to,facts,heads,rows,total,taxes,totals,note,counted,signs}:{/** Who signs at its foot. */signs?:string[];title:string;number?:string;site?:string;to?:Row;facts:[string,string|undefined|false][];heads:Head[];rows:Cell[][];total?:Cell[];taxes?:Cell[][];totals?:[string,string][];note?:string;counted?:number}){
  const {boot}=useSession(),company=boot.company!,branch=boot.sites!.find(one=>one.code===site);
  return <div className="pr pr-letter"><Paper name={[title,number].filter(Boolean).join(' ')}/><div className="pr-head"><div className="pr-from"><img src={company.logo||'/assets/tote-logo.png'} alt=""/><div><b>{company.legalName}</b>{[branch&&`${branch.name} branch`,branch?.address||company.address,branch?.phone||company.phone,company.email,company.taxNumber&&`Tax number ${company.taxNumber}`].filter(Boolean).map(line=><span key={line}>{line}</span>)}</div></div><div className="pr-name"><h1>{title}</h1>{number&&<b>{number}</b>}</div></div>
   <div className="pr-who"><address>{to&&<><b>{to.name}</b>{[to.address,to.phone,to.email,to.taxNumber&&`Tax number ${to.taxNumber}`].filter(Boolean).map((line:string)=><span key={line}>{line}</span>)}</>}</address><dl className="pr-facts">{facts.filter(fact=>fact[1]).map(([label,value])=>[<dt key={label}>{label}</dt>,<dd key={label+'='}>{value}</dd>])}</dl></div>
   <table className="pr-lines"><thead><Band heads={heads}/></thead><Lines {...{heads,rows,total,counted}}/></table>
   <div className="pr-foot"><div>{!!taxes?.length&&<table><thead><Band heads={[['Tax'],['Rate %',true],['Excluding tax',true],['Tax amount',true]]}/></thead><Lines heads={[['Tax'],['Rate %',true],['Excluding tax',true],['Tax amount',true]]} rows={taxes}/></table>}{note&&<p>{note}</p>}</div>
    <div>{!!totals?.length&&<table className="pr-totals"><tbody>{totals.map(([label,value],at)=><tr key={label} className={at===totals.length-1?'pr-all':undefined}><td>{label}</td><td>{value}</td></tr>)}</tbody></table>}</div></div>
+  {signs&&<div className="iv-sign">{signs.map(who=><span key={who}>{who}:<i/></span>)}</div>}
   <p className="pr-legal">{[company.legalName,company.registrationNumber&&`Registration number ${company.registrationNumber}`,company.taxNumber&&`Tax number ${company.taxNumber}`].filter(Boolean).join(' - ')}</p></div>
 }
 
@@ -66,7 +67,7 @@ export function inWords(value:string,code:string){
 export function PaymentReceipt({row,extra}:{row:Row;extra:Row}){
  const {boot}=useSession(),to=(extra.party||{}) as Row,code=row.currency||boot.company!.currency,out=row.kind==='ppayment',bills=((extra.related||[]) as Row[]).filter(one=>one.kind===(out?'pinvoice':'invoice')).map(one=>one.number).join(', ');
  const facts=(rows:[string,string|undefined][])=><dl>{rows.map(([label,value])=>[<dt key={label}>{label}</dt>,<dd key={label+'='}>{value}</dd>])}</dl>;
- return <div className="pr iv rc"><Paper name={`${out?'Payment slip':'Payment receipt'} ${row.number}`}/><header className="iv-head"><From site={row.site} phone={false}/></header>
+ return <div className="pr iv rc"><Paper name={`${out?'Payment slip':row.refund?'Refund receipt':'Payment receipt'} ${row.number}`}/><header className="iv-head"><From site={row.site} phone={false}/></header>
   {facts([['Print date',day(new Date().toLocaleDateString('sv-SE'))],['Time',clock()]])}<h1>{out?'Payment Slip':row.refund?'Refund Receipt':'Payment Receipt'}</h1>
   <div className="rc-facts">{facts([['Receipt number:',row.number],['Receipt date:',day(row.date)],[out?'Supplier':'Customer',to.name||row.partyName],['Cell number',to.phone]])}{facts([['Description',row.description||row.reference||'']])}</div>
   <table className="rc-lines"><thead><tr><th>Type</th><th>Invoice Number</th><th>Amount</th></tr></thead><tbody>{((extra.lines||[{bills:bills?[bills]:[],order:row.order,amount:row.amount}]) as Row[]).map((line,at)=><tr key={at}><td>{row.method}</td><td>{line.bills.join(', ')||(line.order?`Order ${line.order}`:'')}</td><td>{amount(line.amount)}</td></tr>)}</tbody></table>
@@ -109,5 +110,5 @@ export function PrintDocument({row,extra,numbers,title}:{/** Another name for th
  const by=new Map<string,[string,string,number,number]>();if(priced)for(const line of lines)if(line.tax){const key=`${line.tax} ${line.rate}`,held=by.get(key)||[line.tax,line.rate,0,0];held[2]+=Number(line.amount);held[3]+=Number(line.taxAmount);by.set(key,held)}
  const standing=extra.standing as Row|undefined,totals:[string,string][]=priced?[['Total excluding tax',amount(row.net)],['Tax',amount(row.tax)],[`Total including tax ${row.currency||own}`,amount(row.total)],...(standing&&(standing.credited!==NONE||standing.paid!==NONE)?[...(standing.credited!==NONE?[['Credited',amount(standing.credited)]]:[]),...(standing.paid!==NONE?[['Paid',amount(standing.paid)]]:[]),['Still to pay',amount(standing.open)]] as [string,string][]:[])]:[];
  if(kind==='transfer')facts.splice(1,1,['From site',branch(row.site)],['To site',branch(row.to)]);
- return <Letter {...same} facts={facts} heads={heads} rows={rows} taxes={[...by.values()].map(([tax,rate,net,amount])=>[tax,quantity(rate),exact(net),exact(amount)])} totals={totals} note={row.description||undefined}/>;
+ return <Letter {...same} facts={facts} heads={heads} rows={rows} taxes={[...by.values()].map(([tax,rate,net,amount])=>[tax,quantity(rate),exact(net),exact(amount)])} totals={totals} note={row.description||undefined} signs={kind==='return'?['Warehouse Signature','Customer Signature']:undefined}/>;
 }

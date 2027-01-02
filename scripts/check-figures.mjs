@@ -9,7 +9,7 @@ async function flow(app){
  const day=(n=0)=>new Date(Date.now()+n*864e5).toLocaleDateString('sv-SE'),make=(kind,rest)=>go(app,'create',{kind,...rest}).then(body=>body.document),ask=(query,status,who=app)=>go(who,'figures',{queries:[query]},status).then(body=>body.results?.[0]);
  await go(app,'setup',{company:company({...accounts,cashAccount:'A310'}),administrator:{name:'Admin',username:'admin',password:keys.admin},sites:[{code:'T1',name:'First',region:'North'},{code:'T2',name:'Second',region:'South'}],categories:[{code:'FOOD',name:'Food',group:'Grocery'},{code:'SOAP',name:'Soap',group:'Non-Grocery'}]});
  const people={};for(const [name,role] of [['cashier','Cashier'],['store','Warehouse']]){await go(app,'users.save',{user:{username:name,name,role,permissions:roles[role]||[],sites:['T1'],active:true,password:keys[name]}});people[name]=app.other();await go(people[name],'signin',{username:name,password:keys[name]})}
- const customer=(code,more={},isNew=true,status)=>go(app,'customers.save',{record:{code,name:'Customer '+code,phone:'08000000000',active:true,...more},isNew},status);
+ const customer=(code,more={},isNew=true,status)=>go(app,'customers.save',{record:{code,name:'Customer '+code,phone:'08000000000',active:true,limit:'900000000',...more},isNew},status);
  await customer('C1',{area:'Lagos',rep:'Ada',lat:'6.52437901',lng:'3.3792'});await customer('C2',{area:'Abuja',rep:'Bem'});await customer('C3');
  // Where a customer is: both degrees or none, and a change that does not name them leaves them
  for(const wrong of [{lat:'6.5'},{lng:'3.3'},{lat:'91',lng:'3'},{lat:'6',lng:'181'},{lat:'north',lng:'3'},{lat:'1e1',lng:'3'},{area:'x'.repeat(61)}])await customer('C4',wrong,true,400);

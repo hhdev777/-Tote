@@ -543,6 +543,13 @@
       },
       {
        "kind": "link",
+       "id": "f157",
+       "label": "Cash customer",
+       "code": "CASH_CUSTOMER",
+       "needs": "credit.view"
+      },
+      {
+       "kind": "link",
        "id": "f105",
        "label": "Customer statement",
        "code": "STATEMENT",

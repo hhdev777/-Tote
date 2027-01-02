@@ -53,7 +53,9 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   is created. It cannot be posted until someone else approves or refuses.
 - Payment terms (Common tables): months, days and end of month. A customer or supplier has one, an order takes it, and the invoice gets its due date.
 - Phone numbers, everywhere: 10 digits, or empty. The 0 in front is not kept: 09099000000 is saved as 9099000000. Anything else is refused.
-- Customer credit: Free; Controlled, which stops a delivery while what is delivered and not paid is over the authorised credit; or Blocked.
+- Pay first: without an authorised credit a customer pays the whole order, and the payments are posted, before a delivery can be made or validated. This
+  holds for everyone, the warehouse and the administrator too. The customers with an authorised credit above 0 are those who may pay later.
+- Customer credit, for those who have one: Free; Controlled, which stops a delivery while what is delivered and not paid is over the authorised credit; or Blocked.
   Changing terms and credit needs its own permission.
 - Price lists: for one customer or for all, from a date, by unit or box, and by quantity. They replace the price of the product.
 - Stock transfers: one document takes goods from one branch to another at once, with batch, expiry date and cost.
@@ -63,6 +65,10 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Head office (company profile): when one is chosen, every other branch places its purchase orders with it, without supplier or prices, and only the
   head office orders from suppliers. It sees them under Purchase orders and sends the goods, whole or in parts, with a stock transfer made from the order.
 - Stock counts: list what should be there, enter what was found, and validate. Until then the counted products do not move in that branch.
+- Cash customer: for each customer and branch the balance on the account (A/R), what is ordered and not on the account yet (Orders), and the two
+  together (Difference), which is 0 when everything ordered is paid. Press a difference for what is pending: orders to be paid or to be refunded,
+  payments not posted or dated later, and journals by hand. Orders are counted with tax until their invoice is posted, this app's own choice.
+- Returns are taken in by the warehouse of the branch. Its branch admin makes the credit memo and pays the customer back.
 - Aged balances and open items show who owes what and since when. The income statement and the balance sheet come from the posted journals and the
   type of each account.
 - Balance by currency inquiry (`app/Balance.tsx`): every account by the currency of its entries, before the dates, in them and after them. Own
@@ -152,7 +158,9 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Orders that are not delivered do not use up credit; they give a warning. Credit counts over all branches.
 - A payment goes to the invoices of its order, the first due first. What is left shows as an advance.
 - A stock count needs a figure on every line before it can be validated. Everything in a period must be posted or validated before it closes.
-- A cash register starts with what was counted when the last one of that person and branch was closed. Its difference is shown, not posted.
+- A cash register starts with what was counted when the last one of that person and branch was closed. Its difference is shown, not posted. Money in
+  the first one needs a description and where it came from: a bank transfer makes its journal entry, from the bank account to the cash account; what
+  is in the cash account already makes none.
 - An email that did not leave is tried again when the next invoice is posted, or from Emails sent. It has the invoice as text, no PDF.
 - Sessions last 12 hours, or 30 days with Remember me.
 - Wrong passwords: after 5 for one login from one place, that place waits 5 minutes. 30 from one place, 50 in an hour for one login, or 200 in

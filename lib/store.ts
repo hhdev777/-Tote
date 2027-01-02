@@ -37,6 +37,7 @@ const NUMBER=/^-?[0-9]{1,15}(\.[0-9]{1,8})?$/;
 const {kinds,sides,accounts:ACCOUNTS,types:TYPES}=flow as unknown as {kinds:Record<string,{key:string;title:string;side:string;role:string;example:string;later?:boolean}>;sides:Record<string,Json>;accounts:Record<string,string>;types:Record<string,string>};
 const PREFIXES:[string,string][]=[...Object.entries(kinds).map(([key,kind]):[string,string]=>[key,kind.title]),['entry','Journal entry']];
 const TABLES:Record<string,string>={customers:'Customer',suppliers:'Supplier',products:'Product',taxes:'Tax',rules:'Tax determination',accounts:'Account',categories:'Category',brands:'Brand',currencies:'Currency',sites:'Branch',terms:'Payment term',prices:'Price list'};
+const OPENED=['Bank transfer','In the cash account'];
 const CREDITS=['Free','Controlled','Blocked'],KEPT=['Asset','Liability','Equity','Income','Expense'];
 /** Tables that share a permission. */
 /** Kept with a colour of its own. A region is what its branches say, so its colour is on each of them. */
@@ -740,7 +741,7 @@ export class Request{
    const {product,description,pack,unit,size,sample}=line,made={line:at,product,description,pack,unit,size,sample,quantity:text(quantity),returned:text(ZERO),deducted:text(ZERO),lots:[] as Json[],unitCost:text(ZERO)};
    return kind==='receipt'?{...made,lots:this.batch(this.record('products',product)!,given,quantity*BigInt(size),`Line ${at}`),unitCost:text(divide(own(saved(line.netPrice),order.rate),BigInt(size)))}:made;
   });
-  this.change(order);if(kind==='delivery')this.allowed(order.party);const made=this.make(kind,order.site,order.party,r,{order:order.number,validated:kind==='receipt',bill:'',lines});return made.validated?this.moved(made,1):made;
+  this.change(order);if(kind==='delivery')this.allowed(order.party,order);const made=this.make(kind,order.site,order.party,r,{order:order.number,validated:kind==='receipt',bill:'',lines});return made.validated?this.moved(made,1):made;
  }
  // Customer credit
  /** What a customer owes for what was delivered or invoiced, with the journals entered by hand, and what is ordered and still to come; in the company's currency. */
@@ -753,10 +754,13 @@ export class Request{
   const {supplierAccount,customerAccount}=this.company!,other=supplierAccount!==customerAccount&&this.record('suppliers',customer)?supplierAccount:'';
   for(const row of this.rows("SELECT debit,credit FROM entries WHERE customer = ? AND source = '' AND account <> ?",customer,other))used+=saved(row.debit)-saved(row.credit);return [used,coming];
  }
- /** Goods leave only for a customer who is free, or controlled and within the authorised credit. */
- private allowed(customer:string){
+ /** Goods leave only for a customer with an authorised credit, and within it if it is controlled. Without one the order is paid in full first, by payments that are posted. */
+ private allowed(customer:string,goods?:Json){
   const found=this.record('customers',customer)!;if(found.credit==='Blocked')no(`Customer ${customer} is blocked, so nothing can be delivered to them`);
   if(found.credit==='Controlled'&&this.creditOf(customer)[0]>saved(found.limit))no(`Customer ${customer} is over the authorised credit. A payment, or a higher credit, is needed first.`);
+  if(!goods||saved(found.limit)>ZERO)return;
+  const paid=this.rows("SELECT payload FROM documents WHERE kind = 'payment' AND customer = ?",customer).map(row=>JSON.parse(row.payload)).filter(d=>d.order===goods.number&&d.posted).reduce((sum:bigint,d:Json)=>sum+(d.refund?-saved(d.amount):saved(d.amount)),ZERO);
+  if(saved(goods.total)-saved(goods.reduced)>paid)no(`Order ${goods.number} is not paid in full, and customer ${customer} has no authorised credit. Its payments must be made and posted before the goods leave.`);
  }
  /** Said when an order is made, as its goods will wait. */
  private over(customer:string):string{
@@ -767,7 +771,7 @@ export class Request{
  private moved(document:Json,way:1|-1):Json{this.shift(this.load(document.number,document.kind),way);return document}
  private validate(number:unknown):Json{
   const delivery=this.load(number,'delivery');if(delivery.validated)no(`Delivery ${delivery.number} is already validated`);
-  this.stillOpen(delivery.date);this.allowed(delivery.party);delivery.validated=true;delivery.validatedBy=this.user!.username;
+  this.stillOpen(delivery.date);this.allowed(delivery.party,this.load(delivery.order,'order'));delivery.validated=true;delivery.validatedBy=this.user!.username;
   this.send(delivery,delivery.lines.map(()=>''),true);this.log('Validated',delivery);return this.named(delivery);
  }
  /** Before the delivery is invoiced a return lowers what will be invoiced; after it, a credit memo is needed. */
@@ -794,9 +798,13 @@ export class Request{
  private tillOf(site:string):Json|null{return this.stored("SELECT payload FROM documents WHERE kind = 'register' AND site = ? AND json_extract(payload,'$.createdBy') = ? AND json_extract(payload,'$.state') = 'Open'",site,this.user!.username)}
  tills():Json{return Object.fromEntries(this.mine().flatMap(site=>{const open=this.tillOf(site);return open?[[site,{number:open.number,cash:open.closing}]]:[]}))}
  private tillLast(site:string):Json|null{return this.stored("SELECT payload FROM documents WHERE kind = 'register' AND site = ? AND json_extract(payload,'$.createdBy') = ? AND json_extract(payload,'$.state') = 'Closed' ORDER BY id DESC LIMIT 1",site,this.user!.username)}
+ /** The first register of a cashier starts with money that came from somewhere: from the bank, with its own entry, or it is in the cash account already. */
  private tillStart(r:Json):Json{
   const site=this.place(r),open=this.tillOf(site),last=this.tillLast(site),opening=last?saved(last.counted):money(r.opening||'0','Opening balance');if(open)no(`Your cash register ${open.number} is still open at ${site}`);if(opening<ZERO)no('The opening balance must be 0 or more');
-  return this.make('register',site,'',{...r,date:today()},{description:words(r.description,'Description',200),state:'Open',opening:text(opening),revenue:text(ZERO),expense:text(ZERO),closing:text(opening),counted:'',difference:'',note:'',closedBy:'',closedOn:''});
+  const first=!last&&opening>ZERO,openedFrom=first?String(r.openedFrom??''):'',description=words(r.description,'Description',200,first);if(first&&!OPENED.includes(openedFrom))no('Choose where the opening balance came from');
+  const made=this.make('register',site,'',{...r,date:today()},{description,openedFrom,entry:'',state:'Open',opening:text(opening),revenue:text(ZERO),expense:text(ZERO),closing:text(opening),counted:'',difference:'',note:'',closedBy:'',closedOn:''});if(openedFrom!==OPENED[0])return made;
+  const till=this.load(made.number,'register'),account=(key:string)=>this.company![key]||no(`Enter the ${ACCOUNTS[key].toLowerCase()} in the company profile first`);till.entry=this.number('entry',site);
+  this.post(till.entry,till.date,`Opening balance, ${description}`,till.number,site,[[account('cashAccount'),'',opening],[account('bankAccount'),'',-opening]]);this.change(till);return this.named(till);
  }
  private tillDone(r:Json):Json{
   const till=this.load(r.number,'register'),counted=money(r.counted,'Counted amount');this.need(till.createdBy===this.user!.username?'registers.create':'registers.modify');

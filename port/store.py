@@ -45,6 +45,7 @@ PREFIXES = [*((key, kind["title"]) for key, kind in KINDS.items()), ("entry", "J
 TABLES = {"customers": "Customer", "suppliers": "Supplier", "products": "Product", "taxes": "Tax", "rules": "Tax determination", "accounts": "Account",
           "categories": "Category", "brands": "Brand", "currencies": "Currency", "sites": "Branch", "terms": "Payment term", "prices": "Price list"}
 CREDITS, KEPT = ("Free", "Controlled", "Blocked"), ("Asset", "Liability", "Equity", "Income", "Expense")
+OPENED = ["Bank transfer", "In the cash account"]
 METHODS = ("Cash", "Bank transfer", "Card", "POS1", "POS2", "POS3", "Cheque")  # How money is received or paid. Cash goes through the cash register of the person who takes it.
 LONG = 4000  # What a person's own choices on a screen may take
 PREFS = {**dict.fromkeys(("ceo", "sites", "home", "dash", "rail", "cards", "pins", "map", "exec", "learn", "ledgers"), LONG), "marks": 20000, "board": 20000, "memos": 20000, "ledger": 20000, "lists": 20000}  # What people set up for themselves, and how long it may be
@@ -1619,7 +1620,7 @@ class Request:
         self.change(order)
         if kind == "receipt":
             return self.moved(self.make(kind, order["site"], order["party"], r, {"order": order["number"], "validated": True, "bill": "", "lines": lines}), 1)
-        self.allowed(order["party"])
+        self.allowed(order["party"], order)
         return self.make(kind, order["site"], order["party"], r, {"order": order["number"], "validated": False, "bill": "", "lines": lines})
 
     # Customer credit
@@ -1638,13 +1639,19 @@ class Request:
             used += saved(row["debit"]) - saved(row["credit"])
         return used, coming
 
-    def allowed(self, customer):
-        """Goods leave only for a customer who is free, or controlled and within the authorised credit."""
+    def allowed(self, customer, goods=None):
+        """Goods leave only for a customer with an authorised credit, and within it if it is controlled. Without one the order is paid in full first, by payments that are posted."""
         found = self.record("customers", customer)
         if found.get("credit") == "Blocked":
             raise Refused(f"Customer {customer} is blocked, so nothing can be delivered to them")
         if found.get("credit") == "Controlled" and self.credit_of(customer)[0] > saved(found["limit"]):
             raise Refused(f"Customer {customer} is over the authorised credit. A payment, or a higher credit, is needed first.")
+        if not goods or saved(found.get("limit", "0")) > 0:
+            return
+        payments = [json.loads(row["payload"]) for row in self.rows("SELECT payload FROM documents WHERE kind = 'payment' AND customer = ?", customer)]
+        paid = sum(-saved(one["amount"]) if one.get("refund") else saved(one["amount"]) for one in payments if one["order"] == goods["number"] and one["posted"])
+        if saved(goods["total"]) - saved(goods["reduced"]) > paid:
+            raise Refused(f"Order {goods['number']} is not paid in full, and customer {customer} has no authorised credit. Its payments must be made and posted before the goods leave.")
 
     def over(self, customer):
         """Said when an order is made, as its goods will wait."""
@@ -1661,7 +1668,7 @@ class Request:
         if delivery["validated"]:
             raise Refused(f"Delivery {delivery['number']} is already validated")
         self.still_open(delivery["date"])
-        self.allowed(delivery["party"])
+        self.allowed(delivery["party"], self.load(delivery["order"], "order"))
         delivery |= {"validated": True, "validatedBy": self.user["username"]}
         self.send(delivery, [""] * len(delivery["lines"]), True)
         self.log("Validated", delivery)
@@ -1732,6 +1739,7 @@ class Request:
         return self.stored("SELECT payload FROM documents WHERE kind = 'register' AND site = ? AND json_extract(payload,'$.createdBy') = ? AND json_extract(payload,'$.state') = 'Closed' ORDER BY id DESC LIMIT 1", site, self.user["username"])
 
     def till_start(self, r):
+        """The first register of a cashier starts with money that came from somewhere: from the bank, with its own entry, or it is in the cash account already."""
         site = self.place(r)
         is_open, last = self.till_of(site), self.till_last(site)
         opening = saved(last["counted"]) if last else money(r.get("opening") or "0", "Opening balance")
@@ -1739,8 +1747,25 @@ class Request:
             raise Refused(f"Your cash register {is_open['number']} is still open at {site}")
         if opening < 0:
             raise Refused("The opening balance must be 0 or more")
-        return self.make("register", site, "", {**r, "date": today()}, {"description": words(r.get("description"), "Description", 200), "state": "Open", "opening": text(opening), "revenue": text(0), "expense": text(0), "closing": text(opening),
+        first = not last and opening > 0
+        opened_from, description = str(r.get("openedFrom") or "") if first else "", words(r.get("description"), "Description", 200, first)
+        if first and opened_from not in OPENED:
+            raise Refused("Choose where the opening balance came from")
+        made = self.make("register", site, "", {**r, "date": today()}, {"description": description, "openedFrom": opened_from, "entry": "", "state": "Open", "opening": text(opening), "revenue": text(0), "expense": text(0), "closing": text(opening),
                                                                         "counted": "", "difference": "", "note": "", "closedBy": "", "closedOn": ""})
+        if opened_from != OPENED[0]:
+            return made
+
+        def account(key):
+            if not self.company[key]:
+                raise Refused(f"Enter the {ACCOUNTS[key].lower()} in the company profile first")
+            return self.company[key]
+
+        till = self.load(made["number"], "register")
+        till["entry"] = self.number("entry", site)
+        self.post(till["entry"], till["date"], f"Opening balance, {description}", till["number"], site, [(account("cashAccount"), "", opening), (account("bankAccount"), "", -opening)])
+        self.change(till)
+        return self.named(till)
 
     def till_done(self, r):
         till, counted = self.load(r.get("number"), "register"), money(r.get("counted"), "Counted amount")
