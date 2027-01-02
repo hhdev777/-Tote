@@ -4,7 +4,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {api,day,quantity,saveCsv,useLoad,useSession} from './api';
 import {change,COLORS,DESIGNS,full,GREY,Lines,MonthColumns,monthName,percent,Picture,said,short,useTip,useWidth,type Design,type Thing} from './charts';
-import Detail,{lastDay,NEXT,type Filters,type Step} from './Detail';
+import Detail,{lastDay,nextBy,type Filters,type Step} from './Detail';
 import {Mark,OWN,useColours} from './colours';
 import {Currency,useMoney} from './Money';
 import {PrintTop} from './Print';
@@ -44,7 +44,7 @@ export default function Ceo(){
  const key=JSON.stringify(shown),rows=useMemo(()=>sales.filter(sale=>allowed(sale)),[sales,key]),byDim=useMemo(()=>Object.fromEntries(DIMS.map(([dim])=>[dim,gather(dim,sales.filter(sale=>allowed(sale,dim)))])) as Record<Dim,Thing[]>,[sales,key,boot.colors]),own=useMemo(()=>Object.fromEntries(DIMS.map(([dim])=>[dim,gather(dim,rows)])) as Record<Dim,Thing[]>,[rows,boot.colors]);
  const total=rows.reduce((sum,sale)=>sum+sale.net,0),units=rows.reduce((sum,sale)=>sum+sale.quantity,0),monthly=months.map((_,at)=>rows.reduce((sum,sale)=>sum+(sale.at===at?sale.net:0),0)),pieces=months.map((_,at)=>rows.reduce((sum,sale)=>sum+(sale.at===at?sale.quantity:0),0));
  const pick=(dim:keyof Filters,values:string[])=>{const next={...picks,[dim]:values};if(!values.length)delete next[dim];setDrill([]);setPicks(next)},tick=(dim:Dim)=>(value:string)=>pick(dim,picks[dim]?.includes(value)?picks[dim]!.filter(one=>one!==value):[...picks[dim]||[],value]);
- const open=(name:string,more:Filters,by:string,dates:Partial<Step>={})=>{tell(null);setDrill([{name,filters:{...shown,...more},from:first,to:last,by,...dates}])},month=(at:string)=>open(monthName(at,true),{},'brand',{from:[at+'-01',first].sort()[1],to:[lastDay(at),last].sort()[0]}),details=(dim:Dim)=>(thing:Thing)=>open(thing.name,{[dim]:[thing.key]},NEXT[dim]);
+ const open=(name:string,more:Filters,dates:Partial<Step>={})=>{tell(null);const filters={...shown,...more};setDrill([{name,filters,from:first,to:last,by:nextBy(filters),...dates}])},month=(at:string)=>open(monthName(at,true),{},{from:[at+'-01',first].sort()[1],to:[lastDay(at),last].sort()[0]}),details=(dim:Dim)=>(thing:Thing)=>open(thing.name,{[dim]:[thing.key]});
  const pickedAny=Object.keys(picks).length>0,title=`${months.length} ${months.length===1?'month':'months'}${last===today()?' to date':''}: ${day(first)} to ${day(last)}. Sales before tax, less returns, in ${money.code}.`;
  const say=(things:Thing[])=>{if(!things.length||total<=0)return '';const grown=things.filter(thing=>thing.now||thing.before),gain=(thing:Thing)=>thing.now-thing.before,up=[...grown].sort((a,b)=>gain(b)-gain(a))[0],down=[...grown].sort((a,b)=>gain(a)-gain(b))[0],sum=things.reduce((all,thing)=>all+thing.net,0);return `${things[0].name} makes ${percent(things[0].net/sum*100)} of sales.${span&&up&&gain(up)>0?` ${up.name} gained most (${said(change(up.now,up.before))}).`:''}${span&&down&&gain(down)<0?` ${down.name} lost most (${said(change(down.now,down.before))}).`:''}`};
  const everyCard=[...CARDS,'item'],design=(card:string,fallback:Design='bars'):Design=>{const kept_=kept.designs?.[card];return kept_&&DESIGNS[kept_]&&(kept_!=='map'||card==='region')?kept_:fallback};
