@@ -22,14 +22,14 @@
 .mg-area,.mg-side{min-width:0;padding:16px;border-radius:12px;background:#fff;box-shadow:0 1px 3px #0000002e}
 .mg-money{--on:#5b2c9f;--in:#f0eafa}.mg-sales{--on:var(--sx-brand);--in:var(--sx-tint)}.mg-buying{--on:#00695c;--in:#dff3f0}.mg-stock{--on:#a14300;--in:#fdeee2}
 .application .mg h2{margin:0 0 12px;color:#191919;font:700 16px/24px OpenSans,sans-serif!important;overflow-wrap:anywhere}
-.mg-area>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,112px),1fr));gap:8px}
-.mg-area button{display:grid;align-content:start;justify-items:center;gap:6px;min-width:0;padding:12px 4px;border-radius:12px;color:#191919;font:400 14px/18px OpenSans,sans-serif;text-align:center}
-.mg-area i{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;transition:transform .16s ease-out}
-.mg-area b{max-width:100%;font-weight:700;overflow-wrap:anywhere}
-.mg-area small{max-width:100%;color:var(--on);font:700 12px/16px OpenSans,sans-serif;overflow-wrap:anywhere}
-.mg-area button:hover{background:#f4f6f8}
-.mg-area button:hover i{--wi-disc:var(--sx-brand);transform:translateY(-2px)}
-@media(prefers-reduced-motion:reduce){.mg-area i{transition:none}.mg-area button:hover i{transform:none}}
+.mg-area>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:8px}
+/* The same buttons as the pins above them */
+.cw .mg-area button{display:flex;align-items:center;gap:8px;min-width:0;min-height:52px;padding:8px 12px;border:1px solid var(--sx-line);border-radius:8px;background:#fff;color:#191919;font:400 14px/18px var(--sx-ui);text-align:left}
+.mg-area svg{flex:none}
+.mg-area span{display:grid;flex:1 1 70px;min-width:0}
+.mg-area b{min-width:0;font-weight:400;overflow-wrap:anywhere}
+.mg-area small{min-width:0;color:var(--on);font:700 12px/16px OpenSans,sans-serif;overflow-wrap:anywhere}
+.cw .mg-area button:hover{border-color:var(--sx-brand);box-shadow:0 0 0 1px var(--sx-brand)}
 .mg button:focus-visible{outline:2px solid var(--sx-brand);outline-offset:-2px}
 .mg-side{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:12px 16px}
 .application .mg-side h2{grid-column:1/-1;margin:0}

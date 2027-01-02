@@ -5,14 +5,14 @@ import {api,amount,day,saveCsv,useSave,useSession,type Boot} from './api';
 import {crumbsOf} from './menu';
 import {Choice,Fields,Group,Page,Section,Text,Tick} from './parts';
 import {Report} from './Print';
-import {CriteriaWindow,Grid,ledgerFields,ledgerIn,ledgerOwn,NO_LOCAL,Window,type GridColumn,useChosen,yearAgo} from './Inquiry';
+import {CriteriaWindow,Grid,ledgerFields,ledgerIn,Window,type GridColumn,useChosen,yearAgo,LEDGER_FIRST} from './Inquiry';
 import ToteInformationMessage from './ToteInformationMessage';
 import './balance.css';
 
 type Figures={opening:string;debit:string;credit:string};
 type Line=Figures&{account:string;name:string;currency:string;ledger:Figures;converted?:Figures};
 type Found={currency:string;ledger:string;exchange:string;limited:boolean;controls:{code:string;name:string}[];balances:Line[]};
-type Criteria={site:string;ledger:string;/** The local currency of the Analytical ledger. */local:string;from:string;to:string;control:string;filter:string;exchange:string;divisor:string;screen:string};
+type Criteria={site:string;ledger:string;from:string;to:string;control:string;filter:string;exchange:string;divisor:string;screen:string};
 type Column=[label:string,show:(line:Line,exchange:string,ledger:string)=>string,right?:boolean];
 const CODE='BALANCES',TITLE='Balance by currency inquiry',iso=()=>new Date().toLocaleDateString('sv-SE');
 /** Exact, as the figures come with 4 decimals. */
@@ -32,16 +32,16 @@ const LEDGER:Column[]=[['Ledger currency',(_,__,ledger)=>ledger],...set(line=>li
 const SCREENS:[string,string][]=[['CNV','CNV Currency balance / conversion'],['LED','LED Currency balance / ledger']];
 /** The balance of every account by currency, in the order and the words people know it by. An account opens its entries. */
 export default function BalanceInquiry(){
- const {boot,can,go,params,picked}=useSession(),company=boot.company!,sites=boot.sites!.filter(one=>!picked.length||picked.includes(one.code)),first:Criteria={site:'',ledger:ledgerOwn(boot).ledgerType,local:ledgerIn(boot,'Analytical',''),from:yearAgo(),to:iso(),control:'',filter:'',exchange:'',divisor:'0',screen:''},keys=Object.keys(first) as (keyof Criteria)[];
+ const {boot,can,go,params,picked}=useSession(),company=boot.company!,sites=boot.sites!.filter(one=>!picked.length||picked.includes(one.code)),first:Criteria={site:'',ledger:LEDGER_FIRST,from:yearAgo(),to:iso(),control:'',filter:'',exchange:'',divisor:'0',screen:''},keys=Object.keys(first) as (keyof Criteria)[];
  const [criteria,setCriteria]=useState<Criteria>(()=>({...first,...Object.fromEntries(keys.filter(key=>key!=='screen'&&params.has(key)).map(key=>[key,params.get(key)!])),screen:params.get('code')||''})),[found,setFound]=useState<(Found&{asked:Criteria})|null>(null),{error,busy,save,setError}=useSave();
  const [draft,setDraft]=useState<Criteria|null>(null),[said,setSaid]=useState(false),[view,setView]=useState<Line|null>(null);
- const search=(asked=criteria,pressed=true)=>save(async()=>{const {site,ledger:type,local,screen:_,...rest}=asked,ledger=ledgerIn(boot,type,local);if(!ledger)throw new Error(NO_LOCAL);const got:Found=await api('balances.currency',{...rest,ledger,divisor:rest.divisor.trim()||'0',...(site?{sites:[site]}:{})}).catch(problem=>{setFound(null);throw problem});setFound({...got,asked});setSaid(pressed&&got.limited)});
+ const search=(asked=criteria,pressed=true)=>save(async()=>{const {site,ledger:type,screen:_,...rest}=asked,ledger=ledgerIn(boot,type);const got:Found=await api('balances.currency',{...rest,ledger,divisor:rest.divisor.trim()||'0',...(site?{sites:[site]}:{})}).catch(problem=>{setFound(null);throw problem});setFound({...got,asked});setSaid(pressed&&got.limited)});
  const site=sites.some(one=>one.code===criteria.site)?criteria.site:'';useEffect(()=>{search({...criteria,site},false)},[picked.join()]);
- const {from,to,ledger:type,local}=criteria;useChosen({site,from,to,ledger:type,local},found?.asked,busy,()=>{if(criteria.from&&criteria.to)search({...criteria,site},false)});
+ const {from,to,ledger:type}=criteria;useChosen({site,from,to,ledger:type},found?.asked,busy,()=>{if(criteria.from&&criteria.to)search({...criteria,site},false)});
  const asked=found?.asked,columns=[...NAMES,...ACCOUNT,...(asked?.screen==='LED'?[]:CONVERTED),...(asked?.screen==='CNV'?[]:LEDGER)],rows=found?.balances||[],text=(column:Column,line:Line)=>column[1](line,found!.exchange,found!.ledger),currencies=[company.currency,...(boot.rates||[]).filter(one=>one.rate).map(one=>one.code)].map((one):[string,string]=>[one,one]);
  /** The entries behind an account, with what is chosen now, in the exchange currency or else the currency of the line. The way back finds the same search again. */
- const open=(line:Line)=>{const filled=(rest:Record<string,string>)=>Object.fromEntries(Object.entries(rest).filter(one=>one[1]));const now={...criteria,site};history.replaceState(history.state,'','?'+new URLSearchParams({...now,screen:CODE,...(now.screen?{code:now.screen}:{})}));go('ACCOUNT_INQUIRY',filled({account:line.account,ledgerType:now.ledger,local:now.local,site:now.site,currency:now.exchange?now.exchange===company.currency?'':now.exchange:line.currency!==company.currency&&currencies.some(one=>one[0]===line.currency)?line.currency:'',from:now.from,to:now.to}),true)};
- const fields=(now:Criteria,change:(next:Criteria)=>void)=>{const put=(key:keyof Criteria)=>(value:string)=>change({...now,[key]:value}),ledger=ledgerFields(boot,now.ledger,now.local,({type=now.ledger,local=now.local})=>change({...now,ledger:type,local}));return {
+ const open=(line:Line)=>{const filled=(rest:Record<string,string>)=>Object.fromEntries(Object.entries(rest).filter(one=>one[1]));const now={...criteria,site};history.replaceState(history.state,'','?'+new URLSearchParams({...now,screen:CODE,...(now.screen?{code:now.screen}:{})}));go('ACCOUNT_INQUIRY',filled({account:line.account,ledgerType:now.ledger,site:now.site,currency:now.exchange?now.exchange===company.currency?'':now.exchange:line.currency!==company.currency&&currencies.some(one=>one[0]===line.currency)?line.currency:'',from:now.from,to:now.to}),true)};
+ const fields=(now:Criteria,change:(next:Criteria)=>void)=>{const put=(key:keyof Criteria)=>(value:string)=>change({...now,[key]:value}),ledger=ledgerFields(boot,now.ledger,put('ledger'));return {
   company:<Text label="Company" width={200} value={company.name}/>,site:<Choice label="Site" width={170} empty="All" options={sites.map(one=>[one.code,`${one.code} ${one.name}`])} value={now.site} onChange={put('site')}/>,ledger:<>{ledger.type}{ledger.currency}</>,
   from:<Text label="Start date" type="date" width={165} value={now.from} onChange={put('from')}/>,to:<Text label="End date" type="date" width={165} value={now.to} onChange={put('to')}/>,chart:<Text label="Chart of accounts" width={200} value={`${company.name}`}/>,
   control:<Choice label="Control" width={220} empty="All" options={[...(found?.controls||[]).map((one):[string,string]=>[one.code,`${one.code} ${one.name}`]),...(now.control&&!found?.controls.some(one=>one.code===now.control)?[[now.control,now.control] as [string,string]]:[])]} value={now.control} onChange={put('control')}/>,

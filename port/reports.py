@@ -594,6 +594,23 @@ def rules_of(given):
     return found
 
 
+def parties(self, r):
+    """Everyone this person may choose from: the customers and the suppliers they may see, and who has entries in their branches."""
+    may = {name: self.can(f"{name}.view") for name in ("customers", "suppliers", "entries")}
+    may["entries"] = may["entries"] or self.can("credit.view")
+    if not any(may.values()):
+        self.need("customers.view")
+    sites, found = self.scope({}), {}
+    if may["entries"]:
+        for row in self.rows(f"SELECT DISTINCT customer AS code FROM entries WHERE customer <> '' AND site IN ({marks(sites)}) ORDER BY customer", *sites):
+            found[row["code"]] = ((self.record("customers", row["code"]) or self.record("suppliers", row["code"])) or {}).get("name") or ""
+    for table in ("customers", "suppliers"):
+        if may[table]:
+            for row in self.all(table):
+                found.setdefault(row["code"], row["name"])
+    return {"parties": [{"code": code, "name": found[code]} for code in sorted(found)]}
+
+
 def account_lines(self, r):
     """The entries of an account, the oldest first, with the balance after each, and its balances by month for whole fiscal years."""
     self.need("entries.view")
@@ -669,7 +686,7 @@ def account_lines(self, r):
     # The accounts on the other side of the same journal
     for row in self.rows(f"SELECT number,account,debit FROM entries WHERE number IN ({marks(numbers)}) ORDER BY id", *numbers):
         sides.setdefault(row["number"], []).append(row)
-    matches = self.matches(line["party"] for line in shown)
+    matches = self.matches()
     for line in shown:
         line.update(matches.get(line["id"], {"match": "", "matched": ""}))
         line["offset"] = list(dict.fromkeys(row["account"] for row in sides.get(line["number"], []) if (not row["debit"]) == (line["id"] in debits)))
@@ -962,4 +979,4 @@ def lists(self, r):
 
 REPORTS = {"stock.list": stock_list, "stock.expiry": expiry, "stock.speed": speed, "statement": statement, "invoices.daily": daily, "events.list": activity, "alerts": alerts, "alerts.seen": alerts_seen,
            "discounts.list": discounts, "lists": lists, "sales.table": sales_table, "sales.detail": sales_detail,
-           "aged": aged, "cash.customer": cash_customer, "reconcile": reconcile, "credit": credit, "cashiers": cashiers, "home": home, "hub": hub, "dashboard": dashboard, "waiting": waiting, "balances.currency": by_currency, "entries.account": account_lines}
+           "aged": aged, "cash.customer": cash_customer, "reconcile": reconcile, "credit": credit, "cashiers": cashiers, "home": home, "hub": hub, "dashboard": dashboard, "waiting": waiting, "balances.currency": by_currency, "entries.account": account_lines, "parties.list": parties}

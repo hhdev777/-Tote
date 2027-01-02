@@ -18,7 +18,9 @@ export const look=(username='')=>{if(username)sessionStorage.setItem(LOOK,userna
 export class ApiError extends Error{constructor(message:string,public status:number){super(message)}}
 export async function api(action:string,rest:object={}):Promise<any>{
  let response:Response;const as=looking();
- try{response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...(picked.length&&SCOPED.includes(action)?{sites:picked}:{}),...rest,...(as?{as}:{}),action})})}catch{throw new ApiError('The app is not answering. Check that it is running.',0)}
+ const asked=JSON.stringify({...(picked.length&&SCOPED.includes(action)?{sites:picked}:{}),...rest,...(as?{as}:{}),action});
+ // What someone arranged is still kept when the page is left at once. A browser takes no more than 64 KB that way
+ try{response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:asked,keepalive:action==='prefs.save'&&asked.length<16000})}catch{throw new ApiError('The app is not answering. Check that it is running.',0)}
  const build=response.headers.get('X-Tote-Build');if(build&&build!==process.env.BUILD)dispatchEvent(new CustomEvent('tote-update',{detail:build}));
  const body=await response.json().catch(()=>({error:'The app gave no answer'}));
  if(body.vpn)dispatchEvent(new CustomEvent('tote-vpn',{detail:body.error})); // Nothing stays on the page either

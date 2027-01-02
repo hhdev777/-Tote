@@ -19,24 +19,19 @@ export function useChosen(chosen:Record<string,string>,shown:Record<string,strin
  },[key,held,busy]);
 }
 /** What was chosen on a page on accounts and goes along to the next one: also what was changed there without a new search. */
-const ALONG=['site','ledgerType','local','currency','from','to'] as const;
+const ALONG=['site','ledgerType','currency','from','to'] as const;
 export const along=(chosen:{get:(key:string)=>string|null|undefined})=>Object.fromEntries(ALONG.map(key=>[key,chosen.get(key)||'']).filter(one=>one[1])) as Record<string,string>;
-/** The ledgers: Legal is in US dollars, Analytical in the currency that is chosen. Each entry is shown at the rate of its own date. */
+/** The ledgers: Legal is in US dollars, Analytical in the company's own currency. Each entry is shown at the rate of its own date. */
 export const LEDGERS:[string,string][]=[['Legal','Legal'],['Analytical','Analytical']];const DOLLAR='USD';
-/** The currencies to choose from, the company's own first. */
-const currencies=(boot:Boot)=>[...new Set([boot.company!.currency,...(boot.rates||[]).map(one=>one.code)])];
-/** The currency someone last chose for Analytical: it is where every page starts for that person, also after signing in again. */
-const kept=(boot:Boot)=>{const code=(boot.prefs?.ledgers as {analytical?:string}|undefined)?.analytical||'';return currencies(boot).includes(code)?code:''},keep=(boot:Boot,code:string)=>{const value={analytical:code};boot.prefs={...boot.prefs,ledgers:value};if(!boot.looking)api('prefs.save',{key:'ledgers',value}).catch(()=>{})};
-/** The currency a ledger is shown in: the one on the page, the one last chosen, and before that the company's own or, where that is the dollar, the first other one. */
-export const ledgerIn=(boot:Boot,type:string,local:string)=>type!=='Analytical'?DOLLAR:currencies(boot).includes(local)?local:kept(boot)||currencies(boot).find(code=>code!==DOLLAR)||'';
-/** The ledger of a page from the menu: Legal, unless there are no dollars to show. */
-export const ledgerFirst=(boot:Boot)=>boot.company!.currency===DOLLAR||boot.rates?.some(one=>one.code===DOLLAR&&one.rate)?'Legal':'Analytical';
-/** The ledger in the company's own currency, for a page opened from a figure in it. */
-export const ledgerOwn=(boot:Boot)=>boot.company!.currency===DOLLAR?{ledgerType:'Legal',local:ledgerIn(boot,'Analytical','')}:{ledgerType:'Analytical',local:boot.company!.currency};
-export const NO_LOCAL='No local currency is set up. Add one under Conversion rates, or choose Legal.';
-/** The type of the ledger and the currency it is in, which is chosen only for the local one. */
-export const ledgerFields=(boot:Boot,type:string,local:string,change:(more:{type?:string;local?:string})=>void)=>({type:<Choice label="Ledger type" required must width={150} options={LEDGERS} value={type} onChange={type=>change({type})}/>,
- currency:type==='Analytical'&&currencies(boot).length>1?<Choice label="Ledger currency" must width={150} options={currencies(boot).map(code=>[code,code])} value={ledgerIn(boot,type,local)} onChange={local=>{keep(boot,local);change({local})}}/>:<Text label="Ledger currency" width={135} value={ledgerIn(boot,type,local)}/>});
+/** The ledger every page on accounts opens with. */
+export const LEDGER_FIRST='Analytical';
+/** The currency a ledger is in. It goes with the ledger, and nobody chooses it. */
+export const ledgerIn=(boot:Boot,type:string)=>type==='Legal'?DOLLAR:boot.company!.currency;
+/** The selection currency a ledger starts with: its own, and none where that is the company's. */
+export const selectionIn=(boot:Boot,type:string)=>{const code=ledgerIn(boot,type);return code!==boot.company!.currency&&boot.rates?.some(one=>one.code===code&&one.rate)?code:''};
+/** The type of the ledger and the currency it is in. */
+export const ledgerFields=(boot:Boot,type:string,change:(type:string)=>void)=>({type:<Choice label="Ledger type" required must width={150} options={LEDGERS} value={type} onChange={change}/>,
+ currency:<Text label="Ledger currency" width={135} value={ledgerIn(boot,type)}/>});
 /** What the wide inquiries share: a window, the menu of a line, and criteria kept under a code. */
 type At<T>={line:T;top:number;left:number;/** The top and the right of the button that opened it. */over:number;beside:number};
 /** A window above the page, closed with Escape, the cross or a press beside it. */

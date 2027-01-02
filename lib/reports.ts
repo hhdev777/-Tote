@@ -271,6 +271,13 @@ function rulesOf(given:unknown):((row:Json)=>boolean)[]{
   return (row:Json)=>{const held=kind==='text'?String(row[field]).toUpperCase():row[field];return operator==='Equal'?held===wanted:operator==='Different'?held!==wanted:operator==='Greater than'?held>wanted:held<wanted};
  });
 }
+/** Everyone this person may choose from: the customers and the suppliers they may see, and who has entries in their branches. */
+function parties(self:Request):Json{
+ const may={customers:self.can('customers.view'),suppliers:self.can('suppliers.view'),entries:self.can('entries.view')||self.can('credit.view')};if(!may.customers&&!may.suppliers&&!may.entries)self.need('customers.view');const sites=self.scope({}),found=new Map<string,string>();
+ if(may.entries)for(const row of self.rows(`SELECT DISTINCT customer AS code FROM entries WHERE customer <> '' AND site IN (${marks(sites)}) ORDER BY customer`,...sites))found.set(row.code,(self.record('customers',row.code)||self.record('suppliers',row.code))?.name||'');
+ for(const table of ['customers','suppliers'] as const)if(may[table])for(const row of self.all(table))if(!found.has(row.code))found.set(row.code,row.name);
+ return {parties:[...found].map(([code,name])=>({code,name})).sort((a,b)=>a.code<b.code?-1:a.code>b.code?1:0)};
+}
 /** The entries of an account, the oldest first, with the balance after each, and its balances by month, in the same dates. */
 function accountLines(self:Request,r:Json):Json{
  self.need('entries.view');const sites=self.scope(r),[from,to]=period(r);if(from>to)no('The end date is before the start date');
@@ -294,7 +301,7 @@ function accountLines(self:Request,r:Json):Json{
  const pages=Math.max(1,Math.ceil(lines.length/LONGEST)),page=Math.min(asked,pages),shown=lines.slice((page-1)*LONGEST,page*LONGEST),numbers=[...new Set(shown.map(line=>line.number))],sides=new Map<string,Json[]>();
  // The accounts on the other side of the same journal
  for(const row of self.rows(`SELECT number,account,debit FROM entries WHERE number IN (${marks(numbers)}) ORDER BY id`,...numbers)){const all=sides.get(row.number)||[];all.push(row);sides.set(row.number,all)}
- const matches=self.matches(shown.map(line=>line.party));for(const line of shown)Object.assign(line,{match:'',matched:''},matches.get(Number(line.id)));
+ const matches=self.matches();for(const line of shown)Object.assign(line,{match:'',matched:''},matches.get(Number(line.id)));
  for(const line of shown)line.offset=[...new Set((sides.get(line.number)||[]).filter(row=>!row.debit===debits.has(Number(line.id))).map(row=>row.account))];
  // The months of the dates asked for and nothing outside them, also without movement, from the first entry on
  const now=today(),asked_=r.to?to:now,top=latest>now?latest:now,first_=from>earliest?from:earliest||asked_,low=r.to&&first_>to?to:first_,high=r.to?to:top>low?top:low,start=at(low),end=Math.min(at(high),Math.max(at(low),at(top))),periods:Json[]=[];
@@ -425,4 +432,4 @@ function lists(self:Request,r:Json):Json{
 }
 
 export const REPORTS:Record<string,(self:Request,r:Json)=>Json>={'stock.list':stockList,'stock.expiry':expiry,'stock.speed':speed,statement,'invoices.daily':daily,'events.list':activity,alerts,'alerts.seen':alertsSeen,
- 'discounts.list':discounts,lists,'sales.table':salesTable,'sales.detail':salesDetail,aged,'cash.customer':cashCustomer,reconcile,credit,cashiers,home,hub,dashboard,waiting,'balances.currency':byCurrency,'entries.account':accountLines};
+ 'discounts.list':discounts,lists,'sales.table':salesTable,'sales.detail':salesDetail,aged,'cash.customer':cashCustomer,reconcile,credit,cashiers,home,hub,dashboard,waiting,'balances.currency':byCurrency,'entries.account':accountLines,'parties.list':parties};

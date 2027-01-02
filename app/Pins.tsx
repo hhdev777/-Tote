@@ -15,7 +15,7 @@ export default function Pins(){
  const keep=(next:string[]|null)=>{setOwn(next);if(boot.prefs)boot.prefs.pins=next;api('prefs.save',{key:'pins',value:next}).catch(()=>{})},{all,bind,keys}=useDrag(codes,keep);
  if(!links.length)return null;
  return <section className="pn" aria-label="Pinned"><header><h2><ShapeIcon name="pushpin" size={16}/>Pinned</h2><div>{edit&&<button type="button" className="sx-pill" disabled={!own} onClick={()=>keep(null)}>Back to standard</button>}<button type="button" className={'sx-pill'+(edit?' cw-main':'')} onClick={()=>setEdit(!edit)}>{edit?'Done':'Change pins'}</button></div></header>
-  {codes.length?<div className="pn-all">{all.map(code=>{const label=byCode.get(code)!,inside=<><i><WorkIcon code={code} size={30}/></i><b>{label}</b></>;
+  {codes.length?<div className="pn-all">{all.map(code=>{const label=byCode.get(code)!,inside=<><i><WorkIcon code={code}/></i><b>{label}</b></>;
    return edit?<div key={code} className="pn-one pn-held" {...bind(code)}><Grip label={label} onKeyDown={keys(code)}/>{inside}<button type="button" className="pn-off" aria-label={`Unpin ${label}`} title="Unpin" onClick={()=>keep(codes.filter(one=>one!==code))}><X size={14}/></button></div>:<button type="button" key={code} className="pn-one" onClick={()=>go(code)}>{inside}</button>})}</div>:<p className="cw-note">Nothing is pinned. Press Change pins to add a function.</p>}
   {edit&&<div className="pn-add"><Adder label="Pin a function" items={rest.map(item=>({code:item.code!,label:item.label}))} onAdd={code=>keep([...codes,code])}/></div>}
  </section>

@@ -115,6 +115,10 @@
 .tp-list label{display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 12px;cursor:pointer}
 .tp-list label:hover{background:#f1f3f6}
 .tp-list input{flex:none;width:18px;height:18px}
+.tp-list button{display:flex;align-items:baseline;justify-content:flex-start;gap:10px;width:100%;min-height:36px;padding:8px 12px;border-radius:0;color:#191919;font:inherit;text-align:left}
+.tp-list button:is(:hover,:focus-visible,[aria-current]){background:var(--sx-tint)}
+.tp-list button b{flex:0 0 auto;max-width:45%;color:var(--sx-brand);font-weight:700;overflow-wrap:anywhere}
+.fd{display:contents}
 .tp-list i{flex:none;width:10px;height:10px;border-radius:50%}
 .tp-list span{flex:1;min-width:0;overflow-wrap:anywhere}
 .tp-list small{flex:none;color:#595959}

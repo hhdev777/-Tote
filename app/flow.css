@@ -1,10 +1,10 @@
 /* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
 .fl{display:grid;gap:10px;min-width:0;container-type:inline-size}
 .fl-lane{display:grid;gap:6px;min-width:0}
-.ho .fl-lane h3{margin:0;color:#191919;font:700 13px/18px var(--sx-ui);overflow-wrap:anywhere}
+.ho .fl-lane h3{margin:0;color:#191919;font:700 14px/20px var(--sx-ui);overflow-wrap:anywhere}
 .fl-lane h3 small{display:block;color:#595959;font:400 12px/16px var(--sx-ui)}
 .fl-lane>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,172px),1fr));gap:6px;min-width:0}
-.cw .fl-step{display:flex;align-items:center;gap:8px;min-width:0;min-height:36px;padding:4px 10px;border:1px solid #e3e9ee;border-radius:8px;background:#fff;color:#595959;font:400 13px/16px var(--sx-ui);text-align:left}
+.cw .fl-step{display:flex;align-items:center;gap:8px;min-width:0;min-height:36px;padding:4px 10px;border:1px solid #e3e9ee;border-radius:8px;background:#fff;color:#595959;font:400 14px/18px var(--sx-ui);text-align:left}
 .fl-step svg{flex:none}
 .fl-step>svg:last-child{color:#0c7a4c}
 .fl-step span{flex:1;min-width:0;overflow-wrap:anywhere}

@@ -84,17 +84,17 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   choices: the amounts in the exchange currency are at its rate on the end date, or today's if that is earlier; the divisor divides what is
   shown, and 0 or 1 leaves it; the filter is how the account begins, or any part where a * stands; a control is an account with customers or
   suppliers in it. The ledger type says in which currency the ledger
-  amounts are: Legal in US dollars, Analytical in the currency that is chosen beside it, at first the company's own. Balance by currency
-  opens with Analytical, in the company's own currency; the others open with Legal. The currency someone chooses is where
-  all these pages start for that person from then on. An account opened from a figure in the company's currency stays in that currency. When an account has
+  amounts are: Legal in US dollars, Analytical in the company's own. Nobody chooses it: it goes with the ledger, and the
+  selection currency starts with the same one. All these pages open with Analytical. An account opened from a figure in the company's currency stays in that currency. When an account has
   no entries in the dates but a balance from before, it says so and opens the entries that balance is made of. Each entry is at
   the rate in force on its own date, and a balance is the sum of its entries turned that way, so a new rate changes nothing that is there and the
   sides of a journal can differ by a last decimal. An entry without a rate on its date stops the search and says so. The entries themselves are kept
   in the company's currency, and only that is in the accounts. Account inquiry, Entries and Account Inquiry User View work the same way. Account Inquiry User View opens
   with every transaction, one line for each invoice, payment or journal, with its amount and accounts; with an account or a BP it shows their lines and the balance.
-  Match letter: the invoices, credit memos and payments of one order carry one letter, counted from A on each account of a customer or supplier; a journal by hand
-  has its own. It is a capital, with the matching date, once they come to nothing, and small while something is open. Letters follow from the entries: nobody enters
-  them, and a new invoice on a settled order opens its letter again. The small letter on all that is open is this app's own choice. Memo keeps criteria under a code, for that person only.
+  Match letter: the matching ID. The invoices, credit memos, payments and other journals of one order carry one ID, on every account they went to; a journal by hand
+  with a customer or supplier in it has its own. IDs are counted over the whole company in the order things were posted, so none is given twice; that is this app's own
+  choice. An ID is in capitals, with the matching date, once each account of a customer or supplier in it comes to nothing, and in small letters while something is
+  open. IDs follow from the entries: nobody enters them, and a new invoice on a settled order opens its ID again. The small letter on all that is open is this app's own choice. Memo keeps criteria under a code, for that person only.
   In every table, the mouse over an account number says the name of the account, for who may see accounts or entries; this is the app's own choice.
   A line opens the account in its own currency, an entry opens its journal, and a line of the journal the account and BP over that year.
   What is chosen on a page (site, ledger type and currency, selection currency, dates) goes along to the pages opened from it, also without a new
@@ -102,7 +102,7 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   orders, deliveries, invoices, returns and receipts do too.
   Close goes back one at a time.
 - Account inquiry (`app/Account.tsx`): the entries of an account, the oldest first, with the balance after each, its balances by month and its
-  totals in the dates that are asked for. A date, branch or ledger that is changed is searched for by itself. A table without lines keeps its headings. It asks for an account, a control or a BP. Header and Line narrow it to conditions that must all hold. Own choices: the journal follows from the document (sales, purchases, bank and cash, or general for what was
+  totals in the dates that are asked for. A date, branch or ledger that is changed is searched for by itself. A table without lines keeps its headings. It asks for an account, a control or a BP. The BP field takes a code or a whole name when it is left (Tab), and its glass lists those one may see (`app/Find.tsx`); one that is chosen is searched at once. Header and Line narrow it to conditions that must all hold. Own choices: the journal follows from the document (sales, purchases, bank and cash, or general for what was
   entered by hand); Offset names the accounts on the other side of the same journal; the selection currency is at its rate on the end date, or
   today's if that is earlier; what is posted is called Actual and Temporary, and cannot be changed all the same. Tax, Marking, Match letter, Matching date and Mark stay empty, as Tote
   matches payments by order and not by entry. A month under Balances opens the entries of that month, within the dates that were asked for. The Reference is shown only to those who may see its document.

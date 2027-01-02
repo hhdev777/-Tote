@@ -48,7 +48,7 @@ CREDITS, KEPT = ("Free", "Controlled", "Blocked"), ("Asset", "Liability", "Equit
 OPENED = ["Bank transfer", "In the cash account"]
 METHODS = ("Cash", "Bank transfer", "Card", "POS1", "POS2", "POS3", "Cheque")  # How money is received or paid. Cash goes through the cash register of the person who takes it.
 LONG = 4000  # What a person's own choices on a screen may take
-PREFS = {**dict.fromkeys(("ceo", "sites", "home", "dash", "rail", "cards", "pins", "map", "exec", "learn", "ledgers"), LONG), "tone": 20, "marks": 20000, "board": 20000, "memos": 20000, "ledger": 20000, "lists": 20000}  # What people set up for themselves, and how long it may be
+PREFS = {**dict.fromkeys(("ceo", "sites", "home", "dash", "rail", "cards", "pins", "map", "exec", "learn"), LONG), "tone": 20, "marks": 20000, "board": 20000, "memos": 20000, "ledger": 20000, "lists": 20000}  # What people set up for themselves, and how long it may be
 LISTED = 500
 COUNTED = 2000  # Lines on one stock count or price list
 
@@ -2434,12 +2434,11 @@ class Request:
         self.post(number, date, description, "", site, lines)
         return {"number": number}
 
-    def matches(self, parties):
-        """What belongs together on the account of a customer or supplier, by entry line: the invoices, credit memos and payments of one order, or a journal of its own. Each
-        account of a BP has its letters from A on. The letter is a capital, with the date of the last line, once the lines come to nothing, and small while something is open."""
-        codes, groups, used, found = [code for code in dict.fromkeys(parties) if code], {}, {}, {}
-        if not codes:
-            return found
+    def matches(self):
+        """The matching ID of each entry line. The invoices, credit memos, payments and other journals of one order carry one ID, and so does a journal by hand with a customer or
+        supplier in it. IDs are counted over the whole company, in the order things were posted, so none is given twice. It is in capitals, with the date of the last
+        line, once each account of a customer or supplier in it comes to nothing, and in small letters while something is open."""
+        groups, used, found = {}, 0, {}
 
         def letters(at):
             name = ""
@@ -2447,19 +2446,21 @@ class Request:
                 name, at = chr(65 + (at - 1) % 26) + name, (at - 1) // 26
             return name
 
-        for row in self.rows(f"SELECT entries.id,entries.number,entries.date,account,entries.customer AS party,debit,credit,json_extract(documents.payload,'$.order') AS root FROM entries LEFT JOIN documents ON documents.number = entries.source WHERE entries.customer IN ({marks(codes)}) ORDER BY entries.id", *codes):
-            place = (row["account"], row["party"])
-            key = (*place, row["root"] or row["number"])
-            if key not in groups:
-                used[place] = used.get(place, 0) + 1
-                groups[key] = {"letter": letters(used[place]), "left": 0, "date": "", "lines": []}
-            group = groups[key]
-            group["left"] += saved(row["debit"]) - saved(row["credit"])
-            group["date"] = max(group["date"], row["date"])
+        for row in self.rows("SELECT entries.id,entries.number,entries.date,account,entries.customer AS party,debit,credit,json_extract(documents.payload,'$.order') AS root FROM entries LEFT JOIN documents ON documents.number = entries.source ORDER BY entries.id"):
+            group = groups.setdefault(row["root"] or row["number"], {"at": 0, "left": {}, "date": "", "lines": []})
             group["lines"].append(row["id"])
+            if row["party"]:
+                if not group["at"]:
+                    used += 1
+                    group["at"] = used
+                place = (row["account"], row["party"])
+                group["left"][place] = group["left"].get(place, 0) + saved(row["debit"]) - saved(row["credit"])
+                group["date"] = max(group["date"], row["date"])
         for group in groups.values():
-            for line in group["lines"]:
-                found[line] = {"match": group["letter"].lower(), "matched": ""} if group["left"] else {"match": group["letter"], "matched": group["date"]}
+            if group["at"]:
+                letter = letters(group["at"])
+                same = {"match": letter.lower(), "matched": ""} if any(group["left"].values()) else {"match": letter, "matched": group["date"]}
+                found.update(dict.fromkeys(group["lines"], same))
         return found
 
     def entries(self, r):
@@ -2473,7 +2474,7 @@ class Request:
         side = lambda row, name: turn(saved(row[name]), row["date"], row["number"])
         total = lambda compare, date: sum(side(row, "debit") - side(row, "credit") for row in self.rows(f"SELECT number,date,debit,credit FROM entries WHERE {only} AND date {compare} ?", *same, date))
         listed = [dict(row) for row in self.rows(f"SELECT id,number,line,date,account,customer AS party,debit,credit,currency,description,source,site,(SELECT kind FROM documents WHERE documents.number = entries.source) AS kind {where} ORDER BY id DESC LIMIT ?", *values, LISTED)]
-        matches = self.matches(row["party"] for row in listed)
+        matches = self.matches()
         return {"ledger": code, "total": self.row(f"SELECT count(*) AS n {where}", *values)["n"], "opening": text(total("<", start) if start else 0), "closing": text(total("<=", end)),
                 "entries": [{**{key: row[key] for key in row if key != "id"}, **matches.get(row["id"], {"match": "", "matched": ""}), "ledgerDebit": text(side(row, "debit")), "ledgerCredit": text(side(row, "credit"))} for row in listed]}
 

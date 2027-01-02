@@ -30,5 +30,5 @@ export const Switch=({label,on,onChange}:{label:string;on:boolean;onChange:(on:b
 export function Adder({label,items,onAdd}:{label:string;items:{code:string;label:string;area?:string}[];onAdd:(code:string)=>void}){
  const [term,setTerm]=useState(''),word=term.trim().toLowerCase(),shown=items.filter(item=>!word||item.label.toLowerCase().includes(word)||item.area?.toLowerCase().includes(word));
  return <div className="dg-add"><label className="dg-find"><Search size={16}/><input type="search" aria-label={label} placeholder={label} value={term} onChange={event=>setTerm(event.target.value)}/></label>
-  <div className="dg-list">{shown.map(item=><button type="button" key={item.code} title={item.label} aria-label={`Add ${item.label}`} onClick={()=>onAdd(item.code)}><WorkIcon code={item.code} size={26}/><span>{item.label}{item.area&&<small>{item.area}</small>}</span><Plus size={16}/></button>)}{!shown.length&&<p>Nothing found</p>}</div></div>;
+  <div className="dg-list">{shown.map(item=><button type="button" key={item.code} title={item.label} aria-label={`Add ${item.label}`} onClick={()=>onAdd(item.code)}><WorkIcon code={item.code}/><span>{item.label}{item.area&&<small>{item.area}</small>}</span><Plus size={16}/></button>)}{!shown.length&&<p>Nothing found</p>}</div></div>;
 }
