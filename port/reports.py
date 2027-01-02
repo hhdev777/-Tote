@@ -7,7 +7,7 @@ from calendar import monthrange
 from datetime import date, timedelta
 import json
 
-from port.store import KINDS, LISTED, UNIT, Refused, count, date_of, divide, flow_of, marks, money, own, saved, text, today, words
+from port.store import KINDS, LISTED, SIDES, UNIT, Refused, count, date_of, divide, flow_of, marks, money, own, saved, text, today, words
 
 DIMENSIONS = ("region", "site", "group", "category", "brand", "subBrand", "item", "customer", "area", "rep")
 NEWEST, FAST = 200, 80  # Lines shown at once; the share of the units sold that makes a product fast-moving
@@ -224,6 +224,62 @@ def cash_customer(self, r):
 
     return {"customers": [{"site": one["site"], "party": one["party"], "partyName": name(one["party"]), "ar": text(one["ar"]), "orders": text(one["orders"]), "difference": text(one["ar"] + one["orders"])} for _, one in sorted(sums.items())],
             "pending": [{**one, "partyName": name(one["party"])} for one in sorted(pending, key=lambda one: (one["date"], one["number"]))]}
+
+
+def reconcile(self, r):
+    """Every income, expense and tax account: what its journals say against the posted documents behind them and what was entered by hand, and the
+    tax by its rate against the rate of its day. Income and tax to pay count as credits, so all of them read as amounts above 0."""
+    self.need("entries.view")
+    sites, (start, end), company = self.scope(r), period(r), self.company
+    taxes, values, rows, waiting, rates = [company[side["tax"]] for side in SIDES.values() if company[side["tax"]]], (start, end, *sites), {}, [], {}
+    for account in map(self.typed_account, self.all("accounts")):
+        if account["type"] in ("Income", "Expense") or account["code"] in taxes:
+            rows[account["code"]] = {"account": account["code"], "name": account["name"], "type": "Tax" if account["code"] in taxes else account["type"], "way": 1 if account["type"] in ("Expense", "Asset") else -1, "active": account["active"],
+                                     "ledger": 0, "hand": 0, "documents": 0, "tax": 0, "waiting": 0, "queries": 0}
+
+    def put(code, key, amount):
+        if code in rows:
+            rows[code][key] += amount * rows[code]["way"]
+
+    for row in self.rows(f"SELECT account,debit,credit,source FROM entries WHERE date BETWEEN ? AND ? AND site IN ({marks(sites)})", *values):
+        amount = saved(row["debit"]) - saved(row["credit"])
+        put(row["account"], "ledger", amount)
+        if not row["source"]:
+            put(row["account"], "hand", amount)
+    for row in self.rows(f"SELECT payload FROM documents WHERE kind IN ('invoice','credit','pinvoice','pcredit','expense') AND date BETWEEN ? AND ? AND site IN ({marks(sites)}) ORDER BY id", *values):
+        d = json.loads(row["payload"])
+        side = next((one for one in SIDES.values() if d["kind"] in (one["bill"], one["credit"])), None)
+        code, net = company[side["trade"]] if side else d["account"], own(saved(d["net"] if side else d["amount"]), d["rate"])
+        tax, sign = own(saved(d["tax"]), d["rate"]) if side else 0, 1 if not side or d["kind"] in ("credit", "pinvoice") else -1
+        if not d["posted"]:
+            if side or code in rows:
+                waiting.append({"kind": d["kind"], "number": d["number"], "date": d["date"], "site": d["site"], "party": d.get("party") or "", "partyName": self.named(d).get("partyName") or "", "account": code, "amount": text(net), "tax": text(tax)})
+                if code in rows:
+                    rows[code]["waiting"] += 1
+            continue
+        put(code, "documents", net * sign)
+        put(code, "tax", tax * sign)
+        if not side:
+            continue
+        put(company[side["tax"]], "documents", tax * sign)
+        way = -1 if d["kind"] in ("credit", "pcredit") else 1
+        for line in d["lines"]:
+            amount, name = saved(line["amount"]), line.get("tax") or ""
+            known = self.record("taxes", name) if name else None
+            started = [one["rate"] for one in known["rates"] if one["from"] <= d["date"]] if known else []
+            found = rates.setdefault((side["party"], name, line["rate"]), {"side": "Sales" if side["party"] == "Customer" else "Purchases", "tax": name, "name": known["name"] if known else "", "rate": line["rate"], "net": 0, "due": 0, "charged": 0})
+            found["net"] += own(amount, d["rate"]) * way
+            found["due"] += own(divide(amount * (saved(started[-1]) if started else 0), 100 * UNIT), d["rate"]) * way
+            found["charged"] += own(saved(line["taxAmount"]), d["rate"]) * way
+    for row in self.rows("SELECT payload FROM queries"):
+        q = json.loads(row["payload"])
+        if q["account"] in rows and q["state"] != "Closed" and q["site"] in sites:
+            rows[q["account"]]["queries"] += 1
+    order, sums = ("Income", "Expense", "Tax"), ("ledger", "hand", "documents", "tax")
+    return {"accounts": [{**{key: value for key, value in row.items() if key not in ("way", "active", *sums)}, **{key: text(row[key]) for key in sums}, "difference": text(row["ledger"] - row["hand"] - row["documents"])}
+                         for row in sorted(rows.values(), key=lambda row: (order.index(row["type"]), row["account"])) if row["active"] or row["ledger"] or row["documents"]],
+            "taxes": [{**row, "net": text(row["net"]), "due": text(row["due"]), "charged": text(row["charged"]), "difference": text(row["charged"] - row["due"])} for row in sorted(rates.values(), key=lambda row: (row["side"] != "Sales", row["tax"], row["rate"]))],
+            "waiting": waiting}
 
 
 def credit(self, r):
@@ -906,4 +962,4 @@ def lists(self, r):
 
 REPORTS = {"stock.list": stock_list, "stock.expiry": expiry, "stock.speed": speed, "statement": statement, "invoices.daily": daily, "events.list": activity, "alerts": alerts, "alerts.seen": alerts_seen,
            "discounts.list": discounts, "lists": lists, "sales.table": sales_table, "sales.detail": sales_detail,
-           "aged": aged, "cash.customer": cash_customer, "credit": credit, "cashiers": cashiers, "home": home, "hub": hub, "dashboard": dashboard, "waiting": waiting, "balances.currency": by_currency, "entries.account": account_lines}
+           "aged": aged, "cash.customer": cash_customer, "reconcile": reconcile, "credit": credit, "cashiers": cashiers, "home": home, "hub": hub, "dashboard": dashboard, "waiting": waiting, "balances.currency": by_currency, "entries.account": account_lines}

@@ -12,6 +12,7 @@ import lists from './lists.json';
 import profile from './profile.json';
 import {REPORTS} from './reports';
 import {alone,BANK} from './bank';
+import {QUERIES,TABLES as ASKED} from './queries';
 import {FIGURES,whereabouts} from './figures';
 import {isColor,nextColor} from './colors';
 import {addDevice,byDevice,change,choose,gather,OWN,PAST,removeDevice,settings,TABLES as NOTICED,test,tick} from './notices';
@@ -142,7 +143,7 @@ function permissionsOf(role:string,given:unknown):string[]{
 }
 
 /** What the documents leave behind. The rest is set up once: products, customers, prices, users. */
-const CLEARED=['documents','movements','stock','costs','sales','entries','events','counters','counting','periods','mails',...PAST];
+const CLEARED=['documents','movements','stock','costs','sales','entries','events','counters','counting','periods','mails','queries',...PAST];
 export class Store{
  constructor(private path=databasePath()){}
 
@@ -177,6 +178,7 @@ export class Store{
     CREATE TABLE IF NOT EXISTS documents (id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, customer TEXT NOT NULL, site TEXT NOT NULL, date TEXT NOT NULL, payload TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS mails (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, site TEXT NOT NULL, number TEXT NOT NULL, recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, state TEXT NOT NULL, tries INTEGER NOT NULL, changed INTEGER NOT NULL, error TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY, number TEXT NOT NULL, line INTEGER NOT NULL, date TEXT NOT NULL, account TEXT NOT NULL, customer TEXT NOT NULL, debit TEXT NOT NULL, credit TEXT NOT NULL, currency TEXT NOT NULL, description TEXT NOT NULL, source TEXT NOT NULL, site TEXT NOT NULL, UNIQUE (number, line));
+    ${ASKED};
     ${WATCHED}
     ${NOTICED}`);
    upgrade(db);
@@ -294,7 +296,7 @@ export class Request{
    case 'balances':return this.balances(r);
    case 'journal':this.need('entries.create');return this.journal(r);
   }
-  if(Object.hasOwn(BANK,action))return BANK[action](this,r);
+  if(Object.hasOwn(BANK,action))return BANK[action](this,r);if(Object.hasOwn(QUERIES,action))return QUERIES[action](this,r);
   if(Object.hasOwn(FIGURES,action))return FIGURES[action](this,r);
   if(Object.hasOwn(REPORTS,action))return REPORTS[action](this,r);
   const [table,verb]=action.split('.');
@@ -314,7 +316,7 @@ export class Request{
   if(!Array.isArray(wanted)||wanted.some(site=>!mine.includes(site)))return no('You have no access to this branch',403);return mine.filter(site=>wanted.includes(site));
  }
  /** The branch of a new document. */
- private place(r:Json):string{
+ place(r:Json):string{
   const mine=this.mine(),wanted=r.site||(mine.includes(this.company!.site)?this.company!.site:mine[0]||'');
   if(!mine.includes(wanted))no('You have no access to this branch',403);if(!this.record('sites',wanted)!.active)no(`Branch ${wanted} is not active`);return wanted;
  }
@@ -459,7 +461,7 @@ export class Request{
   for(const [key,name] of Object.entries(ACCOUNTS))if(this.company![key])this.set('INSERT OR IGNORE INTO accounts VALUES (?, ?)',this.company![key],JSON.stringify({code:this.company![key],name,active:true,type:TYPES[key]}));
  }
  /** The accounts of the profile have their type from the start. */
- private typedAccount(account:Json):Json{return {...account,type:account.type||TYPES[Object.keys(ACCOUNTS).find(key=>this.company![key]===account.code)||'']||''}}
+ typedAccount(account:Json):Json{return {...account,type:account.type||TYPES[Object.keys(ACCOUNTS).find(key=>this.company![key]===account.code)||'']||''}}
  all(table:string):Json[]{return this.rows(`SELECT payload FROM ${table} ORDER BY code`).map(row=>JSON.parse(row.payload))}
  record(table:string,key:unknown):Json|null{return this.stored(`SELECT payload FROM ${table} WHERE code = ?`,String(key??''))}
  private known(table:string,value:unknown):string{const key=code(value,TABLES[table]);if(!this.record(table,key))no(`${TABLES[table]} ${key} does not exist`);return key}
@@ -641,7 +643,7 @@ export class Request{
  }
  change(document:Json){this.set('UPDATE documents SET customer = ?, date = ?, payload = ? WHERE number = ?',document.party,document.date,JSON.stringify(document),document.number)}
  /** What happened, for the activity report and the alerts. */
- private log(type:string,document:Json,person=''){
+ log(type:string,document:Json,person=''){
   this.set('INSERT INTO events (time,date,site,type,kind,number,party,amount,currency,user,person) VALUES (?,?,?,?,?,?,?,?,?,?,?)',this.now,today(),document.site,type,document.kind,document.number,document.party,document.total||document.amount||'',document.currency||'',this.user!.username,person);
  }
  private lines(given:unknown,most=200):Json[]{return Array.isArray(given)&&given.length>0&&given.length<=most?given.map((line,at)=>object(line,`Line ${at+1}`)):no(`Enter between 1 and ${most} lines`)}

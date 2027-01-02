@@ -11,11 +11,12 @@ type Row=Record<string,any>;
 type Told={events:Row[];now:Record<string,number>;days:number;unread:number;snoozed:number;hidden:{item:string;snoozed:boolean;until:number;count:number}[]};
 type View='now'|'snoozed'|'cleared'|'settings';
 const VIEWS:[View,string][]=[['now','New'],['snoozed','Snoozed'],['cleared','Cleared'],['settings','Settings']],PLACE:Record<string,string>={signs:'USER_LOG',expired:'EXPIRY',expiring:'EXPIRY',short:'MINIMUM',discounts:'DISCOUNTS',branches:'STOCK_TRANSFERS'};
-const KINDS:Record<string,string>={invoices:'Invoices',orders:'Samples and orders of branches',discounts:'Discounts',stock:'Stock and expiry dates',signs:'Signs of copying'};
+const KINDS:Record<string,string>={invoices:'Invoices',orders:'Samples and orders of branches',discounts:'Discounts',queries:'Queries on the accounts',stock:'Stock and expiry dates',signs:'Signs of copying'};
 const IDLE=5*60000,EVERY=20000,STAYS=10000,plural=(count:number,one:string,many:string)=>`${count} ${count===1?one:many}`;
 export const clock=(time:number)=>new Date(time*1000).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).replace(',','');
 /** What happened, in words. */
 export function wordsOf(event:Row):string{
+ if(event.kind==='query')return `${event.type}: ${event.number}`;
  const name=event.kind==='invoice'?'Invoice':event.kind==='period'?'Period to':DOCUMENTS[event.kind]?.title||event.kind;
  return event.type==='Branch order'?`${event.partyName} orders from the head office: ${event.number}`:event.type==='Samples'?`Samples on order ${event.number}`:event.type.startsWith('Discount')?`${event.type} on invoice ${event.number}`:`${name} ${event.number} ${event.type.toLowerCase()}`;
 }
@@ -60,7 +61,7 @@ export default function Alerts(){
  async function toggle(){if(!open){pick('now');if(told?.unread){setTold({...told,unread:0});api('alerts.seen',{id:newest}).catch(()=>{})}}setOpen(!open)}
  function pick(which:View){setView(which);setLater('');setSure(false);setFailed('');setOther(null);load(which).catch(problem=>setFailed(problem.message))}
  async function change(what:string,item='',more:Row={}){setFailed('');setLater('');try{if(item==='n:signs'&&what==='clear')await api('signs.seen');else await api('alerts.do',{what,item,...more});await Promise.all([look(),load(view)])}catch(problem){setFailed((problem as Error).message)}}
- const to=(code:string,rest?:Record<string,string>)=>{setOpen(false);setToasts([]);go(code,rest)},see=(event:Row)=>{const kind=event.kind,may=can(keyOf(kind)+'.view');return may?()=>to(DOCUMENTS[kind].code,{number:event.number}):undefined};
+ const to=(code:string,rest?:Record<string,string>)=>{setOpen(false);setToasts([]);go(code,rest)},see=(event:Row)=>{const kind=event.kind;if(kind==='query')return ()=>to('QUERIES',{number:event.number});const may=can(keyOf(kind)+'.view');return may?()=>to(DOCUMENTS[kind].code,{number:event.number}):undefined};
  const now:Record<string,number>={...told?.now,signs:signs.unread},hidden=(key:string)=>told?.hidden.find(one=>one.item===key&&(one.snoozed||one.count>=now[key])),ORDER=['signs','branches','expired','expiring','short','discounts'];
  const todo=told?ORDER.filter(key=>now[key]&&!hidden(key)):[],aside=told?ORDER.filter(key=>now[key]&&hidden(key)&&!!hidden(key)!.snoozed===(view==='snoozed')):[],count=(told?.unread||0)+todo.length;
  const line=(event:Row)=>{if(event.sign)return <button type="button" onClick={()=>to('USER_LOG')}><b>{event.what}</b><small>{[event.name||'Not signed in',event.ip==='127.0.0.1'?'This computer':event.ip,clock(event.last)].join(' · ')}</small></button>;const run=see(event),inside=<><b>{wordsOf(event)}</b><small>{[site(event.site),event.partyName,event.amount&&`${amount(event.amount)} ${event.currency}`,event.user,clock(event.time)].filter(Boolean).join(' · ')}</small></>;return run?<button type="button" onClick={run}>{inside}</button>:<div className="ta-line">{inside}</div>};

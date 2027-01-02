@@ -23,7 +23,7 @@ TABLES = (
 )
 DAY, HOUR, KEEPS, MOST, DEVICES = 86400, 3600, (0, 1, 7, 30, 90), 100, 10
 ITEM, TODO = r"e[1-9][0-9]{0,11}|n:(expired|expiring|short|discounts|branches|signs)", ("expired", "expiring", "short")
-KINDS = ("invoices", "orders", "discounts", "stock", "signs")
+KINDS = ("invoices", "orders", "discounts", "queries", "stock", "signs")
 SERVICES = r"https://(fcm\.googleapis\.com|[a-z0-9-]+\.push\.services\.mozilla\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]*\.?push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)/[\x21-\x7e]{1,900}"
 LOCAL = r"http://127\.0\.0\.1:[0-9]{2,5}/[A-Za-z0-9_/-]{1,100}"  # Only for the checks, which play the service of a phone maker on this computer
 LIVE = "(ends = 0 OR ends > ?)"
@@ -82,7 +82,7 @@ def put(self, user, item, state, until=0, count=0):
 # ---- What the bell shows
 def known(self):
     """What happened that this person may know about: a condition on events, with its values."""
-    sites, wanted = self.mine(), ["type IN ('Discount approved','Discount refused') AND person = ?"]
+    sites, wanted = self.mine(), ["type IN ('Discount approved','Discount refused','Query asked','Query answered','Query reminder') AND person = ?"]
     if self.can("invoices.view"):
         wanted.append("type IN ('Created','Posted') AND kind = 'invoice'")
     if self.can("orders.view"):
@@ -278,15 +278,16 @@ def listening(self):
 
 
 def kind_of(event):
-    return "discounts" if event["type"].startswith("Discount") else "orders" if event["type"] in ("Samples", "Branch order") else "invoices"
+    return "queries" if event["kind"] == "query" else "discounts" if event["type"].startswith("Discount") else "orders" if event["type"] in ("Samples", "Branch order") else "invoices"
 
 
 def saying(self, event):
     samples, branch, number = event["type"] == "Samples", event["type"] == "Branch order", event["number"]
-    title = f"{party_of(self, event['party'])} orders from the head office: {number}" if branch else f"Samples on order {number}" if samples else f"{event['type']} on invoice {number}" if event["type"].startswith("Discount") else f"Invoice {number} {event['type'].lower()}"
+    query = event["kind"] == "query"
+    title = f"{event['type']}: {number}" if query else f"{party_of(self, event['party'])} orders from the head office: {number}" if branch else f"Samples on order {number}" if samples else f"{event['type']} on invoice {number}" if event["type"].startswith("Discount") else f"Invoice {number} {event['type'].lower()}"
     site, who = self.record("sites", event["site"]), self.row("SELECT name FROM users WHERE username = ?", event["user"])
     said = (site and site["name"] or event["site"], party_of(self, event["party"]), event["amount"] and f"{grouped(event['amount'])} {event['currency']}", who and who["name"] or event["user"])
-    return title, " · ".join(one for one in said if one), f"?screen={'PURCHASE_ORDERS' if branch else 'ORDERS' if samples else 'INVOICES'}&number={quote(number, safe='')}"
+    return title, " · ".join(one for one in said if one), f"?screen={'QUERIES' if query else 'PURCHASE_ORDERS' if branch else 'ORDERS' if samples else 'INVOICES'}&number={quote(number, safe='')}"
 
 
 def gather(self):

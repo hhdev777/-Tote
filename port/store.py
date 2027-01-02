@@ -371,7 +371,7 @@ def marks(values):
 
 
 # What the documents leave behind. The rest is set up once: products, customers, prices, users.
-CLEARED = ("documents", "movements", "stock", "costs", "sales", "entries", "events", "counters", "counting", "periods", "mails", "notices", "outbox")
+CLEARED = ("documents", "movements", "stock", "costs", "sales", "entries", "events", "counters", "counting", "periods", "mails", "queries", "notices", "outbox")
 
 
 class Store:
@@ -448,6 +448,7 @@ class Store:
             ):
                 db.execute(f"CREATE TABLE IF NOT EXISTS {table}")
             db.execute("CREATE INDEX IF NOT EXISTS sales_date ON sales (date)")
+            db.execute(f"CREATE TABLE IF NOT EXISTS {QUERY_TABLE}")
             for one in notices.TABLES:
                 db.execute(f"CREATE TABLE IF NOT EXISTS {one}")
             for one in watch.TABLES:
@@ -697,6 +698,8 @@ class Request:
             return self.mail_test()
         if action in BANK:
             return BANK[action](self, r)
+        if action in QUERIES:
+            return QUERIES[action](self, r)
         if action in FIGURES:
             return FIGURES[action](self, r)
         if action in REPORTS:
@@ -2569,6 +2572,7 @@ from port.bank import BANK, alone  # noqa: E402
 from port.figures import FIGURES, whereabouts  # noqa: E402
 from port import notices  # noqa: E402  They use what is above
 from port.reports import REPORTS  # noqa: E402
+from port.queries import QUERIES, TABLE as QUERY_TABLE  # noqa: E402
 
 NOTICES = {"alerts.do": notices.change, "notices.get": lambda self, r: notices.settings(self), "notices.save": notices.choose, "notices.test": lambda self, r: notices.test(self),
            "device.add": notices.add_device, "device.remove": notices.remove_device}

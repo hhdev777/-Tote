@@ -14,7 +14,7 @@ export const TABLES=`CREATE TABLE IF NOT EXISTS notices (user INTEGER NOT NULL, 
 /** What happened goes with the documents; the devices and choices go with the people. */
 export const PAST=['notices','outbox'],OWN=['devices','pushkey'];
 const DAY=86400,HOUR=3600,KEEPS=[0,1,7,30,90],MOST=100,DEVICES=10,ITEM=/^(e[1-9]\d{0,11}|n:(expired|expiring|short|discounts|branches|signs))$/,TODO=['expired','expiring','short'];
-const KINDS=['invoices','orders','discounts','stock','signs'],SERVICES=/^https:\/\/(fcm\.googleapis\.com|[a-z0-9-]+\.push\.services\.mozilla\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]*\.?push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\/[\x21-\x7e]{1,900}$/;
+const KINDS=['invoices','orders','discounts','queries','stock','signs'],SERVICES=/^https:\/\/(fcm\.googleapis\.com|[a-z0-9-]+\.push\.services\.mozilla\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]*\.?push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\/[\x21-\x7e]{1,900}$/;
 /** Only for the checks, which play the service of a phone maker on this computer. */
 const LOCAL=/^http:\/\/127\.0\.0\.1:\d{2,5}\/[\w/-]{1,100}$/;
 const digest=(key:string)=>createHash('sha256').update(key).digest('hex'),plural=(count:number,one:string,many:string)=>`${count} ${count===1?one:many}`;
@@ -37,7 +37,7 @@ const put=(self:Request,user:number,item:string,state:string,until=0,count=0)=>{
 // ---- What the bell shows
 /** What happened that this person may know about: a condition on events, with its values. */
 function known(self:Request):[string,any[]]{
- const sites=self.mine(),wanted=["type IN ('Discount approved','Discount refused') AND person = ?"];
+ const sites=self.mine(),wanted=["type IN ('Discount approved','Discount refused','Query asked','Query answered','Query reminder') AND person = ?"];
  if(self.can('invoices.view'))wanted.push("type IN ('Created','Posted') AND kind = 'invoice'");if(self.can('orders.view'))wanted.push("type = 'Samples'");if(self.can('transfers.create'))wanted.push("type = 'Branch order'");if(self.can('discounts.validate'))wanted.push("type = 'Discount asked'");
  return [`(${wanted.map(one=>`(${one})`).join(' OR ')}) AND site IN (${sites.map(()=>'?').join()||"''"})`,[self.user!.username,...sites]];
 }
@@ -116,9 +116,9 @@ function tell(self:Request,user:number,item:string,title:string,body:string,quer
  if(reached.length)self.leaves=true;return reached;
 }
 const listening=(self:Request)=>self.rows(`SELECT * FROM users WHERE active = 1 AND (id IN (SELECT user FROM devices WHERE ${LIVE})${mailReady(self)?" OR id IN (SELECT user FROM prefs WHERE key = 'notify' AND json_extract(value,'$.mail') = 1)":''}) ORDER BY id`,self.now);
-const kindOf=(event:Json)=>event.type.startsWith('Discount')?'discounts':['Samples','Branch order'].includes(event.type)?'orders':'invoices';
+const kindOf=(event:Json)=>event.kind==='query'?'queries':event.type.startsWith('Discount')?'discounts':['Samples','Branch order'].includes(event.type)?'orders':'invoices';
 function saying(self:Request,event:Json):[string,string,string]{
- const about=event.type==='Branch order'?'PURCHASE_ORDERS':event.type==='Samples'?'ORDERS':'INVOICES',title=event.type==='Branch order'?`${partyOf(self,event.party)} orders from the head office: ${event.number}`:event.type==='Samples'?`Samples on order ${event.number}`:event.type.startsWith('Discount')?`${event.type} on invoice ${event.number}`:`Invoice ${event.number} ${event.type.toLowerCase()}`;
+ const about=event.kind==='query'?'QUERIES':event.type==='Branch order'?'PURCHASE_ORDERS':event.type==='Samples'?'ORDERS':'INVOICES',title=event.kind==='query'?`${event.type}: ${event.number}`:event.type==='Branch order'?`${partyOf(self,event.party)} orders from the head office: ${event.number}`:event.type==='Samples'?`Samples on order ${event.number}`:event.type.startsWith('Discount')?`${event.type} on invoice ${event.number}`:`Invoice ${event.number} ${event.type.toLowerCase()}`;
  return [title,[self.record('sites',event.site)?.name||event.site,partyOf(self,event.party),event.amount&&`${grouped(event.amount)} ${event.currency}`,self.row('SELECT name FROM users WHERE username = ?',event.user)?.name||event.user].filter(Boolean).join(' · '),`?screen=${about}&number=${encodeURIComponent(event.number)}`];
 }
 /** After each request that went well: tells who wants to know about what it did. */

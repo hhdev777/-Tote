@@ -70,6 +70,13 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   payments not posted or dated later, and journals by hand. Orders are counted with tax until their invoice is posted, this app's own choice.
 - Returns are taken in by the warehouse of the branch, and the goods go back into its stock, whatever the reason. Only its branch admin makes and
   posts the credit memo and pays the customer back: both need the access "Credit memos and refunds".
+- Accounts and tax reconciliation (Financials, Inquiries; this app's own, the original has none): every income, expense and tax account, with what its
+  journals say against the posted documents behind them and the journals by hand, what is not posted yet, and the tax charged against the rate of
+  its day (`reconcile` in `lib/reports.ts`). It compares what is in Tote. It is not a tax return, nor a reconciliation with a bank statement.
+- Queries and follow-up (the same place, and this app's own): a question about an account, a document or a customer, to a person of that branch, with a
+  day to answer by. It comes under their bell, they answer it there, and the list says who answered, who did not, since when, and how often they were
+  reminded. Who may see journals asks and sees all queries of their branches; everyone else sees only their own (`lib/queries.ts`, `app/Queries.tsx`).
+- The pictures of the everyday work on the home page are drawn for Tote (`app/WorkIcons.tsx`), one for each function.
 - Aged balances and open items show who owes what and since when. The income statement and the balance sheet come from the posted journals and the
   type of each account.
 - Balance by currency inquiry (`app/Balance.tsx`): every account by the currency of its entries, before the dates, in them and after them. Own

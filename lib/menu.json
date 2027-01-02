@@ -424,6 +424,20 @@
        "label": "Entries",
        "code": "ENTRY_INQUIRY",
        "needs": "entries.view"
+      },
+      {
+       "kind": "link",
+       "id": "f158",
+       "label": "Accounts and tax reconciliation",
+       "code": "RECONCILIATION",
+       "needs": "entries.view"
+      },
+      {
+       "kind": "link",
+       "id": "f159",
+       "label": "Queries and follow-up",
+       "code": "QUERIES",
+       "needs": "everyone"
       }
      ]
     ]

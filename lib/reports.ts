@@ -115,6 +115,26 @@ function cashCustomer(self:Request,r:Json):Json{
  return {customers:[...sums.values()].sort((a,b)=>least(a.site,b.site)||least(a.party,b.party)).map(({ar,orders,...row})=>({...row,partyName:name(row.party),ar:text(ar),orders:text(orders),difference:text(ar+orders)})),
   pending:pending.sort((a,b)=>least(a.date,b.date)||least(a.number,b.number)).map(row=>({...row,partyName:name(row.party)}))};
 }
+/** Every income, expense and tax account: what its journals say against the posted documents behind them and what was entered by hand, and the
+ * tax by its rate against the rate of its day. Income and tax to pay count as credits, so all of them read as amounts above 0. */
+function reconcile(self:Request,r:Json):Json{
+ self.need('entries.view');const sites=self.scope(r),[from,to]=period(r),company=self.company!,taxes=Object.values(flow.sides).map(side=>company[side.tax]).filter(Boolean),values=[from,to,...sites],rows=new Map<string,Json>(),waiting:Json[]=[],rates=new Map<string,{side:string;tax:string;name:string;rate:string;net:bigint;due:bigint;charged:bigint}>();
+ for(const account of self.all('accounts').map(row=>self.typedAccount(row)))if(['Income','Expense'].includes(account.type)||taxes.includes(account.code))rows.set(account.code,{account:account.code,name:account.name,type:taxes.includes(account.code)?'Tax':account.type,way:BigInt(['Expense','Asset'].includes(account.type)?1:-1),active:account.active,ledger:ZERO,hand:ZERO,documents:ZERO,tax:ZERO,waiting:0,queries:0});
+ const put=(code:string,key:string,amount:bigint)=>{const row=rows.get(code);if(row)row[key]+=amount*(row.way as bigint)};
+ for(const row of self.rows(`SELECT account,debit,credit,source FROM entries WHERE date BETWEEN ? AND ? AND site IN (${marks(sites)})`,...values)){const amount=saved(row.debit)-saved(row.credit);put(row.account,'ledger',amount);if(!row.source)put(row.account,'hand',amount)}
+ for(const row of self.rows(`SELECT payload FROM documents WHERE kind IN ('invoice','credit','pinvoice','pcredit','expense') AND date BETWEEN ? AND ? AND site IN (${marks(sites)}) ORDER BY id`,...values)){
+  const d=JSON.parse(row.payload),side=Object.values(flow.sides).find(one=>[one.bill,one.credit].includes(d.kind)),code=side?company[side.trade]:d.account,net=own(saved(side?d.net:d.amount),d.rate),tax=side?own(saved(d.tax),d.rate):ZERO,sign=BigInt(!side||['credit','pinvoice'].includes(d.kind)?1:-1);
+  if(!d.posted){if(side||rows.has(code)){waiting.push({kind:d.kind,number:d.number,date:d.date,site:d.site,party:d.party||'',partyName:self.named(d).partyName||'',account:code,amount:text(net),tax:text(tax)});const held=rows.get(code);if(held)held.waiting++}continue}
+  put(code,'documents',net*sign);put(code,'tax',tax*sign);if(!side)continue;put(company[side.tax],'documents',tax*sign);
+  const way=BigInt(d.kind==='credit'||d.kind==='pcredit'?-1:1);
+  for(const line of d.lines){const amount=saved(line.amount),key=[side.party,line.tax||'',line.rate].join('\n'),found=rates.get(key)||{side:side.party==='Customer'?'Sales':'Purchases',tax:line.tax||'',name:line.tax&&self.record('taxes',line.tax)?.name||'',rate:line.rate,net:ZERO,due:ZERO,charged:ZERO},now=line.tax?saved(self.record('taxes',line.tax)?.rates.filter((one:Json)=>one.from<=d.date).at(-1)?.rate||'0'):ZERO;
+   rates.set(key,found);found.net+=own(amount,d.rate)*way;found.due+=own(divide(amount*now,HUNDRED*UNIT),d.rate)*way;found.charged+=own(saved(line.taxAmount),d.rate)*way}
+ }
+ for(const {payload} of self.rows('SELECT payload FROM queries')){const q=JSON.parse(payload),row=rows.get(q.account);if(row&&q.state!=='Closed'&&sites.includes(q.site))row.queries++}
+ const order=['Income','Expense','Tax'];
+ return {accounts:[...rows.values()].filter(row=>row.active||row.ledger||row.documents).sort((a,b)=>order.indexOf(a.type)-order.indexOf(b.type)||least(a.account,b.account)).map(({way:_,active:__,ledger,hand,documents,tax,...row})=>({...row,ledger:text(ledger as bigint),hand:text(hand as bigint),documents:text(documents as bigint),difference:text((ledger as bigint)-(hand as bigint)-(documents as bigint)),tax:text(tax as bigint)})),
+  taxes:[...rates.values()].sort((a,b)=>least(b.side,a.side)||least(a.tax,b.tax)||least(a.rate,b.rate)).map(({net,due,charged,...row})=>({...row,net:text(net),due:text(due),charged:text(charged),difference:text(charged-due)})),waiting};
+}
 /** Where one customer stands against the authorised credit. */
 function credit(self:Request,r:Json):Json{
  self.need('credit.view');const party=words(r.party,'Customer',20,true).toUpperCase(),customer=self.record('customers',party);if(!customer)return no(`Customer ${party} does not exist`);
@@ -405,4 +425,4 @@ function lists(self:Request,r:Json):Json{
 }
 
 export const REPORTS:Record<string,(self:Request,r:Json)=>Json>={'stock.list':stockList,'stock.expiry':expiry,'stock.speed':speed,statement,'invoices.daily':daily,'events.list':activity,alerts,'alerts.seen':alertsSeen,
- 'discounts.list':discounts,lists,'sales.table':salesTable,'sales.detail':salesDetail,aged,'cash.customer':cashCustomer,credit,cashiers,home,hub,dashboard,waiting,'balances.currency':byCurrency,'entries.account':accountLines};
+ 'discounts.list':discounts,lists,'sales.table':salesTable,'sales.detail':salesDetail,aged,'cash.customer':cashCustomer,reconcile,credit,cashiers,home,hub,dashboard,waiting,'balances.currency':byCurrency,'entries.account':accountLines};

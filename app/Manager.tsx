@@ -8,7 +8,8 @@ import Legal from './Legal';
 import {linksOf,useMenu} from './menu';
 import {Message,Page,Table} from './parts';
 import Pins from './Pins';
-import {ChevronLeft,ChevronRight,ShapeIcon} from './ToteIcons';
+import {ChevronLeft,ChevronRight} from './ToteIcons';
+import WorkIcon,{WorkShades} from './WorkIcons';
 import './manager.css';
 
 type Row=Record<string,any>;
@@ -17,9 +18,9 @@ type Waiting={counts:Record<string,number>;documents:Row[]};
 const LISTS:[string,string,string,string][]=[['billing','Deliveries not invoiced','DELIVERIES','Every delivery is invoiced.'],['arriving','Purchase orders to receive','PURCHASE_ORDERS','Every purchase order is received.'],['posting','Invoices not posted','INVOICES','Every invoice is posted.'],['requests','Requests not ordered yet','REQUESTS','Every request is ordered.'],['returns','Returns not credited','RETURNS','Every return is credited.'],['discounts','Sales discount','INVOICES','No discount waits for approval.'],['transfers','Transfers to send','STOCK_TRANSFERS','Nothing waits to be sent to another branch.'],['orders','All pending sales orders','ORDERS','Every order is delivered.'],['validate','Deliveries to validate','DELIVERIES','Every delivery is validated.'],['payments','Payments not posted','PAYMENTS','Every payment is posted.'],['bills','Receipts not invoiced','RECEIPTS','Every receipt is invoiced.']];
 /** The everyday work by area, in its order: its name, its function, its picture, and the list that waits there. */
 const WORK:[string,string,[string,string,string,string?,string?][]][]=[
- ['Accounts transactions','money',[['Journal entry','JOURNAL','pencil'],['Payment','SUPPLIER_PAYMENTS','exit'],['Receipt','PAYMENTS','wallet','payments','to post'],['Account inquiry','ACCOUNT_INQUIRY','magnifying_glass'],['Account balance','BALANCES','columns']]],
- ['Sales transactions','sales',[['Sales quote','QUOTES','pencil'],['Sales order','ORDERS','basket','orders','to deliver'],['Sales deliveries','DELIVERIES','box','billing','to invoice'],['Sales invoices','INVOICES','document','posting','to post'],['Sales return','RETURNS','reset','returns','to credit']]],
- ['Purchasing transactions','buying',[['Purchase request','REQUESTS','pencil','requests','to order'],['Purchase order','PURCHASE_ORDERS','basket','arriving','to receive'],['Purchase receipt','RECEIPTS','box','bills','to invoice'],['Purchase return','PURCHASE_RETURNS','reset']]]];
+ ['Accounts transactions','money',[['Journal entry','JOURNAL','ledger'],['Payment','SUPPLIER_PAYMENTS','banknotes'],['Receipt','PAYMENTS','receipt','payments','to post'],['Account inquiry','ACCOUNT_INQUIRY','search'],['Account balance','BALANCES','scales']]],
+ ['Sales transactions','sales',[['Sales quote','QUOTES','quote'],['Sales order','ORDERS','clipboard','orders','to deliver'],['Sales deliveries','DELIVERIES','truck','billing','to invoice'],['Sales invoices','INVOICES','invoice','posting','to post'],['Sales return','RETURNS','boxback','returns','to credit']]],
+ ['Purchasing transactions','buying',[['Purchase request','REQUESTS','request','requests','to order'],['Purchase order','PURCHASE_ORDERS','cart','arriving','to receive'],['Purchase receipt','RECEIPTS','boxin','bills','to invoice'],['Purchase return','PURCHASE_RETURNS','truckback']]]];
 /** The lists and reports beside it, in their order. */
 const REPORTS:[string,string][][]=[[['Entries','JOURNAL'],['Income statement','PROFIT'],['Accounts inquiry','ACCOUNT_INQUIRY']],[['Stock transactions','MOVEMENTS'],['Delivery list','DELIVERY_LIST'],['List of invoices','INVOICE_LIST'],['List of returns','RETURN_LIST'],['Order lines','ORDER_LINES'],['Return lines','RETURN_LINES'],['Cashier report','CASHIERS'],['Sales per category','CEO'],['Purchase order list','PURCHASE_ORDER_LINES'],['Order inquiry','ORDER_LIST'],['Purchase order','PURCHASE_ORDER_LIST']]];
 const LEAST=170,MOST=360,kept=():{width:number;shut:boolean}=>{try{const {width,shut}=JSON.parse(localStorage.getItem('tote-home')||'{}');return {width:Math.max(LEAST,Math.min(MOST,Number(width)||220)),shut:shut===true}}catch{return {width:220,shut:false}}};
@@ -43,6 +44,6 @@ export default function Manager(){
  const work=WORK.map(([title,look,all])=>[title,look,all.filter(([,code])=>names.has(code))] as const).filter(([,,all])=>all.length),reports=REPORTS.map(all=>all.filter(([,code])=>names.has(code))).filter(all=>all.length);
  return <Page title="Manager" sidebar={sidebar} error={error} rail={{Refresh:load}}><div className="mg">{!links.length&&<Message>You have no access yet. Ask an administrator.</Message>}
   <Pins/>
-  <div className="mg-in"><div className="mg-work">{work.map(([title,look,all])=><section key={title} className={'mg-area mg-'+look}><h2>{title}</h2><div>{all.map(([label,code,icon,key,does])=>{const count=key&&data?.counts[key];return <button type="button" key={code} onClick={()=>go(code)}><i><ShapeIcon name={icon} size={30}/></i><b>{label}</b>{!!count&&<small>{`${count} ${does}`}</small>}</button>})}</div></section>)}</div>
+  <WorkShades/><div className="mg-in"><div className="mg-work">{work.map(([title,look,all])=><section key={title} className={'mg-area mg-'+look}><h2>{title}</h2><div>{all.map(([label,code,icon,key,does])=>{const count=key&&data?.counts[key];return <button type="button" key={code} onClick={()=>go(code)}><i><WorkIcon name={icon}/></i><b>{label}</b>{!!count&&<small>{`${count} ${does}`}</small>}</button>})}</div></section>)}</div>
    {reports.length>0&&<nav className="mg-side" aria-label="Lists and reports"><h2>Lists and reports</h2>{reports.map((all,at)=><section key={at}>{all.map(([label,code])=><button type="button" key={code} title={names.get(code)} onClick={()=>go(code)}>{label}</button>)}</section>)}</nav>}</div><Legal/></div></Page>
 }
