@@ -504,6 +504,7 @@
    "deliveries.view",
    "deliveries.create",
    "deliveries.validate",
+   "invoices.create",
    "returns.view",
    "returns.create",
    "receipts.view",

@@ -32,6 +32,8 @@ export async function api(action:string,rest:object={}):Promise<any>{
 /** A line in the user log. It never stands in the way of the work. */
 export const note=(what:string,detail='')=>{api('log.note',{what,detail}).catch(()=>{})};
 type Session={boot:Boot;can:(permission:string)=>boolean;go:(code:string,rest?:Record<string,string>,/** Opened from a line, also when it says nothing of it: Close comes back. */down?:boolean)=>void;/** Back to the line this was opened from, or home. */close:()=>void;params:URLSearchParams;/** The branches picked at the top, or none for all. */picked:string[];/** The currency the figures are looked at in. */money:string;setMoney:(currency:string)=>void;/** Signed out elsewhere, or the profile changed. */refresh:()=>Promise<void>;/** Signs out. */leave:()=>Promise<void>};
+/** What is asked before the open page is left, when something on it is not done yet. The page sets it and the frame asks. */
+export const leaving={ask:''};
 export const SessionContext=createContext<Session>(null!);
 export const useSession=()=>useContext(SessionContext);
 /** What a request answers, loaded when the screen opens. */

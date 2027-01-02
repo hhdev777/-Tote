@@ -140,7 +140,7 @@ export const allowed=(role:string,permission:string)=>{const [key,action]=permis
 function permissionsOf(role:string,given:unknown):string[]{
  if(role===ADMIN)return [];
  if(!Array.isArray(given)||given.some(p=>!PERMISSIONS.includes(p)))return no('Unknown permission');
- const wanted=new Set<string>(given);for(const p of given)wanted.add(p.split('.')[0]+'.view'); // What someone may make they may also see
+ const wanted=new Set<string>(given);for(const p of given)if(p!=='invoices.create')wanted.add(p.split('.')[0]+'.view'); // What someone may make they may also see. Of invoices only their own, as with all of them come the sales figures
  return PERMISSIONS.filter(p=>wanted.has(p)&&allowed(role,p));
 }
 
@@ -270,8 +270,9 @@ export class Request{
    case 'links.stop':this.admin();if(this.owner(Number(r.user))&&!this.owner())no('This is the account of the developer of Tote. Only the developer can change it',403);this.stopLink(this.find(r.user).id!);return {};
    case 'users.save':this.admin();return this.saveUser(object(r.user,'User'),token);
    case 'documents.list':return this.list(r);
+   case 'documents.printed':this.need('deliveries.create');return {document:this.printed(r.number)};
    case 'documents.history':return this.history(r);
-   case 'documents.get':{const kind=this.kind(r.kind);this.need(`${kind.key}.view`);const document=this.load(r.number,r.kind);if(r.kind==='order')this.atTill(document);const shown=this.named(document);if(shown.lines)shown.lines=shown.lines.map((line:Json)=>({...line,base:this.record('products',line.product)?.unit||line.unit,...(r.kind==='porder'?{group:this.groupOf(line.product)}:{})}));if(r.kind==='order')shown.channel=this.channelOf(document);return {document:shown,...(r.kind==='order'?{released:this.released(document)}:{}),...(r.kind==='register'?{moves:this.through(document)}:this.around(document))}}
+   case 'documents.get':{this.seeing(r.kind);const document=this.load(r.number,r.kind);this.mineOnly(document);if(r.kind==='order')this.atTill(document);const shown=this.named(document);if(shown.lines)shown.lines=shown.lines.map((line:Json)=>({...line,base:this.record('products',line.product)?.unit||line.unit,...(r.kind==='porder'?{group:this.groupOf(line.product)}:{})}));if(r.kind==='order')shown.channel=this.channelOf(document);return {document:shown,...(r.kind==='order'?{released:this.released(document)}:{}),...(r.kind==='register'?{moves:this.through(document)}:this.around(document))}}
    case 'choices':return this.choices(String(r.kind),r);
    case 'create':{const kind=this.kind(r.kind);this.need(`${kind.key}.${r.number?'modify':'create'}`);const document=this.create(String(r.kind),r);return r.kind==='order'?{document,warning:this.over(document.party)}:{document}}
    case 'release':this.need('counts.modify');return {document:this.release(r.number)};
@@ -647,7 +648,7 @@ export class Request{
   const party=d.party?this.record(side.parties,d.party):null,root=kind.role==='order'?d.number:d.order,order=root?this.stored('SELECT payload FROM documents WHERE number = ? AND kind = ?',root,side.order):null;
   const later=['move','back','bill','credit','pay'].map(role=>side[role] as string),made=order?this.rows(`SELECT payload FROM documents WHERE customer = ? AND kind IN (${marks(later)}) AND json_extract(payload,'$.order') = ? ORDER BY id`,order.party,...later,order.number).map(row=>JSON.parse(row.payload) as Json):[];
   const first=order?.first?this.stored('SELECT payload FROM documents WHERE number = ? AND kind = ?',order.first,side.first):null,mine=this.mine(),chain=[...(first?[first]:[]),...(order?[order]:[]),...later.flatMap(one=>made.filter(document=>document.kind===one))];
-  return {related:chain.filter(one=>mine.includes(one.site)&&this.can(`${kinds[one.kind].key}.view`)).map(one=>this.named(one)),...(party?{party:{name:party.name,address:party.address||'',phone:party.phone||'',email:party.email||'',taxNumber:party.taxNumber||'',rep:party.rep||''}}:{}),
+  return {related:chain.filter(one=>mine.includes(one.site)&&(this.can(`${kinds[one.kind].key}.view`)||one.kind==='invoice'&&this.ownBills()&&one.createdBy===this.user!.username)).map(one=>this.named(one)),...(party?{party:{name:party.name,address:party.address||'',phone:party.phone||'',email:party.email||'',taxNumber:party.taxNumber||'',rep:party.rep||''}}:{}),
    ...(d.terms?{terms:this.record('terms',d.terms)?.name||d.terms}:{}),...(kind.role==='bill'?{standing:this.standing(d.number,made,side)}:{})};
  }
  /** What was credited and paid on an invoice, in its own currency. Payments of the order go to its invoices, the first due first. */
@@ -659,8 +660,8 @@ export class Request{
   const {credited,paid,open}=bills.find(bill=>bill.number===number)!;return {credited:text(credited),paid:text(paid),open:text(open)};
  }
  private list(r:Json):Json{
-  this.need(`${this.kind(r.kind).key}.view`);
-  const from=dateOf(r.from,'Start date'),to=dateOf(r.to,'End date')||'9999-12-31',sites=this.scope(r),other=r.kind==='transfer'?'to':r.kind==='porder'?'from':'',own=r.kind==='register'&&!this.can('registers.modify'),paying=r.kind==='order'&&this.tillOnly()?` AND ${AT_TILL}`:'',where=`FROM documents WHERE kind = ? AND date BETWEEN ? AND ? AND (site IN (${marks(sites)})${other?` OR json_extract(payload,'$.${other}') IN (${marks(sites)})`:''})${own?" AND json_extract(payload,'$.createdBy') = ?":''}${paying}`,values=[r.kind,from,to,...sites,...(other?sites:[]),...(own?[this.user!.username]:[])]; // A transfer is also seen where the goods arrive, and the order of a branch at the head office
+  this.seeing(r.kind);
+  const from=dateOf(r.from,'Start date'),to=dateOf(r.to,'End date')||'9999-12-31',sites=this.scope(r),other=r.kind==='transfer'?'to':r.kind==='porder'?'from':'',own=r.kind==='register'&&!this.can('registers.modify')||r.kind==='invoice'&&this.ownBills(),paying=r.kind==='order'&&this.tillOnly()?` AND ${AT_TILL}`:'',where=`FROM documents WHERE kind = ? AND date BETWEEN ? AND ? AND (site IN (${marks(sites)})${other?` OR json_extract(payload,'$.${other}') IN (${marks(sites)})`:''})${own?" AND json_extract(payload,'$.createdBy') = ?":''}${paying}`,values=[r.kind,from,to,...sites,...(other?sites:[]),...(own?[this.user!.username]:[])]; // A transfer is also seen where the goods arrive, and the order of a branch at the head office
   return {total:this.row(`SELECT count(*) AS n ${where}`,...values)!.n,documents:this.rows(`SELECT payload ${where} ORDER BY id DESC LIMIT ?`,...values,LISTED).map(row=>this.named(JSON.parse(row.payload)))};
  }
  private number(kind:string,site:string):string{
@@ -685,7 +686,7 @@ export class Request{
  }
  /** Who did what with a document and when, from the first to the last. Each is a line of its own, and nothing that comes later takes its place. */
  private history(r:Json):Json{
-  this.need(`${this.kind(r.kind).key}.view`);const document=this.load(r.number,r.kind);if(r.kind==='order')this.atTill(document);const names=new Map(this.rows('SELECT username,name FROM users').map(row=>[row.username,row.name]));
+  this.seeing(r.kind);const document=this.load(r.number,r.kind);this.mineOnly(document);if(r.kind==='order')this.atTill(document);const names=new Map(this.rows('SELECT username,name FROM users').map(row=>[row.username,row.name]));
   return {number:document.number,events:this.rows('SELECT events.id,time,date,type,user,details FROM events LEFT JOIN changes ON changes.event = events.id WHERE number = ? AND kind = ? ORDER BY events.id',document.number,document.kind).map(({details,...row})=>({...row,name:names.get(row.user)||'',changes:details?JSON.parse(details as string):[]}))};
  }
  /** What a change did to a document: what it is called, what it was and what it is now. */
@@ -808,7 +809,7 @@ export class Request{
    const {product,description,pack,unit,size,sample}=line,made={line:at,product,description,pack,unit,size,sample,quantity:text(quantity),returned:text(ZERO),deducted:text(ZERO),lots:[] as Json[],unitCost:text(ZERO)};
    return kind==='receipt'?{...made,lots:this.batch(this.record('products',product)!,given,quantity*BigInt(size),`Line ${at}`),unitCost:text(divide(own(saved(line.netPrice),order.rate),BigInt(size)))}:made;
   });
-  this.change(order);if(kind==='delivery')this.allowed(order.party,order);const made=this.make(kind,order.site,order.party,r,{order:order.number,validated:kind==='receipt',bill:'',lines});return made.validated?this.moved(made,1):this.company!.posting===BY_HAND?made:this.validate(made.number);
+  this.change(order);if(kind==='delivery')this.allowed(order.party,order);const made=this.make(kind,order.site,order.party,r,{order:order.number,validated:kind==='receipt',...(kind==='delivery'?{printed:false}:{}),bill:'',lines});return made.validated?this.moved(made,1):this.company!.posting===BY_HAND?made:this.validate(made.number);
  }
  // Customer credit
  /** What a customer owes for what was delivered or invoiced, with the journals entered by hand, and what is ordered and still to come; in the company's currency. */
@@ -838,6 +839,16 @@ export class Request{
   const delivery=this.load(number,'delivery');if(delivery.validated)no(`Delivery ${delivery.number} is already validated`);
   this.stillOpen(delivery.date);this.allowed(delivery.party,this.load(delivery.order,'order'));delivery.validated=true;delivery.validatedBy=this.user!.username;
   this.send(delivery,delivery.lines.map(()=>''),true);this.log('Validated',delivery);return this.named(delivery);
+ }
+ /** Whoever may create invoices and not view them, as the warehouse, sees the ones they made and no sales figures. */
+ private ownBills():boolean{return this.can('invoices.create')&&!this.can('invoices.view')}
+ private seeing(name:unknown){const kind=this.kind(name);if(!(name==='invoice'&&this.ownBills()))this.need(`${kind.key}.view`)}
+ private mineOnly(document:Json){if(document.kind==='invoice'&&this.ownBills()&&document.createdBy!==this.user!.username)no('This is the invoice of someone else',403)}
+ /** With deliveries and invoices posted at once the delivery note is printed first and invoiced after. One from before this rule has nothing about printing. */
+ private unprinted(delivery:Json):boolean{return delivery.printed===false&&this.company!.posting!==BY_HAND}
+ private printed(number:unknown):Json{
+  const delivery=this.load(number,'delivery');if(!delivery.validated)no(`Delivery ${delivery.number} is not validated yet`);
+  if(delivery.printed!==true){delivery.printed=true;this.change(delivery)}this.log('Printed',delivery);return this.named(delivery);
  }
  /** Before the delivery is invoiced a return lowers what will be invoiced; after it, a credit memo is needed. */
  private back(kind:string,side:Json,r:Json):Json{
@@ -922,7 +933,7 @@ export class Request{
  private bill(kind:string,side:Json,r:Json):Json{
   const move=r.move?this.load(r.move,side.move):null,order=this.load(move?move.order:r.order,side.order),source=move||order,name=kinds[source.kind].title;
   if(source.bill)no(`${name} ${source.number} is already invoiced by ${source.bill}`);
-  if(move&&!move.validated)no(`${name} ${move.number} is not validated yet`);
+  if(move&&!move.validated)no(`${name} ${move.number} is not validated yet`);if(move&&this.unprinted(move))no(`${name} ${move.number} is not printed yet. Print it first, then it can be invoiced.`);
   if(!move)this.settled(order);if(!move&&order.category!==DIRECT)no(`${name} ${order.number} is invoiced from its ${kinds[side.move].title.toLowerCase()}`);
   const lines=move?this.billed(move,order):order.lines.map((line:Json)=>({...priced(line,saved(line.quantity)),move:0,credited:text(ZERO),unitCost:text(this.cost(this.record('products',line.product)!,order.site))}));if(!lines.length)no(`Everything on ${source.number} was returned`);
   const invoice=this.make(kind,order.site,order.party,r,{currency:order.currency,rate:order.rate,order:order.number,move:move?move.number:'',terms:order.terms??'',due:dueOf(day(r.date),this.record('terms',order.terms)),lines,...sums(lines),posted:false,entry:''});
@@ -1245,7 +1256,7 @@ export class Request{
   }
   let from:Json[]=[];
   if(role==='pay')from=this.near(side.order,r).filter(d=>kind!=='payment'||this.seen(d)&&!waits(d)).filter(d=>this.balance(d)>ZERO||this.balance(d)<ZERO&&(kind!=='payment'||this.can('credits.create'))).map(d=>{const balance=this.balance(d);return brief(d,{total:d.total,refund:balance<ZERO,left:text(balance<ZERO?-balance:balance),currency:d.currency})});if(role==='pay')return {from,tills:tills(),banks:this.banking()};
-  if(role==='bill')from=[...this.near(side.move,r).filter(d=>d.validated&&!d.bill).map(d=>brief(d,{role:'move',order:d.order,currency:this.load(d.order,side.order).currency,...sums(this.billed(d,this.load(d.order,side.order)))})).filter(d=>saved(d.total)>ZERO),...this.near(side.order,r).filter(d=>d.category===DIRECT&&!d.bill).map(d=>brief(d,{role:'order',order:d.number,currency:d.currency,net:d.net,tax:d.tax,total:d.total}))];
+  if(role==='bill')from=[...this.near(side.move,r).filter(d=>d.validated&&!d.bill&&!this.unprinted(d)).map(d=>brief(d,{role:'move',order:d.order,currency:this.load(d.order,side.order).currency,...sums(this.billed(d,this.load(d.order,side.order)))})).filter(d=>saved(d.total)>ZERO),...this.near(side.order,r).filter(d=>d.category===DIRECT&&!d.bill).map(d=>brief(d,{role:'order',order:d.number,currency:d.currency,net:d.net,tax:d.tax,total:d.total}))];
   if(role==='credit')from=[...this.near(side.back,r).filter(d=>!d.deducted&&!d.credit).map(d=>brief(d,{role:'back',lines:[]})),...this.near(side.bill,r).map(d=>brief(d,{role:'bill',lines:open(d,'credited')})).filter(d=>d.lines.length)];
   if(role==='move')from=this.near(side.order,r).filter(d=>d.category===NORMAL&&!d.closed&&(kind!=='delivery'||this.released(d))).map(d=>brief(d,{lines:open(d,'delivered')})).filter(d=>d.lines.length);
   if(role==='back')from=this.near(side.move,r).filter(d=>d.validated).map(d=>brief(d,{order:d.order,invoiced:!!d.bill,lines:open(d,'returned')})).filter(d=>d.lines.length);

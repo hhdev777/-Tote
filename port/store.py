@@ -273,7 +273,7 @@ def permissions_of(role, given):
         return []
     if not isinstance(given, list) or any(not isinstance(p, str) or p not in PERMISSIONS for p in given):
         raise Refused("Unknown permission")
-    wanted = {*given, *(p.split(".")[0] + ".view" for p in given)}  # What someone may make they may also see
+    wanted = {*given, *(p.split(".")[0] + ".view" for p in given if p != "invoices.create")}  # What someone may make they may also see. Of invoices only their own, as with all of them come the sales figures
     return [p for p in PERMISSIONS if p in wanted and allowed(role, p)]
 
 
@@ -657,11 +657,15 @@ class Request:
             return self.save_user(obj(r.get("user"), "User"), token)
         if action == "documents.list":
             return self.list(r)
+        if action == "documents.printed":
+            self.need("deliveries.create")
+            return {"document": self.printed(r.get("number"))}
         if action == "documents.history":
             return self.history(r)
         if action == "documents.get":
-            self.need(f"{self.kind(r.get('kind'))['key']}.view")
+            self.seeing(r.get('kind'))
             document = self.load(r.get("number"), r["kind"])
+            self.mine_only(document)
             if r["kind"] == "order":
                 self.at_till(document)
             shown = self.named(document)
@@ -1434,7 +1438,7 @@ class Request:
         made = [json.loads(row["payload"]) for row in self.rows(f"SELECT payload FROM documents WHERE customer = ? AND kind IN ({marks(later)}) AND json_extract(payload,'$.order') = ? ORDER BY id", order["party"], *later, order["number"])] if order else []
         first, mine = find(order.get("first"), side["first"]) if order else None, self.mine()
         chain = [one for one in (first, order) if one] + [document for one in later for document in made if document["kind"] == one]
-        found = {"related": [self.named(one) for one in chain if one["site"] in mine and self.can(f"{KINDS[one['kind']]['key']}.view")]}
+        found = {"related": [self.named(one) for one in chain if one["site"] in mine and (self.can(f"{KINDS[one['kind']]['key']}.view") or one["kind"] == "invoice" and self.own_bills() and one["createdBy"] == self.user["username"])]}
         if party:
             found["party"] = {key: party.get(key) or "" for key in ("name", "address", "phone", "email", "taxNumber", "rep")}
         if d.get("terms"):
@@ -1462,10 +1466,10 @@ class Request:
         return {key: text(bills[number][key]) for key in ("credited", "paid", "open")}
 
     def list(self, r):
-        self.need(f"{self.kind(r.get('kind'))['key']}.view")
+        self.seeing(r.get('kind'))
         start, end = date_of(r.get("from"), "Start date"), date_of(r.get("to"), "End date") or "9999-12-31"
         sites = self.scope(r)
-        other, mine = {"transfer": "to", "porder": "from"}.get(r["kind"], ""), r["kind"] == "register" and not self.can("registers.modify")
+        other, mine = {"transfer": "to", "porder": "from"}.get(r["kind"], ""), r["kind"] == "register" and not self.can("registers.modify") or r["kind"] == "invoice" and self.own_bills()
         paying = f" AND {AT_TILL}" if r["kind"] == "order" and self.till_only() else ""
         where = f"FROM documents WHERE kind = ? AND date BETWEEN ? AND ? AND (site IN ({marks(sites)}){f" OR json_extract(payload,'$.{other}') IN ({marks(sites)})" if other else ''}){" AND json_extract(payload,'$.createdBy') = ?" if mine else ''}{paying}"
         values = (r["kind"], start, end, *sites, *(sites if other else []), *([self.user["username"]] if mine else []))
@@ -1528,8 +1532,9 @@ class Request:
 
     def history(self, r):
         """Who did what with a document and when, from the first to the last. Each is a line of its own, and nothing that comes later takes its place."""
-        self.need(f"{self.kind(r.get('kind'))['key']}.view")
+        self.seeing(r.get('kind'))
         document = self.load(r.get("number"), r["kind"])
+        self.mine_only(document)
         if r["kind"] == "order":
             self.at_till(document)
         names = {row["username"]: row["name"] for row in self.rows("SELECT username,name FROM users")}
@@ -1814,7 +1819,7 @@ class Request:
         if kind == "receipt":
             return self.moved(self.make(kind, order["site"], order["party"], r, {"order": order["number"], "validated": True, "bill": "", "lines": lines}), 1)
         self.allowed(order["party"], order)
-        made = self.make(kind, order["site"], order["party"], r, {"order": order["number"], "validated": False, "bill": "", "lines": lines})
+        made = self.make(kind, order["site"], order["party"], r, {"order": order["number"], "validated": False, "printed": False, "bill": "", "lines": lines})
         return made if self.company.get("posting") == BY_HAND else self.validate(made["number"])
 
     # Customer credit
@@ -1865,6 +1870,33 @@ class Request:
         delivery |= {"validated": True, "validatedBy": self.user["username"]}
         self.send(delivery, [""] * len(delivery["lines"]), True)
         self.log("Validated", delivery)
+        return self.named(delivery)
+
+    def own_bills(self):
+        """Whoever may create invoices and not view them, as the warehouse, sees the ones they made and no sales figures."""
+        return self.can("invoices.create") and not self.can("invoices.view")
+
+    def seeing(self, name):
+        kind = self.kind(name)
+        if not (name == "invoice" and self.own_bills()):
+            self.need(f"{kind['key']}.view")
+
+    def mine_only(self, document):
+        if document["kind"] == "invoice" and self.own_bills() and document["createdBy"] != self.user["username"]:
+            raise Refused("This is the invoice of someone else", 403)
+
+    def unprinted(self, delivery):
+        """With deliveries and invoices posted at once the delivery note is printed first and invoiced after. One from before this rule has nothing about printing."""
+        return delivery.get("printed") is False and self.company.get("posting") != BY_HAND
+
+    def printed(self, number):
+        delivery = self.load(number, "delivery")
+        if not delivery["validated"]:
+            raise Refused(f"Delivery {delivery['number']} is not validated yet")
+        if delivery.get("printed") is not True:
+            delivery["printed"] = True
+            self.change(delivery)
+        self.log("Printed", delivery)
         return self.named(delivery)
 
     def back(self, kind, side, r):
@@ -2075,6 +2107,8 @@ class Request:
             raise Refused(f"{name} {source['number']} is already invoiced by {source['bill']}")
         if move and not move["validated"]:
             raise Refused(f"{name} {move['number']} is not validated yet")
+        if move and self.unprinted(move):
+            raise Refused(f"{name} {move['number']} is not printed yet. Print it first, then it can be invoiced.")
         if not move:
             self.settled(order)
         if not move and order["category"] != DIRECT:
@@ -2783,7 +2817,7 @@ class Request:
         if role == "pay":
             return {"from": [brief(d, total=d["total"], refund=self.balance(d) < 0, left=text(abs(self.balance(d))), currency=d["currency"]) for d in self.near(side["order"], r) if (kind != "payment" or self.seen(d) and not waits(d)) and (self.balance(d) > 0 or self.balance(d) < 0 and (kind != "payment" or self.can("credits.create")))], "tills": tills, "banks": self.banking()}
         if role == "bill":
-            moved = [brief(d, role="move", order=d["order"], currency=self.load(d["order"], side["order"])["currency"], **sums(self.billed(d, self.load(d["order"], side["order"])))) for d in self.near(side["move"], r) if d["validated"] and not d["bill"]]
+            moved = [brief(d, role="move", order=d["order"], currency=self.load(d["order"], side["order"])["currency"], **sums(self.billed(d, self.load(d["order"], side["order"])))) for d in self.near(side["move"], r) if d["validated"] and not d["bill"] and not self.unprinted(d)]
             return {"from": [d for d in moved if saved(d["total"]) > 0] +
                             [brief(d, role="order", order=d["number"], currency=d["currency"], net=d["net"], tax=d["tax"], total=d["total"]) for d in self.near(side["order"], r) if d["category"] == DIRECT and not d["bill"]]}
         if role == "credit":

@@ -2,7 +2,7 @@
 'use client';
 import {Fragment,useEffect,useState,type ReactNode} from 'react';
 import flow from '../lib/kinds.json';
-import {amount,api,day,quantity,typed,useLoad,useSave,useSession} from './api';
+import {amount,api,day,leaving,quantity,typed,useLoad,useSave,useSession} from './api';
 import {arrange,Blank,formed,MORE,ranked,saveWord} from './Forms';
 import profile from '../lib/profile.json';
 import {Window} from './Inquiry';
@@ -86,6 +86,9 @@ export default function Documents({kind}:{kind:string}){
  const choices=useLoad<Row>(edit||kind==='delivery'&&create?'choices':null,{kind}),from:Row[]=choices.data?.from||[],products:Row[]=choices.data?.products||[],parties:Row[]=choices.data?.parties||[];
  const [draft,setDraft]=useState<Row|null>(null),[done,setDone]=useState(''),{error,busy,save,setError}=useSave(),place=isNew?'new '+(params.get('from')||''):open,[drawn,setDrawn]=useState(place);
  useEffect(()=>{if(pane!=='proforma')return;const done=()=>setPane(''),wait=setTimeout(()=>window.print(),60);addEventListener('afterprint',done,{once:true});return()=>{clearTimeout(wait);removeEventListener('afterprint',done)}},[pane]);
+ // The invoice opens once the delivery note is printed, and its page is not left unnoticed before that
+ const toPrint=kind==='delivery'&&create&&!!row?.validated&&row.printed===false&&company.posting!=='By hand';
+ useEffect(()=>{if(!toPrint)return;const number=open,told=()=>save(async()=>{await api('documents.printed',{number});await Promise.all([list.load(),got.load()]);setDone(`${number} is printed`)});leaving.ask=`You did not print delivery note ${number}. Close the page without printing it?`;addEventListener('afterprint',told);return()=>{leaving.ask='';removeEventListener('afterprint',told)}},[toPrint,open]);
  if(drawn!==place){setDrawn(place);setPane('');setDraft(null);setError('');setAsking(null);setNote('')}
  const read=READ[boot.user!.id+kind]||=[];if(row&&read[0]!==open)read.splice(0,read.length,open,...read.filter(other=>other!==open).slice(0,9));
 
@@ -133,14 +136,14 @@ export default function Documents({kind}:{kind:string}){
  // What can be made from it, and what can be done to it
  /** A customer is paid back by those who may make, post or delete credit memos. */
  const repays=(action:string)=>sideName!=='sale'||can('credits.'+action);
- const buttons:Button[]=[],next=(role:string,label:string,when:boolean)=>{const to=side?.[role];if(row&&when&&to&&can(keyOf(to)+'.create'))buttons.push({label,run:()=>go(DOCUMENTS[to].code,{new:'1',from:role==='pay'&&kind==='invoice'?row.order:open})})};
+ const buttons:Button[]=[],next=(role:string,label:string,when:boolean,off=false,main=false)=>{const to=side?.[role];if(row&&when&&to&&can(keyOf(to)+'.create'))buttons.push({label,off,main,run:()=>go(DOCUMENTS[to].code,{new:'1',from:role==='pay'&&kind==='invoice'?row.order:open})})};
  if(row&&!draft){
   if(role==='first'){next('order','Order',!row.order&&!row.closed);if(kind==='quote')buttons.push({label:'New Word document',run:()=>saveWord(open)},{label:'Proforma',run:()=>setPane('proforma')});if(kind==='request'&&!row.order&&!row.closed&&can(key+'.modify'))buttons.push({label:'Close',run:act('close','closed'),ask:'No order will be made from it. This cannot be undone. Close the request?'})}
   if(kind==='delivery')buttons.push({label:'Packing',run:()=>setPane('packing')});
   if(kind==='receipt')buttons.push(...[['Additional info','info'],['Match results','match'],['Close receipt','closing']].map(([label,name])=>({label,run:()=>setPane(name)})));
   if(kind==='invoice'){if(got.data!.standing)buttons.push({label:'Open items',run:()=>setPane('open')});next('pay','Payment',!!root&&number(root.total)-number(root.reduced)-number(root.paid)>1e-6)}
   if(role==='order'){next('move',sideName==='sale'?'Delivery':'Receipt',row.category==='Normal'&&!row.closed&&left(row,'delivered')&&(kind!=='order'||got.data!.released!==false));next('bill','Invoice',row.category==='Direct invoicing'&&!row.bill&&asked?.state!=='Waiting');const owed=number(row.total)-number(row.reduced)-number(row.paid);next('pay',owed<0?'Refund':'Payment',(owed>1e-6||owed<-1e-6&&repays('create'))&&asked?.state!=='Waiting');if(row.from&&!row.closed&&left(row,'delivered')&&can('transfers.create')&&boot.sites!.some(one=>one.code===row.from))buttons.push({label:'Send',main:true,run:()=>go('STOCK_TRANSFERS',{new:'1',from:open})});if(can(key+'.modify')&&row.category!=='Direct invoicing'&&!row.closed&&left(row,'delivered'))buttons.push({label:'Close order',run:act('close','closed'),ask:`What is not ${sideName==='sale'?'delivered will not be delivered':'received will not be received'} or paid. This cannot be undone. Close the order?`})}
-  if(role==='move'){if(!row.validated&&can(key+'.validate'))buttons.push({label:'Validation',run:act('validate','validated'),ask:'The goods leave the stock, and the delivery can no longer be deleted. Validate it?'});next('bill','Invoice',row.validated&&!row.bill&&left(row,'deducted'));next('back','Return',row.validated&&left(row,'returned'))}
+  if(role==='move'){if(!row.validated&&can(key+'.validate'))buttons.push({label:'Validation',run:act('validate','validated'),ask:'The goods leave the stock, and the delivery can no longer be deleted. Validate it?'});if(toPrint)buttons.push({label:'Print delivery note',main:true,run:()=>window.print()});next('bill','Invoice',row.validated&&!row.bill&&left(row,'deducted'),toPrint,!toPrint&&row.printed===true);next('back','Return',row.validated&&left(row,'returned'))}
   if(role==='back')next('credit','Credit memo',!row.deducted&&!row.credit);
   if(role==='bill')next('credit','Credit memo',left(row,'credited'));
   if((kind==='invoice'&&!row.posted&&!some(row,'credited')||kind==='order'&&!row.closed&&!row.bill&&!number(row.paid)&&!some(row,'delivered'))&&!['Waiting','Approved'].includes(asked?.state)&&!asking&&can('discounts.create'))buttons.push({label:'Ask for a discount',run:()=>setAsking({percent:'',reason:''})});

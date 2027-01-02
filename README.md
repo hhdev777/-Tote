@@ -37,7 +37,9 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 ## How it works
 
 - Posted at once (this app's own choice): a delivery is validated as soon as it is created, so the goods leave the stock, and a sales invoice is posted as
-  soon as it is created, paid or not. The company profile can set both to by hand, where a discount can still be asked for on an invoice before it is posted.
+  soon as it is created, paid or not. The delivery note is printed first: until then its invoice stays shut, and whoever leaves its page is asked. The app
+  sees that the print window was closed, not what came out of the printer. The warehouse creates and prints the invoice, and sees only the invoices it made
+  and no sales figures. The company profile can set both to by hand, where a discount can still be asked for on an invoice before it is posted.
 - Order type: Cashier, for a customer who pays before the goods leave, or Branch customer receipt, for a customer with an authorised credit. An
   administrator or branch admin chooses; for everyone else it follows from the customer. The warehouse sees an order under Orders to deliver once its
   goods may leave: on credit at once, at the cashier when all of it is paid and posted. A cashier sees only the orders of the type Cashier.

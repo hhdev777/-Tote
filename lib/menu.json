@@ -214,7 +214,7 @@
        "id": "f9",
        "label": "Invoices",
        "code": "INVOICES",
-       "needs": "invoices.view"
+       "needs": "invoices.view|invoices.create"
       },
       {
        "kind": "link",
