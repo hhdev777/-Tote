@@ -183,7 +183,7 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   the menu also opens one's own profile.
 - Every graph is drawn one way: columns side by side, lighter at the foot, the highest with its figure, the time before in grey or as a black mark,
   what is not over yet striped or dotted, and the names with their figures above. Fewer than four columns: the last 12 months are drawn.
-- The window behind a figure opens on the next thing not chosen yet: a brand picked in the filters, or the one brand of a product, is not opened again. Its tab is still there to press.
+- The window behind a figure opens on the next thing not chosen yet: a brand picked in the filters, or the one brand of a product, is not opened again. Its tab is still there to press. Where everything was sold on one day, it goes straight to the invoices.
 - Executive is one place with two tabs: Overview and CEO table. One's own board of cards is under Reports, My board.
 - Home opens on Manager: the everyday work as pictures (accounts, sales, purchasing), each with how much waits there, and the lists and
   reports beside it. At its left are the pages of the home page: Manager, Today, and a list for everything that waits for its next step,
