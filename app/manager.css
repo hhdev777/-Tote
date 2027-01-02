@@ -4,7 +4,7 @@
 .hm-list{flex:1;min-width:0;overflow:auto;padding:12px 8px}
 .application .hm h2{margin:16px 12px 4px;color:#595959;font:700 12px/16px OpenSans,sans-serif!important}
 .hm-list button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:36px;padding:8px 12px;border-radius:8px;color:#191919;font:inherit;text-align:left}
-.hm-list button span{min-width:0;overflow-wrap:anywhere}
+.hm-list button span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hm-list button b{flex:none;min-width:24px;padding:2px 7px;border-radius:12px;background:#eceff1;color:#404040;font:700 12px/16px OpenSans,sans-serif;text-align:center}
 .hm-list button:hover{background:#f1f3f6}
 .hm-list button[aria-current]{background:var(--sx-tint);color:var(--sx-brand);font-weight:700}
@@ -35,7 +35,7 @@
 .application .mg-side h2{grid-column:1/-1;margin:0}
 .mg-side section{min-width:0}
 .mg-side section+section{padding-top:12px;border-top:1px solid #eceff1}
-.mg-side button{display:block;width:100%;min-height:32px;padding:6px 8px;border-radius:6px;color:var(--sx-brand);font:400 14px/20px OpenSans,sans-serif;text-align:left;overflow-wrap:anywhere}
+.mg-side button{display:block;width:100%;min-height:32px;padding:6px 8px;border-radius:6px;color:var(--sx-brand);font:400 14px/20px OpenSans,sans-serif;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mg-side button:hover{background:var(--sx-tint)}
 @container (min-width:820px){.mg-in{grid-template-columns:minmax(0,1fr) 250px}.mg-side{grid-template-columns:minmax(0,1fr)}}
 /* Where there is no room beside the page, its pages are a row above it */

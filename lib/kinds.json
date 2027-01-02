@@ -183,6 +183,7 @@
   "salesAccount": "Sales account",
   "purchaseAccount": "Purchases account",
   "bankAccount": "Bank account",
+  "posAccount": "POS account",
   "cashAccount": "Cash account",
   "taxCollected": "Tax collected account",
   "taxDeductible": "Tax deductible account"
@@ -193,6 +194,7 @@
   "salesAccount": "Income",
   "purchaseAccount": "Expense",
   "bankAccount": "Asset",
+  "posAccount": "Asset",
   "cashAccount": "Asset",
   "taxCollected": "Liability",
   "taxDeductible": "Asset"

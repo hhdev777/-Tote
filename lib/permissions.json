@@ -51,7 +51,7 @@
   },
   {
    "key": "discounts",
-   "label": "Invoice discounts",
+   "label": "Sales discounts",
    "actions": [
     "view",
     "create",
@@ -520,6 +520,8 @@
   "Cashier": [
    "orders.view",
    "invoices.view",
+   "discounts.view",
+   "discounts.create",
    "payments.view",
    "payments.create",
    "expenses.view",

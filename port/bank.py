@@ -4,7 +4,7 @@ worth. Each line is a customer payment of its own order, so balances, ageing and
 
 lib/bank.ts is the same code in TypeScript: change both together (scripts/check-cash.mjs compares them).
 """
-from port.store import SIDES, Refused, money, saved, text, words
+from port.store import SIDES, Refused, money, saved, text, words, waits
 
 MOST = 200
 
@@ -28,7 +28,7 @@ def entry(self, lines):
     one = self.named(lines[0])
     return {"number": one["bank"], "date": one["date"], "site": one["site"], "party": one["party"], "partyName": one["partyName"], "method": one["method"], "register": one["register"], "reference": one["reference"], "description": one.get("description") or "",
             "currency": one["currency"], "rate": one["rate"], "refund": bool(one.get("refund")), "amount": text(sum(saved(line["amount"]) for line in lines)), "posted": all(line["posted"] for line in lines), "createdBy": one["createdBy"],
-            "postedBy": one.get("postedBy") or "", "entries": [line["entry"] for line in lines if line["entry"]]}
+            "postedBy": one.get("postedBy") or "", "bankAccount": one.get("bankAccount") or "", "bankName": one.get("bankName") or "", "entries": [line["entry"] for line in lines if line["entry"]]}
 
 
 def given(self, credit):
@@ -46,7 +46,7 @@ def still_open(self, r):
     if not out:
         bills, found = self.every("invoice"), []
         for d in self.near("order", r):
-            left = self.balance(d) if mine(d) else 0
+            left = self.balance(d) if mine(d) and self.seen(d) and not waits(d) else 0
             if left > 0:
                 own = [one for one in bills if one["order"] == d["number"]]
                 found.append({"number": d["number"], "type": "Order", "order": d["number"], "bills": [one["number"] for one in own], "date": d["date"], "due": min([one.get("due") or one["date"] for one in own], default=""), "site": d["site"], "party": d["party"],
@@ -88,7 +88,7 @@ def offer(self, r):
     self.repay("payment", out_of(r), "create")
     lines = still_open(self, r)
     codes = {line["party"] for line in lines}
-    return {"lines": lines, "parties": [{"code": one["code"], "name": one["name"], "phone": one.get("phone") or "", "address": one.get("address") or ""} for one in self.all("customers") if one["code"] in codes], "tills": self.tills()}
+    return {"lines": lines, "parties": [{"code": one["code"], "name": one["name"], "phone": one.get("phone") or "", "address": one.get("address") or ""} for one in self.all("customers") if one["code"] in codes], "tills": self.tills(), "banks": self.banking()}
 
 
 def make(self, r):
@@ -116,7 +116,7 @@ def make(self, r):
     if any(found[key] != first[key] for found, _ in wanted for key in ("party", "site", "currency")):
         raise Refused("One entry is for one customer, one branch and one currency")
     description = words(r.get("description"), "Description", 200)
-    rest = {key: r[key] for key in ("method", "date", "reference") if key in r}
+    rest = {key: r[key] for key in ("method", "bankAccount", "date", "reference") if key in r}
     made = [self.pay("payment", SIDES["sale"], {"order": found["order"], "refund": out, "amount": text(amount), **rest})["number"] for found, amount in wanted]
     for at, number in enumerate(made):
         line = self.load(number, "payment")

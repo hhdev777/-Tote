@@ -2,7 +2,7 @@
 // The bank entries. A bank receipt takes one sum from a customer for several of their orders; a bank payment gives back what credit memos are
 // worth. Each line is a customer payment of its own order, so balances, ageing and registers count it as always; `bank` ties the lines together.
 import kinds from './kinds.json';
-import {money,no,saved,text,words,type Request} from './store';
+import {money,no,saved,text,words,type Request,waits} from './store';
 
 type Json=Record<string,any>;
 const ZERO=BigInt(0),MOST=200,SALE=kinds.sides.sale as Json;
@@ -14,7 +14,7 @@ function linesOf(self:Request,r:Json,number?:unknown):Json[]{
 }
 function entry(self:Request,lines:Json[]):Json{
  const one=self.named(lines[0]);return {number:one.bank,date:one.date,site:one.site,party:one.party,partyName:one.partyName,method:one.method,register:one.register,reference:one.reference,description:one.description||'',currency:one.currency,rate:one.rate,refund:!!one.refund,
-  amount:text(lines.reduce((sum,line)=>sum+saved(line.amount),ZERO)),posted:lines.every(line=>line.posted),createdBy:one.createdBy,postedBy:one.postedBy||'',entries:lines.map(line=>line.entry).filter(Boolean)};
+  amount:text(lines.reduce((sum,line)=>sum+saved(line.amount),ZERO)),posted:lines.every(line=>line.posted),createdBy:one.createdBy,postedBy:one.postedBy||'',bankAccount:one.bankAccount||'',bankName:one.bankName||'',entries:lines.map(line=>line.entry).filter(Boolean)};
 }
 /** What was already given back of a credit memo. */
 const given=(self:Request,credit:string)=>self.every('payment').filter(one=>one.credit===credit).reduce((sum,one)=>sum+saved(one.amount),ZERO);
@@ -22,7 +22,7 @@ const given=(self:Request,credit:string)=>self.every('payment').filter(one=>one.
 function open(self:Request,r:Json):Json[]{
  const mine=(d:Json)=>r.party===undefined||r.party===''||d.party===r.party;
  if(!outOf(r)){
-  const bills=self.every('invoice');return self.near('order',r).filter(mine).map(d=>({d,left:self.balance(d)})).filter(one=>one.left>ZERO).map(({d,left})=>{
+  const bills=self.every('invoice');return self.near('order',r).filter(d=>mine(d)&&self.seen(d)&&!waits(d)).map(d=>({d,left:self.balance(d)})).filter(one=>one.left>ZERO).map(({d,left})=>{
    const own=bills.filter(one=>one.order===d.number),due=own.map(one=>(one.due||one.date) as string).sort()[0]||'';
    return {number:d.number,type:'Order',order:d.number,bills:own.map(one=>one.number),date:d.date,due,site:d.site,party:d.party,currency:d.currency,total:d.total,left:text(left)};
   }).sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:(a.due||'9')>(b.due||'9')?1:a.date<b.date?-1:a.date>b.date?1:0);
@@ -47,7 +47,7 @@ export const BANK:Record<string,(self:Request,r:Json)=>Json>={
  /** The customers there is something for, and what each has open. */
  'bank.open'(self,r){
   self.need('payments.create');self.repay('payment',outOf(r),'create');const lines=open(self,r),codes=new Set(lines.map(line=>line.party));
-  return {lines,parties:self.all('customers').filter(one=>codes.has(one.code)).map(one=>({code:one.code,name:one.name,phone:one.phone||'',address:one.address||''})),tills:self.tills()};
+  return {lines,parties:self.all('customers').filter(one=>codes.has(one.code)).map(one=>({code:one.code,name:one.name,phone:one.phone||'',address:one.address||''})),tills:self.tills(),banks:self.banking()};
  },
  'bank.make'(self,r){
   self.need('payments.create');const out=outOf(r);self.repay('payment',out,'create');if(!Array.isArray(r.lines)||!r.lines.length||r.lines.length>MOST)no('Give at least one line an amount');
@@ -56,7 +56,7 @@ export const BANK:Record<string,(self:Request,r:Json)=>Json>={
    const amount=money(line.amount,'Amount');if(amount<=ZERO)no('Amount must be above 0');if(amount>saved(found.left))no(`Only ${found.left} is open on ${found.number}`);return {found,amount};
   }),first=wanted[0].found;
   if(wanted.some(one=>one.found.party!==first.party||one.found.site!==first.site||one.found.currency!==first.currency))no('One entry is for one customer, one branch and one currency');
-  const description=words(r.description,'Description',200),made=wanted.map(({found,amount})=>self.pay('payment',SALE,{order:found.order,refund:out,amount:text(amount),method:r.method,date:r.date,reference:r.reference}).number as string);
+  const description=words(r.description,'Description',200),made=wanted.map(({found,amount})=>self.pay('payment',SALE,{order:found.order,refund:out,amount:text(amount),method:r.method,bankAccount:r.bankAccount,date:r.date,reference:r.reference}).number as string);
   made.forEach((number,at)=>{const line=self.load(number,'payment');Object.assign(line,{bank:made[0],description,...(out?{credit:wanted[at].found.number}:{})});self.change(line)});
   return {number:made[0]};
  },

@@ -36,6 +36,13 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 
 ## How it works
 
+- Posted at once (this app's own choice): a delivery is validated as soon as it is created, so the goods leave the stock, and a sales invoice is posted as
+  soon as it is created, paid or not. The company profile can set both to by hand, where a discount can still be asked for on an invoice before it is posted.
+- Order type: Cashier, for a customer who pays before the goods leave, or Branch customer receipt, for a customer with an authorised credit. An
+  administrator or branch admin chooses; for everyone else it follows from the customer. The warehouse sees an order under Orders to deliver once its
+  goods may leave: on credit at once, at the cashier when all of it is paid and posted. A cashier sees only the orders of the type Cashier.
+- Actions, Properties, at the right of every document: who created, changed, validated, posted or deleted it and when, and for a change what each
+  field was and became. Nothing in it is replaced by what comes later. What was changed is kept from this version on.
 - Sales: quote, order, delivery (validated: the goods leave the stock), invoice, payment. An order can start without a quote.
   What comes back before the invoice is taken off it; what comes back later needs a credit memo.
 - Purchasing: request, order, receipt (the goods enter the stock), invoice, payment, and returns the same way.
@@ -49,8 +56,9 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Boxes and units: stock is counted in units. A line is sold by the unit or by the box. A sample is free, and only by the unit.
 - Expiry: a receipt asks for the batch and expiry date. What expires first is delivered first; expired goods are not delivered.
   The warning time is on the company profile (90 days).
-- Discounts: selling below the list price needs the right to approve discounts. Everyone else asks for a discount on the invoice after it
-  is created. It cannot be posted until someone else approves or refuses.
+- Discounts: selling below the list price needs the right to approve discounts. Everyone else, a sales rep or a cashier, asks for a discount
+  on the order after it is created. It cannot be paid, delivered or invoiced until someone else approves or refuses; approved, it comes off every line.
+  Where invoices are posted by hand it can also be asked for on the invoice, which then cannot be posted until it is decided.
 - Payment terms (Common tables): months, days and end of month. A customer or supplier has one, an order takes it, and the invoice gets its due date.
 - Phone numbers, everywhere: 10 digits, or empty. The 0 in front is not kept: 09099000000 is saved as 9099000000. Anything else is refused.
 - Pay first: without an authorised credit a customer pays the whole order, and the payments are posted, before a delivery can be made or validated. This
@@ -65,9 +73,9 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Head office (company profile): when one is chosen, every other branch places its purchase orders with it, without supplier or prices, and only the
   head office orders from suppliers. It sees them under Purchase orders and sends the goods, whole or in parts, with a stock transfer made from the order.
 - Stock counts: list what should be there, enter what was found, and validate. Until then the counted products do not move in that branch.
-- Cash customer: for each customer and branch the balance on the account (A/R), what is ordered and not on the account yet (Orders), and the two
-  together (Difference), which is 0 when everything ordered is paid. Press a difference for what is pending: orders to be paid or to be refunded,
-  payments not posted or dated later, and journals by hand. Orders are counted with tax until their invoice is posted, this app's own choice.
+- Cash customer: for each customer and branch what came in (A/R, below 0 as it is money on their account), all that was ordered with tax (Orders), and
+  the two together (Difference), which is 0 when everything ordered is paid, below 0 and red when the customer still has to pay, and above 0 and green when
+  more came in than was ordered (this app's own sign; the original shows it the other way round). Each figure opens the transactions behind it, with date, time, way of paying and user. It is also a table on the accounting dashboard.
 - What is saved, a document or a record, is changed, closed or deleted only by an administrator or the branch admin of its branch. Everyone else sees it
   as plain text, whatever access they were given before. Three things are part of daily work and stay with the access of a person: entering a stock
   count, closing a cash register, and the conversion rates.
@@ -85,6 +93,11 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   a white line in a black disc, and the open page in the colour of the app.
 - Aged balances and open items show who owes what and since when. The income statement and the balance sheet come from the posted journals and the
   type of each account.
+- Main accounts (this app's own choice): an account can be put under a main account, one level deep. The main account shows the total of its own entries
+  and of those under it, in every inquiry, dashboard and statement, and those under it are not added again. A new one gets the next free number
+  under its main account and its type, and stays in the ten its main account starts: 1001 to 1009 under 1000. They move with their main account. With banks under the bank account, or machines under the POS account of the company
+  profile, a payment asks which one: POS goes to the machines, transfer and cheque to the banks, a card to either. An administrator can change the
+  number of an account; it changes everywhere it is written and no amount does.
 - Balance by currency inquiry (`app/Balance.tsx`): every account by the currency of its entries, before the dates, in them and after them. Own
   choices: the amounts in the exchange currency are at its rate on the end date, or today's if that is earlier; the divisor divides what is
   shown, and 0 or 1 leaves it; the filter is how the account begins, or any part where a * stands; a control is an account with customers or
@@ -96,9 +109,9 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   sides of a journal can differ by a last decimal. An entry without a rate on its date stops the search and says so. The entries themselves are kept
   in the company's currency, and only that is in the accounts. Account inquiry, Entries and Account Inquiry User View work the same way. Account Inquiry User View opens
   with every transaction, one line for each invoice, payment or journal, with its amount and accounts; with an account or a BP it shows their lines and the balance.
-  Match letter: the matching ID. The invoices, credit memos, payments and other journals of one order carry one ID, on every account they went to; a journal by hand
-  with a customer or supplier in it has its own. IDs are counted over the whole company in the order things were posted, so none is given twice; that is this app's own
-  choice. An ID is in capitals, with the matching date, once each account of a customer or supplier in it comes to nothing, and in small letters while something is
+  Match letter: the matching ID. The invoices, credit memos, payments and other journals of one order carry one ID, on every account they went to; every other
+  journal has its own, such as the opening deposit of a cash register, in capitals as nothing is left open in it. IDs are counted over the whole company in the order things were posted, so none is given twice; that is this app's own
+  choice. They have at least three letters: AAA, AAB and on. An ID is in capitals, with the matching date, once each account of a customer or supplier in it comes to nothing, and in small letters while something is
   open. IDs follow from the entries: nobody enters them, and a new invoice on a settled order opens its ID again. The small letter on all that is open is this app's own choice. Memo keeps criteria under a code, for that person only.
   In every table, the mouse over an account number says the name of the account, for who may see accounts or entries; this is the app's own choice.
   A line opens the account in its own currency, an entry opens its journal, and a line of the journal the account and BP over that year.
@@ -129,16 +142,17 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   products and customers, and the rates of today. Everyone sees only the figures they have access to.
 - Rates of today: typed in under Conversion rates or in Today, or looked up with Get today's rate. That asks Frankfurter (https://frankfurter.dev, central bank
   rates) and fills them in; they count only once someone who may change rates has saved them. Only the names of the currencies are sent. The
-  currency switch (Today, Customer hub, CEO table, Margins) shows the figures at that
+  currency switch (Today, Customer account inquiry, CEO table, Margins) shows the figures at that
   rate; it never changes a document.
 - Cards on Home and the dashboards are packed without empty places (`app/Packed.tsx`), so a card may stand a little earlier or later than its
   place in the order. While someone arranges them they stand in their exact order.
 - Help and training (the question mark at the top): short lessons for each role, shown step by step on the real screens, what someone may do on
   the open screen, and a guide to it. A lesson only opens screens: it saves and changes nothing. The lessons are in `lib/lessons.json`, in the
   order of each role; everyone sees only those that their access allows. What is done is kept with the login. Movement can be switched off there.
-- Customer hub: one page for a customer with contact, account and credit, open items, sales and the last documents.
+- Customer account inquiry (called Customer hub before): choose a customer and the dates, see the sales invoices in them with their dates, amounts and what
+  is still open, and press Generate statement for the statement in the same dates. Below it, contact, account and credit, open items, sales and the last documents.
 - Chains: a customer with several shops has one record per shop, each with its own place, branch and credit. Every shop names the customer that
-  stands for all of them (Customers, Chain). The customer hub then shows what each shop owes and bought, with a total, and the statement can be
+  stands for all of them (Customers, Chain). The customer account inquiry then shows what each shop owes and bought, with a total, and the statement can be
   made for the whole chain. A chain has one level. It gathers figures only: invoices, payments and the authorised credit stay with the shop.
 - Bank receipts and bank payments: one receipt over several orders of a customer, or money paid back for a credit memo; posted or deleted whole.
 - Expenses: what is paid without a supplier invoice, to an expense account, by cash, bank transfer, card or cheque. Cash can also go to the bank.

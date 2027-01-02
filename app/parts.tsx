@@ -3,7 +3,7 @@
 import {useSession} from './api';
 import {createContext,useContext,useEffect,useId,useRef,useState,type ReactNode} from 'react';
 import ToteCrumbs from './ToteCrumbs';
-import {goes,useLines,type Item} from './lines';
+import {goes,LineMenu,useLineMenu,useLines,type Item} from './lines';
 import {ArrowDown,ArrowDownToLine,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronsDownUp,ChevronsUpDown,ChevronUp,Home,LogOut,Plus,Printer,RefreshCw,Save,Trash2,Triangle,Upload,X,ListPlus} from './ToteIcons';
 import ToteInformationMessage from './ToteInformationMessage';
 
@@ -15,7 +15,7 @@ type Closed={closed:string[];toggle:(title:string)=>void};
 const Sections=createContext<Closed>({closed:[],toggle:()=>{}});
 const place=(title:string)=>'section-'+title.replace(/\W+/g,'-');
 /** The frame of a screen as in Tote: path, record arrows, title, buttons, tabs, sections, the actions on the right and the records on the left. */
-export function Page({crumbs,title,buttons=[],arrows,tabs,views,rail,sidebar,error,notice,closes,children}:{crumbs?:string[];title:string;buttons?:Button[];/** To the first, previous, next and last record. */arrows?:Run[];/** The titles of the sections. */tabs?:string[];/** Pages that belong together: a tab for each. */views?:[label:string,here:boolean,run:()=>void][];rail?:Rail;sidebar?:ReactNode;error?:string;notice?:string;/** It can be closed: back to the page it was opened from, or home. */closes?:boolean;children:ReactNode}){const close=useSession()?.close;
+export function Page({crumbs,title,buttons=[],arrows,tabs,views,rail,sidebar,error,notice,closes,actions,children}:{/** What the Actions button at the right opens. */actions?:Item[];crumbs?:string[];title:string;buttons?:Button[];/** To the first, previous, next and last record. */arrows?:Run[];/** The titles of the sections. */tabs?:string[];/** Pages that belong together: a tab for each. */views?:[label:string,here:boolean,run:()=>void][];rail?:Rail;sidebar?:ReactNode;error?:string;notice?:string;/** It can be closed: back to the page it was opened from, or home. */closes?:boolean;children:ReactNode}){const close=useSession()?.close,{menu,setMenu,act}=useLineMenu<string>();
  const [closed,setClosed]=useState<string[]>([]),[tab,setTab]=useState(0),[asked,setAsked]=useState<Button|null>(null),main=useRef<HTMLElement>(null);
  useEffect(()=>{if(error)main.current?.scrollTo({top:0})},[error]);
  const toggle=(name:string)=>setClosed(all=>all.includes(name)?all.filter(other=>other!==name):[...all,name]),show=(at:number)=>{setTab(at);if(!at){main.current?.scrollTo({top:0});return}const name=tabs![at-1];setClosed(all=>all.filter(other=>other!==name));document.getElementById(place(name))?.scrollIntoView({block:'start'})};
@@ -27,7 +27,7 @@ export function Page({crumbs,title,buttons=[],arrows,tabs,views,rail,sidebar,err
   {views&&<nav className="sx-tabs" aria-label={title}>{views.map(([label,here,run])=><button type="button" key={label} aria-current={here?'page':undefined} onClick={here?undefined:run}>{label}</button>)}</nav>}
   {tabs&&<div className="sx-tabs"><button type="button" className="sx-home" aria-label="All sections" aria-current={tab===0||undefined} onClick={()=>show(0)}><Home/></button>{tabs.map((name,at)=><button type="button" key={name} aria-current={tab===at+1||undefined} onClick={()=>show(at+1)}>{name}</button>)}<span className="sx-tab-tools"><button type="button" className="sx-icon" aria-label="Expand all" title="Expand all" onClick={()=>setClosed([])}><ChevronsUpDown/></button><button type="button" className="sx-icon" aria-label="Collapse all sections" title="Collapse all sections" onClick={()=>setClosed(tabs)}><ChevronsDownUp/></button></span></div>}
   <div className="sx-body"><main ref={main} className="sx-main">{error&&<Message bad>{error}</Message>}{notice&&<Message>{notice}</Message>}{children}</main>
-   {entries.length>0&&<aside className="sx-rail" aria-label="Actions">{entries.filter(([name])=>TILES.includes(name)).map(draw)}{tools.length>0&&tools.length<entries.length&&<hr/>}{tools.map(draw)}</aside>}</div></div>
+   {(entries.length>0||!!actions?.length)&&<aside className="sx-rail" aria-label="Actions">{entries.filter(([name])=>TILES.includes(name)).map(draw)}{tools.length>0&&tools.length<entries.length&&<hr/>}{tools.map(draw)}{!!actions?.length&&<span className="cw-acts" title="Actions">{act('page',title)}</span>}</aside>}</div></div>{menu&&actions&&<LineMenu menu={menu} items={actions} close={()=>setMenu(null)}/>}
   {asked&&<ToteInformationMessage title={asked.label} message={asked.ask!} ask={asked.label} onClose={reason=>{setAsked(null);if(reason==='ok')asked.run()}}/>}</div></Sections.Provider>
 }
 export const Message=({bad,children}:{bad?:boolean;children:ReactNode})=><p className={'sf-message'+(bad?' cw-bad':'')} role={bad?'alert':'status'}><span>{children}</span></p>;
@@ -49,6 +49,12 @@ export function Text({value,onChange,type='text',placeholder,number,complete='of
 }
 export function Memo({value,onChange,limit,...rest}:Common&{value:string;onChange:(value:string)=>void;limit?:number}){
  return <label className="sf-field sf-memo cw-memo" style={size(rest.width??504)}><Head {...rest}/><textarea value={value} maxLength={limit} onChange={event=>onChange(event.target.value)}/><Help help={rest.help}/></label>
+}
+/** Where money is received or paid from: the cash account, or the bank or POS machine, to choose when the company has several. */
+export function BankField({method,company,banks,value,name,onChange}:{method:string;company:Record<string,any>;/** By the way of paying, for a new one. */banks?:Record<string,{code:string;name:string}[]>;value:string;name?:string;onChange?:(value:string)=>void}){
+ if(method==='Cash')return <Text label="Cash" width={165} help="Cash account" value={company.cashAccount||''}/>;
+ const from=banks?.[method]||[];if(onChange&&from.length>1)return <Choice label="Bank" required width={260} options={from.map(one=>[one.code,`${one.code} ${one.name}`])} value={value} onChange={onChange}/>;
+ return <Text label="Bank" width={165} help={(onChange?from[0]?.name:name)||'Bank account'} value={(onChange?from[0]?.code:value)||company.bankAccount||''}/>;
 }
 /** The logo of Tote, in the colour the company chose. */
 export const Logo=({className=''}:{className?:string})=><span className={'tl '+className} role="img" aria-label="Tote"/>;

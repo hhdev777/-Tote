@@ -184,6 +184,9 @@
 
 /* What the new functions add */
 .cw .cw-low{color:#b3261e;font-weight:700}
+.cw .cw-over{color:#1b7a3d;font-weight:700}
+.cw-acts button{display:grid;place-items:center;width:28px;height:28px;border-radius:4px;color:var(--sx-ink);cursor:pointer}
+.cw-acts button:hover{background:var(--sx-tint);color:var(--sx-brand)}
 .cw .cw-gap{margin:12px 0 16px}
 .cw-row,.cw-ticks{display:flex;flex-wrap:wrap;gap:8px 24px}
 .cw-row{gap:8px;margin-bottom:8px}

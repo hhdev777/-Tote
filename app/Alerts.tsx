@@ -18,7 +18,7 @@ export const clock=(time:number)=>new Date(time*1000).toLocaleString('en-GB',{da
 export function wordsOf(event:Row):string{
  if(event.kind==='query')return `${event.type}: ${event.number}`;
  const name=event.kind==='invoice'?'Invoice':event.kind==='period'?'Period to':DOCUMENTS[event.kind]?.title||event.kind;
- return event.type==='Branch order'?`${event.partyName} orders from the head office: ${event.number}`:event.type==='Samples'?`Samples on order ${event.number}`:event.type.startsWith('Discount')?`${event.type} on invoice ${event.number}`:`${name} ${event.number} ${event.type.toLowerCase()}`;
+ return event.type==='Branch order'?`${event.partyName} orders from the head office: ${event.number}`:event.type==='Samples'?`Samples on order ${event.number}`:event.type.startsWith('Discount')?`${event.type} on ${event.kind==='order'?'order':'invoice'} ${event.number}`:`${name} ${event.number} ${event.type.toLowerCase()}`;
 }
 /** When a snoozed alert comes back, in seconds. */
 const LATER:[string,()=>number][]=[['1 hour',()=>Date.now()/1000+3600],['4 hours',()=>Date.now()/1000+4*3600],['Tomorrow 08:00',()=>morning(1)],['Next week',()=>morning((8-new Date().getDay())%7||7)]];

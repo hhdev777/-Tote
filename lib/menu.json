@@ -226,7 +226,7 @@
       {
        "kind": "link",
        "id": "f101",
-       "label": "Invoice discounts",
+       "label": "Sales discounts",
        "code": "DISCOUNTS",
        "needs": "discounts.view"
       }
@@ -841,7 +841,7 @@
       {
        "kind": "link",
        "id": "f135",
-       "label": "Customer hub",
+       "label": "Customer account inquiry",
        "code": "CUSTOMER_HUB",
        "needs": "customers.view"
       },

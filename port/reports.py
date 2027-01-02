@@ -7,7 +7,7 @@ from calendar import monthrange
 from datetime import date, timedelta
 import json
 
-from port.store import KINDS, LISTED, SIDES, UNIT, Refused, count, date_of, divide, flow_of, marks, money, own, saved, text, today, words
+from port.store import AT_TILL, KINDS, LISTED, SIDES, UNIT, Refused, count, date_of, divide, flow_of, marks, money, own, saved, text, today, words
 
 DIMENSIONS = ("region", "site", "group", "category", "brand", "subBrand", "item", "customer", "area", "rep")
 NEWEST, FAST = 200, 80  # Lines shown at once; the share of the units sold that makes a product fast-moving
@@ -181,49 +181,47 @@ def aged(self, r):
 
 
 def cash_customer(self, r):
-    """What is on the account of each customer against the orders that are not on it yet. What came in for orders that are not invoiced is a credit on the account, so the two come to nothing once every order is paid, and the difference is what is pending."""
+    """What came in from each customer against all that was ordered. A payment is money on their account, so it counts below 0, and the two come to nothing once
+    every order is paid. What is left is the difference, below 0 when the customer still has to pay and above it when more came in than was ordered."""
     self.need("credit.view")
     sites, at, party = self.scope(r), today(), words(r.get("party"), "Customer", 20).upper()
-    sums, pending, orders = {}, [], {}
+    sums, lines, orders = {}, [], {}
 
     def of(site, code):
         return sums.setdefault((site, code), {"site": site, "party": code, "ar": 0, "orders": 0})
 
-    def wait(kind, d, amount, state):
-        if amount:
-            pending.append({"kind": kind, "number": d["number"], "date": d["date"], "site": d["site"], "party": d["party"], "amount": text(amount), "state": state})
+    def put(kind, d, amount, pending, state):
+        lines.append({"kind": kind, "number": d["number"], "date": d["date"], "site": d["site"], "party": d["party"], "order": d.get("order") or "", "method": d.get("method") or "", "by": d.get("createdBy") or "", "amount": text(amount), "pending": pending, "state": state})
 
     for one in aged(self, {**r, "by": "customer", "date": ""})["items"]:
-        if party and one["party"] != party:
+        if one["kind"] != "entry" or party and one["party"] != party:
             continue
         of(one["site"], one["party"])["ar"] += saved(one["open"])
-        if one["kind"] == "entry":
-            wait("entry", one, saved(one["open"]), "By hand")
-    for row in self.rows(f"SELECT payload FROM documents WHERE kind IN ('order','invoice','credit','payment') AND site IN ({marks(sites)}){' AND customer = ?' if party else ''} ORDER BY kind = 'order' DESC, id", *sites, *([party] if party else [])):
+        put("entry", one, saved(one["open"]), saved(one["open"]), "By hand")
+    for row in self.rows(f"SELECT payload FROM documents WHERE kind IN ('order','payment') AND site IN ({marks(sites)}){' AND customer = ?' if party else ''} ORDER BY kind = 'order' DESC, id", *sites, *([party] if party else [])):
         d = json.loads(row["payload"])
         found = of(d["site"], d["party"])
         if d["kind"] == "order":
-            left = own(saved(d["total"]) - saved(d["reduced"]), d["rate"])
-            orders[d["number"]] = {"d": d, "left": left}
-            found["orders"] += left
+            worth = own(saved(d["total"]) - saved(d["reduced"]), d["rate"])
+            orders[d["number"]] = {"d": d, "worth": worth, "left": worth}
+            found["orders"] += worth
             continue
-        counts = d["posted"] and d["date"] <= at
-        if d["kind"] != "payment":
-            if counts:
-                found["orders"] -= (own(saved(d["net"]), d["rate"]) + own(saved(d["tax"]), d["rate"])) * (-1 if d["kind"] == "credit" else 1)
-            continue
-        worth = own(saved(d["amount"]), d["rate"]) * (-1 if d.get("refund") else 1)
-        orders[d["order"]]["left"] -= worth
-        if not counts:
-            wait("payment", d, worth, "Dated later" if d["posted"] else "Not posted")
+        paid, counts = own(saved(d["amount"]), d["rate"]) * (-1 if d.get("refund") else 1), d["posted"] and d["date"] <= at
+        orders[d["order"]]["left"] -= paid
+        if counts:
+            found["ar"] -= paid
+        put("payment", d, -paid, 0 if counts else paid, "Received" if counts else "Dated later" if d["posted"] else "Not posted")
     for one in orders.values():
-        wait("order", one["d"], one["left"], "To be paid" if one["left"] > 0 else "To be refunded")
+        put("order", one["d"], one["worth"], one["left"], "To be paid" if one["left"] > 0 else "To be refunded" if one["left"] < 0 else "Paid")
 
     def name(code):
         return (self.record("customers", code) or {}).get("name", "")
 
-    return {"customers": [{"site": one["site"], "party": one["party"], "partyName": name(one["party"]), "ar": text(one["ar"]), "orders": text(one["orders"]), "difference": text(one["ar"] + one["orders"])} for _, one in sorted(sums.items())],
-            "pending": [{**one, "partyName": name(one["party"])} for one in sorted(pending, key=lambda one: (one["date"], one["number"]))]}
+    times = {row["number"]: (row["id"], row["time"]) for row in self.rows(f"SELECT number,min(time) AS time,min(id) AS id FROM events WHERE type = 'Created' AND site IN ({marks(sites)}) GROUP BY number", *sites)}
+    shown = [{**row, "time": times.get(row["number"], (0, 0))[1], "partyName": name(row["party"])} for row in sorted(lines, key=lambda row: (row["date"], times.get(row["number"], (0, 0))[0], row["number"]))]
+    written = lambda rows: [{**row, "pending": text(row["pending"])} for row in rows]
+    return {"customers": [{"site": one["site"], "party": one["party"], "partyName": name(one["party"]), "ar": text(one["ar"]), "orders": text(one["orders"]), "difference": text(-one["ar"] - one["orders"])} for _, one in sorted(sums.items())],
+            "pending": written(row for row in shown if row["pending"]), **({"lines": written(shown)} if r.get("lines") is True else {})}
 
 
 def reconcile(self, r):
@@ -326,7 +324,7 @@ def pending(self, sites):
         there = held(self, sites)
         now["short"] = sum(there.get((p["code"], site), 0) < saved(least) for p in self.all("products") if p["active"] for site, least in p["minimums"].items() if site in sites)
     if self.can("discounts.validate"):
-        now["discounts"] = self.row(f"SELECT count(*) AS n FROM documents WHERE kind = 'invoice' AND json_extract(payload,'$.askedDiscount.state') = 'Waiting' AND site IN ({marks(sites)})", *sites)["n"]
+        now["discounts"] = self.row(f"SELECT count(*) AS n FROM documents WHERE kind IN ('order','invoice') AND json_extract(payload,'$.askedDiscount.state') = 'Waiting' AND site IN ({marks(sites)})", *sites)["n"]
     if self.can("transfers.create"):
         now["branches"] = self.row(f"SELECT count(*) AS n FROM documents WHERE kind = 'porder' AND json_extract(payload,'$.from') IN ({marks(sites)}) AND {WAITING[0][2]}", *sites)["n"]
     return now
@@ -335,7 +333,7 @@ def pending(self, sites):
 def discounts(self, r):
     self.need("discounts.view")
     sites, (start, end) = self.scope(r), period(r)
-    rows = self.rows(f"SELECT payload FROM documents WHERE kind = 'invoice' AND json_extract(payload,'$.askedDiscount.state') IS NOT NULL AND date BETWEEN ? AND ? AND site IN ({marks(sites)}) ORDER BY id DESC LIMIT ?", start, end, *sites, LISTED)
+    rows = self.rows(f"SELECT payload FROM documents WHERE kind IN ('order','invoice') AND json_extract(payload,'$.askedDiscount.state') IS NOT NULL AND date BETWEEN ? AND ? AND site IN ({marks(sites)}) ORDER BY id DESC LIMIT ?", start, end, *sites, LISTED)
     return {"documents": [self.named(json.loads(row["payload"])) for row in rows]}
 
 
@@ -476,8 +474,9 @@ def cashiers(self, r):
 
 
 def balance_of(self, account, sites):
-    """The balance of one account in the posted journals."""
-    return sum(saved(row["debit"]) - saved(row["credit"]) for row in self.rows(f"SELECT debit,credit FROM entries WHERE account = ? AND site IN ({marks(sites)})", account, *sites))
+    """The balance of one account in the posted journals, with those under it."""
+    family = self.family(account)
+    return sum(saved(row["debit"]) - saved(row["credit"]) for row in self.rows(f"SELECT debit,credit FROM entries WHERE account IN ({marks(family)}) AND site IN ({marks(sites)})", *family, *sites))
 
 
 def best(self, by, table, most, start, end, sites, party=""):
@@ -497,7 +496,7 @@ LATE, UNDONE, TO_BILL = "json_extract(payload,'$.posted') = 0", WAITING[0][2], W
 # The lists beside the home page: what waits for its next step, by the same rules as the dashboards
 WAITS = {
     "orders": ("order", "orders.view", UNDONE), "validate": ("delivery", "deliveries.view", WAITING[1][2]), "billing": ("delivery", "deliveries.view", TO_BILL), "posting": ("invoice", "invoices.view", LATE),
-    "discounts": ("invoice", "discounts.view", "json_extract(payload,'$.askedDiscount.state') = 'Waiting'"),
+    "discounts": ("order invoice", "discounts.view", "json_extract(payload,'$.askedDiscount.state') = 'Waiting'"),
     "returns": ("return", "returns.view", "json_extract(payload,'$.credit') = '' AND json_extract(payload,'$.deducted') = 0"), "payments": ("payment", "payments.view", LATE),
     "requests": ("request", "requests.view", "json_extract(payload,'$.order') = '' AND coalesce(json_extract(payload,'$.closed'),0) = 0"), "arriving": ("porder", "porders.view", UNDONE), "bills": ("receipt", "receipts.view", TO_BILL),
     "transfers": ("porder", "transfers.create", UNDONE)}
@@ -511,8 +510,10 @@ def waiting(self, r):
         raise Refused("Unknown list")
     if name:
         self.need(WAITS[name][1])
-    found = {key: self.row(f"SELECT count(*) AS n FROM documents WHERE kind = ? AND {test} AND {ACTS.get(key, 'site')} IN ({marks(sites)})", kind, *sites)["n"] for key, (kind, permission, test) in WAITS.items() if self.can(permission)}
-    rows = self.rows(f"SELECT payload FROM documents WHERE kind = ? AND {WAITS[name][2]} AND {ACTS.get(name, 'site')} IN ({marks(sites)}) ORDER BY date,id LIMIT ?", WAITS[name][0], *sites, LISTED) if name else []
+    found = {key: self.row(f"SELECT count(*) AS n FROM documents WHERE kind IN ({marks(kind.split())}) AND {test} AND {ACTS.get(key, 'site')} IN ({marks(sites)})", *kind.split(), *sites)["n"] for key, (kind, permission, test) in WAITS.items() if self.can(permission)}
+    if self.can("credit.view"):  # The customers whose payments and orders differ
+        found["cash"] = sum(1 for row in cash_customer(self, {"sites": r.get("sites")})["customers"] if saved(row["difference"]))
+    rows = self.rows(f"SELECT payload FROM documents WHERE kind IN ({marks(WAITS[name][0].split())}) AND {WAITS[name][2]} AND {ACTS.get(name, 'site')} IN ({marks(sites)}) ORDER BY date,id LIMIT ?", *WAITS[name][0].split(), *sites, LISTED) if name else []
     return {"counts": found, "documents": [self.named(json.loads(row["payload"])) for row in rows]}
 
 
@@ -537,25 +538,26 @@ def by_currency(self, r):
             at = found + len(part)
         return len(parts) == 1 or code.endswith(parts[-1])
 
-    (ledger, turned), sums, controls = self.ledger(r.get("ledger")), {}, {}
+    (ledger, turned), sums, controls, mains = self.ledger(r.get("ledger")), {}, {}, self.mains()
     nothing = lambda: {"opening": 0, "debit": 0, "credit": 0}
     for row in self.rows(f"SELECT number,date,account,customer AS party,debit,credit,currency FROM entries WHERE date <= ? AND site IN ({marks(sites)}) ORDER BY account,currency,id", end, *sites):
         if row["party"]:
             controls[row["account"]] = True
-        if control and row["account"] != control or not fits(row["account"]):
-            continue
-        line, plus, minus = sums.setdefault((row["account"], row["currency"]), (nothing(), nothing())), saved(row["debit"]), saved(row["credit"])
-        for to, debit, credit in ((line[0], plus, minus), (line[1], turned(plus, row["date"], row["number"]), turned(minus, row["date"], row["number"]))):
-            if row["date"] < start:
-                to["opening"] += debit - credit
-            else:
-                to["debit"] += debit
-                to["credit"] += credit
+        for account in (row["account"], mains[row["account"]]) if row["account"] in mains else (row["account"],):
+            if control and account != control or not fits(account):
+                continue
+            line, plus, minus = sums.setdefault((account, row["currency"]), (nothing(), nothing())), saved(row["debit"]), saved(row["credit"])
+            for to, debit, credit in ((line[0], plus, minus), (line[1], turned(plus, row["date"], row["number"]), turned(minus, row["date"], row["number"]))):
+                if row["date"] < start:
+                    to["opening"] += debit - credit
+                else:
+                    to["debit"] += debit
+                    to["credit"] += credit
     figures = lambda line, turn: {name: text(turn(value)) for name, value in line.items()}
     named = lambda code: (self.record("accounts", code) or {}).get("name", "")
     return {"currency": mine, "ledger": ledger, "exchange": exchange, "limited": len(self.mine()) < len(self.all("sites")), "controls": [{"code": code, "name": named(code)} for code in controls],
-            "balances": [{"account": account, "name": named(account), "currency": currency, **figures(line, lambda value: divide(value, divisor)), "ledger": figures(kept, lambda value: divide(value, divisor)),
-                          **({"converted": figures(line, lambda value: divide(value * UNIT, rate * divisor))} if exchange else {})} for (account, currency), (line, kept) in sums.items()]}
+            "balances": [{"account": account, "name": named(account), **({"under": mains[account]} if (mains.get(account), currency) in sums else {}), "currency": currency, **figures(line, lambda value: divide(value, divisor)), "ledger": figures(kept, lambda value: divide(value, divisor)),
+                          **({"converted": figures(line, lambda value: divide(value * UNIT, rate * divisor))} if exchange else {})} for (account, currency), (line, kept) in sorted(sums.items(), key=lambda one: one[0])]}
 
 
 JOURNALS = ("SAL", "PUR", "BNK", "GEN")
@@ -632,9 +634,10 @@ def account_lines(self, r):
     def named(code):
         return {"code": code, "name": (self.record("accounts", code) or {}).get("name", "")}
 
+    mains, family = self.mains(), {*self.family(account)}
     if r.get("choices") is True:  # To choose from, before anything is asked for
         every = self.rows(f"SELECT account,max(customer) AS party FROM entries WHERE site IN ({marks(sites)}) GROUP BY account ORDER BY account", *sites)
-        return {"accounts": [named(row["account"]) for row in every], "controls": [named(row["account"]) for row in every if row["party"]]}
+        return {"accounts": [named(code) for code in sorted({row["account"] for row in every} | {mains[row["account"]] for row in every if row["account"] in mains})], "controls": [named(row["account"]) for row in every if row["party"]]}
     # What is shown is in the currency of the ledger, each entry at the rate of its day; the selection currency goes from the company's own amounts
     ledger, turned = self.ledger(r.get("ledger"))
     rules = rules_of(r.get("rules"))
@@ -647,11 +650,13 @@ def account_lines(self, r):
     lines, accounts, controls, months = [], set(), set(), {}
     for row in self.rows(f"SELECT entries.id,entries.number,line,entries.date,account,entries.customer AS party,debit,credit,currency,description,source,entries.site,documents.kind,json_extract(documents.payload,'$.reference') AS reference FROM entries LEFT JOIN documents ON documents.number = entries.source WHERE entries.site IN ({marks(sites)}) ORDER BY entries.date,entries.id", *sites):
         accounts.add(row["account"])
+        if row["account"] in mains:
+            accounts.add(mains[row["account"]])
         if row["party"]:
             controls.add(row["account"])
         kind = row["kind"] or ""
         ref = (row["reference"] or "") if kind and self.can(f"{KINDS[kind]['key']}.view") else ""
-        if (account and row["account"] != account or control and (row["account"] != control or not row["party"]) or party and row["party"] != party or source and row["source"] != source
+        if (account and row["account"] not in family or control and (row["account"] != control or not row["party"]) or party and row["party"] != party or source and row["source"] != source
                 or reference and reference not in ref.upper() or journal and journal_of(kind) != journal or type_ and (kind or "entry") != type_):
             continue
         own_plus, own_minus = saved(row["debit"]), saved(row["credit"])
@@ -729,7 +734,7 @@ def home(self, r):
             parties = aged(self, {**r, "by": by, "date": ""})["parties"]
             found[name] = {"total": text(sum(saved(row["total"]) for row in parties)), "overdue": text(sum(saved(row[part]) for row in parties for part in ("d30", "d60", "d90", "over")))}
     if self.can("entries.view"):
-        found["money"] = {"bank": text(balance_of(self, self.company["bankAccount"], sites)), "cash": text(balance_of(self, self.company["cashAccount"], sites)) if self.company["cashAccount"] else ""}
+        found["money"] = {"bank": text(balance_of(self, self.company["bankAccount"], sites)), "pos": text(balance_of(self, self.company["posAccount"], sites)) if self.company["posAccount"] else "", "cash": text(balance_of(self, self.company["cashAccount"], sites)) if self.company["cashAccount"] else ""}
     for permission, kind, test in WAITING:
         if self.can(permission):
             n = self.row(f"SELECT count(*) AS n FROM documents WHERE kind = ? AND {test} AND site IN ({marks(sites)})", kind, *sites)["n"]
@@ -783,6 +788,13 @@ def hub(self, r):
         if self.can(f"{key}.view"):
             rows = self.rows(f"SELECT payload FROM documents WHERE kind = ? AND customer = ? AND site IN ({marks(sites)}) ORDER BY id DESC LIMIT 5", kind, party, *sites)
             found["last"][kind] = [{name: value for name, value in self.named(json.loads(row["payload"])).items() if name != "lines"} for row in rows]
+    if "from" in r and self.can("invoices.view"):  # The sales invoices in the dates that are asked for, and what is still open on each
+        start, end = date_of(r["from"], "Start date"), date_of(r.get("to"), "End date") or "9999-12-31"
+        if start > end:
+            raise Refused("The end date is before the start date")
+        left = {row["number"]: row["open"] for row in found.get("open", [])}
+        rows = self.rows(f"SELECT payload FROM documents WHERE kind = 'invoice' AND customer = ? AND date BETWEEN ? AND ? AND site IN ({marks(sites)}) ORDER BY date DESC, id DESC LIMIT ?", party, start, end, *sites, LISTED)
+        found["bills"] = [{**{name: value for name, value in d.items() if name != "lines"}, **({"open": left.get(d["number"]) or text(0)} if "open" in found and d["posted"] else {})} for d in (self.named(json.loads(row["payload"])) for row in rows)]
     return found
 
 
@@ -863,7 +875,7 @@ def dashboard(self, r):
                 d = json.loads(row["payload"])
                 flow = flow_of(d)
                 came[d["date"]], went[d["date"]] = came.get(d["date"], 0) + max(flow, 0), went.get(d["date"], 0) + max(-flow, 0)
-            found["flow"] = {"in": text(sum(came.values())), "out": text(sum(went.values())), "bank": text(balance_of(self, self.company["bankAccount"], sites)), "cash": text(balance_of(self, self.company["cashAccount"], sites)) if self.company["cashAccount"] else "",
+            found["flow"] = {"in": text(sum(came.values())), "out": text(sum(went.values())), "bank": text(balance_of(self, self.company["bankAccount"], sites)), "pos": text(balance_of(self, self.company["posAccount"], sites)) if self.company["posAccount"] else "", "cash": text(balance_of(self, self.company["cashAccount"], sites)) if self.company["cashAccount"] else "",
                              "days": [{"date": day, "in": text(came[day]), "out": text(went[day])} for day in sorted(came)]}
         if self.can("expenses.view"):
             by = {}
@@ -915,8 +927,9 @@ def lists(self, r):
         for row in self.rows("SELECT payload FROM documents WHERE kind = ?", "delivery" if by == "order" else "receipt"):
             move = json.loads(row["payload"])
             moves.setdefault(move["order"], []).append(move)
+    till = f" AND {AT_TILL}" if by == "order" and self.till_only() else ""
     branch = f" OR json_extract(payload,'$.from') IN ({marks(sites)})" if by == "porder" else ""
-    for row in self.rows(f"SELECT payload FROM documents WHERE kind IN ({marks(may)}) AND date BETWEEN ? AND ? AND (site IN ({marks(sites)}){branch}) ORDER BY {'number' if r.get('sort') == 'Number' else 'date DESC, id DESC'}",
+    for row in self.rows(f"SELECT payload FROM documents WHERE kind IN ({marks(may)}) AND date BETWEEN ? AND ? AND (site IN ({marks(sites)}){branch}){till} ORDER BY {'number' if r.get('sort') == 'Number' else 'date DESC, id DESC'}",
                          *may, start, end, *sites, *(sites if branch else [])):
         d = json.loads(row["payload"])
         if (party and d["party"] != party or least and d["party"] < least or most and d["party"] > most or first and d["number"] < first or last and d["number"] > last

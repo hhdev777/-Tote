@@ -9,7 +9,7 @@ export type Item=[label:string,run:(()=>void)|null,icon?:ReactNode];
 export function goes(node:ReactNode):{words:ReactNode;opens:[string,()=>void][]}{
  const opens:[string,()=>void][]=[],walk=(one:ReactNode,at=0):ReactNode=>{
   if(Array.isArray(one))return one.map((each,n)=><span key={n}>{n>0&&isValidElement(each)&&each.type==='button'?', ':''}{walk(each,n)}</span>);
-  if(!isValidElement(one)||one.type!=='button')return one;const {onClick,children}=(one as ReactElement<{onClick:()=>void;children:ReactNode}>).props,text=[children].flat(9).filter(each=>typeof each==='string'||typeof each==='number').join('');
+  if(!isValidElement(one)||one.type!=='button')return one;const {onClick,children}=(one as ReactElement<{onClick:()=>void;children:ReactNode}>).props,text=[children].flat(9).map(each=>isValidElement(each)?(each as ReactElement<{children:ReactNode}>).props.children:each).flat(9).filter(each=>typeof each==='string'||typeof each==='number').join('');
   if(text)opens.push([text,()=>onClick()]);return <span key={at} data-goes="">{children}</span>};
  return {words:walk(node),opens};
 }

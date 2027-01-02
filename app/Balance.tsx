@@ -10,7 +10,7 @@ import ToteInformationMessage from './ToteInformationMessage';
 import './balance.css';
 
 type Figures={opening:string;debit:string;credit:string};
-type Line=Figures&{account:string;name:string;currency:string;ledger:Figures;converted?:Figures};
+type Line=Figures&{account:string;name:string;/** The main account it is under. */under?:string;currency:string;ledger:Figures;converted?:Figures};
 type Found={currency:string;ledger:string;exchange:string;limited:boolean;controls:{code:string;name:string}[];balances:Line[]};
 type Criteria={site:string;ledger:string;from:string;to:string;control:string;filter:string;exchange:string;divisor:string;screen:string};
 type Column=[label:string,show:(line:Line,exchange:string,ledger:string)=>string,right?:boolean];
@@ -25,7 +25,7 @@ const set=(of:(line:Line)=>Figures|undefined,names:string[]):Column[]=>{
  const shows:((one:Figures)=>string)[]=[one=>debit(sums(one).opening),one=>credit(sums(one).opening),one=>signed(sums(one).opening),one=>signed(whole(one.debit)),one=>signed(whole(one.credit)),one=>debit(sums(one).moved),one=>credit(sums(one).moved),one=>signed(sums(one).moved),one=>debit(sums(one).closing),one=>credit(sums(one).closing),one=>signed(sums(one).closing)];
  return names.flatMap((label,at):Column[]=>label?[[label,line=>{const one=of(line);return one?shows[at](one):''},true]]:[]);
 };
-const NAMES:Column[]=[['Account',line=>line.account],['Description',line=>line.name],['Currency',line=>line.currency]];
+const NAMES:Column[]=[['Account',line=>line.account],['Description',line=>(line.under?'\u2003':'')+line.name],['Currency',line=>line.currency]];
 const ACCOUNT=set(line=>line,['Beginning debit balance','Beginning credit balance','','Debit','Credit','Debit balance','Credit balance','','Ending debit balance','Ending credit balance','']);
 const CONVERTED:Column[]=[['Currency (conv)',(line,exchange)=>line.converted?exchange:''],...set(line=>line.converted,['Beginning debit bal. (conv)','Beginning credit bal. (conv)','Begin. progressive bal. (conv)','Debit (conv)','Credit (conv)','Debit balance (conv)','Credit balance (conv)','Progressive balance (conv)','Ending debit bal.(conv)','Ending credit bal.(conv)','Ending progressive bal. (conv)'])];
 const LEDGER:Column[]=[['Ledger currency',(_,__,ledger)=>ledger],...set(line=>line.ledger,['Ledger beginning debit balance','Ledger beginning credit balance','Ledger begin. progressive bal.','Ledger debit','Ledger credit','Ledger debit balance','Ledger credit balance','Ledger progressive balance','Ledger ending debit balance','Ledger ending credit balance','Ledger ending progressive bal.'])];

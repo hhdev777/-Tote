@@ -3,7 +3,7 @@
 // port/reports.py is the same code in Python: change both together (scripts/check-flow.mjs compares them).
 import flow from './kinds.json';
 import {alerts,alertsSeen} from './notices';
-import {count,dateOf,divide,flowOf,LISTED,marks,money,own,Refused,type Request,saved,text,today,UNIT,words} from './store';
+import {AT_TILL,count,dateOf,divide,flowOf,LISTED,marks,money,own,Refused,type Request,saved,text,today,UNIT,words} from './store';
 
 type Json=Record<string,any>;
 export const DIMENSIONS=['region','site','group','category','brand','subBrand','item','customer','area','rep'];
@@ -99,21 +99,22 @@ function aged(self:Request,r:Json):Json{
  return {items:shown.sort((a,b)=>least(a.due,b.due)||least(a.number,b.number)),unposted,date:at,
   parties:[...parties].sort((a,b)=>least(a[0],b[0])).map(([party,found])=>({party,partyName:nameOf(party),phone:self.record(table,party)!.phone||'',...Object.fromEntries(Object.entries(found).map(([key,value])=>[key,text(value)]))}))};
 }
-/** What is on the account of each customer against the orders that are not on it yet. What came in for orders that are not invoiced is a credit on the account, so the two come to nothing once every order is paid, and the difference is what is pending. */
+/** What came in from each customer against all that was ordered. A payment is money on their account, so it counts below 0, and the two come to nothing once
+ * every order is paid. What is left is the difference, below 0 when the customer still has to pay and above it when more came in than was ordered. */
 function cashCustomer(self:Request,r:Json):Json{
- self.need('credit.view');const sites=self.scope(r),at=today(),party=words(r.party,'Customer',20).toUpperCase(),sums=new Map<string,{site:string;party:string;ar:bigint;orders:bigint}>(),pending:Json[]=[];
- const of=(site:string,code:string)=>{const key=`${code}\n${site}`;if(!sums.has(key))sums.set(key,{site,party:code,ar:ZERO,orders:ZERO});return sums.get(key)!},wait=(kind:string,d:Json,amount:bigint,state:string)=>{if(amount)pending.push({kind,number:d.number,date:d.date,site:d.site,party:d.party,amount:text(amount),state})};
- for(const one of aged(self,{...r,by:'customer',date:''}).items){if(party&&one.party!==party)continue;of(one.site,one.party).ar+=saved(one.open);if(one.kind==='entry')wait('entry',one,saved(one.open),'By hand')}
- const orders=new Map<string,{d:Json;left:bigint}>();
- for(const row of self.rows(`SELECT payload FROM documents WHERE kind IN ('order','invoice','credit','payment') AND site IN (${marks(sites)})${party?' AND customer = ?':''} ORDER BY kind = 'order' DESC, id`,...sites,...(party?[party]:[]))){
-  const d=JSON.parse(row.payload),sum=of(d.site,d.party);if(d.kind==='order'){const left=own(saved(d.total)-saved(d.reduced),d.rate);orders.set(d.number,{d,left});sum.orders+=left;continue}
-  const counts=d.posted&&d.date<=at;if(d.kind!=='payment'){if(counts)sum.orders-=(own(saved(d.net),d.rate)+own(saved(d.tax),d.rate))*BigInt(d.kind==='credit'?-1:1);continue}
-  const worth=own(saved(d.amount),d.rate)*BigInt(d.refund?-1:1);orders.get(d.order)!.left-=worth;if(!counts)wait('payment',d,worth,d.posted?'Dated later':'Not posted');
+ self.need('credit.view');const sites=self.scope(r),at=today(),party=words(r.party,'Customer',20).toUpperCase(),sums=new Map<string,{site:string;party:string;ar:bigint;orders:bigint}>(),lines:Json[]=[];
+ const of=(site:string,code:string)=>{const key=`${code}\n${site}`;if(!sums.has(key))sums.set(key,{site,party:code,ar:ZERO,orders:ZERO});return sums.get(key)!},put=(kind:string,d:Json,amount:bigint,pending:bigint,state:string)=>lines.push({kind,number:d.number,date:d.date,site:d.site,party:d.party,order:d.order||'',method:d.method||'',by:d.createdBy||'',amount:text(amount),pending,state});
+ for(const one of aged(self,{...r,by:'customer',date:''}).items){if(one.kind!=='entry'||party&&one.party!==party)continue;const open=saved(one.open);of(one.site,one.party).ar+=open;put('entry',one,open,open,'By hand')}
+ const orders=new Map<string,{d:Json;worth:bigint;left:bigint}>();
+ for(const row of self.rows(`SELECT payload FROM documents WHERE kind IN ('order','payment') AND site IN (${marks(sites)})${party?' AND customer = ?':''} ORDER BY kind = 'order' DESC, id`,...sites,...(party?[party]:[]))){
+  const d=JSON.parse(row.payload),sum=of(d.site,d.party);if(d.kind==='order'){const worth=own(saved(d.total)-saved(d.reduced),d.rate);orders.set(d.number,{d,worth,left:worth});sum.orders+=worth;continue}
+  const paid=own(saved(d.amount),d.rate)*BigInt(d.refund?-1:1),counts=d.posted&&d.date<=at;orders.get(d.order)!.left-=paid;if(counts)sum.ar-=paid;put('payment',d,-paid,counts?ZERO:paid,counts?'Received':d.posted?'Dated later':'Not posted');
  }
- for(const {d,left} of orders.values())wait('order',d,left,left>ZERO?'To be paid':'To be refunded');
- const name=(code:string)=>self.record('customers',code)?.name||'';
- return {customers:[...sums.values()].sort((a,b)=>least(a.site,b.site)||least(a.party,b.party)).map(({ar,orders,...row})=>({...row,partyName:name(row.party),ar:text(ar),orders:text(orders),difference:text(ar+orders)})),
-  pending:pending.sort((a,b)=>least(a.date,b.date)||least(a.number,b.number)).map(row=>({...row,partyName:name(row.party)}))};
+ for(const {d,worth,left} of orders.values())put('order',d,worth,left,left>ZERO?'To be paid':left<ZERO?'To be refunded':'Paid');
+ const name=(code:string)=>self.record('customers',code)?.name||'',times=new Map(self.rows(`SELECT number,min(time) AS time,min(id) AS id FROM events WHERE type = 'Created' AND site IN (${marks(sites)}) GROUP BY number`,...sites).map(row=>[row.number as string,{time:Number(row.time),id:Number(row.id)}])); // In the order they were made: two can be made in the same second
+ const shown=lines.sort((a,b)=>least(a.date,b.date)||(times.get(a.number)?.id||0)-(times.get(b.number)?.id||0)||least(a.number,b.number)).map(row=>({...row,time:times.get(row.number)?.time||0,partyName:name(row.party)}) as Json);
+ return {customers:[...sums.values()].sort((a,b)=>least(a.site,b.site)||least(a.party,b.party)).map(({ar,orders,...row})=>({...row,partyName:name(row.party),ar:text(ar),orders:text(orders),difference:text(-ar-orders)})),
+  pending:shown.filter(row=>row.pending).map(row=>({...row,pending:text(row.pending)})),...(r.lines===true?{lines:shown.map(row=>({...row,pending:text(row.pending)}))}:{})};
 }
 /** Every income, expense and tax account: what its journals say against the posted documents behind them and what was entered by hand, and the
  * tax by its rate against the rate of its day. Income and tax to pay count as credits, so all of them read as amounts above 0. */
@@ -159,13 +160,13 @@ export function pending(self:Request,sites:string[]):Json{
   for(const row of batches(self,sites,away(self.company!.expiryDays)))now[row.expiry<today()?'expired':'expiring']++;
   const there=held(self,sites);for(const p of self.all('products'))if(p.active)for(const [site,wanted] of Object.entries(p.minimums) as [string,string][])if(sites.includes(site)&&(there.get(`${p.code}\n${site}`)??ZERO)<saved(wanted))now.short++;
  }
- if(self.can('discounts.validate'))now.discounts=self.row(`SELECT count(*) AS n FROM documents WHERE kind = 'invoice' AND json_extract(payload,'$.askedDiscount.state') = 'Waiting' AND site IN (${marks(sites)})`,...sites)!.n;
+ if(self.can('discounts.validate'))now.discounts=self.row(`SELECT count(*) AS n FROM documents WHERE kind IN ('order','invoice') AND json_extract(payload,'$.askedDiscount.state') = 'Waiting' AND site IN (${marks(sites)})`,...sites)!.n;
  if(self.can('transfers.create'))now.branches=self.row(`SELECT count(*) AS n FROM documents WHERE kind = 'porder' AND json_extract(payload,'$.from') IN (${marks(sites)}) AND ${WAITING[0][2]}`,...sites)!.n;
  return now;
 }
 function discounts(self:Request,r:Json):Json{
  self.need('discounts.view');const sites=self.scope(r);
- return {documents:self.rows(`SELECT payload FROM documents WHERE kind = 'invoice' AND json_extract(payload,'$.askedDiscount.state') IS NOT NULL AND date BETWEEN ? AND ? AND site IN (${marks(sites)}) ORDER BY id DESC LIMIT ?`,...period(r),...sites,LISTED).map(row=>self.named(JSON.parse(row.payload)))};
+ return {documents:self.rows(`SELECT payload FROM documents WHERE kind IN ('order','invoice') AND json_extract(payload,'$.askedDiscount.state') IS NOT NULL AND date BETWEEN ? AND ? AND site IN (${marks(sites)}) ORDER BY id DESC LIMIT ?`,...period(r),...sites,LISTED).map(row=>JSON.parse(row.payload)).filter(row=>row.kind!=='order'||self.seen(row)).map(row=>self.named(row))};
 }
 /** Sales by branch, product and month, for the CEO table. The page does the picking and adding up. */
 function salesTable(self:Request,r:Json):Json{
@@ -228,36 +229,37 @@ function cashiers(self:Request,r:Json):Json{
  });
  return {orders,totals:Object.fromEntries(Object.entries(totals).map(([name,value])=>[name,text(value)])),cashiers:[...found].sort((a,b)=>least(a[0],b[0])).map(([key,line])=>({...line,...Object.fromEntries(Object.entries(sums.get(key)!).map(([name,value])=>[name,text(value)]))})),registers};
 }
-/** The balance of one account in the posted journals. */
-const balanceOf=(self:Request,account:string,sites:string[])=>self.rows(`SELECT debit,credit FROM entries WHERE account = ? AND site IN (${marks(sites)})`,account,...sites).reduce((sum,row)=>sum+saved(row.debit)-saved(row.credit),ZERO);
+/** The balance of one account in the posted journals, with those under it. */
+const balanceOf=(self:Request,account:string,sites:string[],family=self.family(account))=>self.rows(`SELECT debit,credit FROM entries WHERE account IN (${marks(family)}) AND site IN (${marks(sites)})`,...family,...sites).reduce((sum,row)=>sum+saved(row.debit)-saved(row.credit),ZERO);
 const best=(self:Request,by:'product'|'customer'|'site',table:string,most:number,from:string,to:string,sites:string[],party='')=>self.big(`SELECT ${by} AS code,sum(net) AS net,sum(quantity) AS quantity FROM sales WHERE date BETWEEN ? AND ? AND (? = '' OR customer = ?) AND site IN (${marks(sites)}) GROUP BY ${by} ORDER BY sum(net) DESC,${by} LIMIT ?`,from,to,party,party,...sites,most).map(row=>({code:row.code,name:self.record(table,row.code)?.name||'',net:text(row.net),quantity:text(row.quantity)}));
 const WAITING=[['deliveries.create','order',"json_extract(payload,'$.category') <> 'Direct invoicing' AND json_extract(payload,'$.closed') = 0 AND EXISTS (SELECT 1 FROM json_each(payload,'$.lines') WHERE CAST(json_extract(value,'$.delivered') AS REAL) < CAST(json_extract(value,'$.quantity') AS REAL))"],
   ['deliveries.validate','delivery',"json_extract(payload,'$.validated') = 0"],['invoices.create','delivery',"json_extract(payload,'$.validated') = 1 AND json_extract(payload,'$.bill') = '' AND EXISTS (SELECT 1 FROM json_each(payload,'$.lines') WHERE CAST(json_extract(value,'$.deducted') AS REAL) < CAST(json_extract(value,'$.quantity') AS REAL))"],
   ['invoices.post','invoice',"json_extract(payload,'$.posted') = 0"],['payments.post','payment',"json_extract(payload,'$.posted') = 0"],['expenses.post','expense',"json_extract(payload,'$.posted') = 0"],['registers.modify','register',"json_extract(payload,'$.state') = 'Open'"]];
 const LATE="json_extract(payload,'$.posted') = 0",TO_BILL=WAITING[2][2],UNDONE=WAITING[0][2];
 /** The lists beside the home page: what waits for its next step, by the same rules as the dashboards. */
-const WAITS:Record<string,[kind:string,permission:string,test:string,/** Where the branch stands that has to act. */site?:string]>={orders:['order','orders.view',UNDONE],validate:['delivery','deliveries.view',WAITING[1][2]],billing:['delivery','deliveries.view',TO_BILL],posting:['invoice','invoices.view',LATE],discounts:['invoice','discounts.view',"json_extract(payload,'$.askedDiscount.state') = 'Waiting'"],returns:['return','returns.view',"json_extract(payload,'$.credit') = '' AND json_extract(payload,'$.deducted') = 0"],payments:['payment','payments.view',LATE],
+const WAITS:Record<string,[kind:string,permission:string,test:string,/** Where the branch stands that has to act. */site?:string]>={orders:['order','orders.view',UNDONE],validate:['delivery','deliveries.view',WAITING[1][2]],billing:['delivery','deliveries.view',TO_BILL],posting:['invoice','invoices.view',LATE],discounts:['order invoice','discounts.view',"json_extract(payload,'$.askedDiscount.state') = 'Waiting'"],returns:['return','returns.view',"json_extract(payload,'$.credit') = '' AND json_extract(payload,'$.deducted') = 0"],payments:['payment','payments.view',LATE],
  requests:['request','requests.view',"json_extract(payload,'$.order') = '' AND coalesce(json_extract(payload,'$.closed'),0) = 0"],arriving:['porder','porders.view',UNDONE],bills:['receipt','receipts.view',TO_BILL],transfers:['porder','transfers.create',UNDONE,"json_extract(payload,'$.from')"]};
 /** How many wait in each list, and the documents of one of them, the oldest first. */
 function waiting(self:Request,r:Json):Json{
  const sites=self.scope(r),list=r.list===undefined||r.list===''?'':String(r.list);if(list&&!Object.hasOwn(WAITS,list))no('Unknown list');if(list)self.need(WAITS[list][1]);
- const counts=Object.fromEntries(Object.entries(WAITS).filter(([,[,permission]])=>self.can(permission)).map(([key,[kind,,test,site='site']])=>[key,self.row(`SELECT count(*) AS n FROM documents WHERE kind = ? AND ${test} AND ${site} IN (${marks(sites)})`,kind,...sites)!.n]));
- return {counts,documents:list?self.rows(`SELECT payload FROM documents WHERE kind = ? AND ${WAITS[list][2]} AND ${WAITS[list][3]||'site'} IN (${marks(sites)}) ORDER BY date,id LIMIT ?`,WAITS[list][0],...sites,LISTED).map(row=>self.named(JSON.parse(row.payload))):[]};
+ const counts=Object.fromEntries(Object.entries(WAITS).filter(([,[,permission]])=>self.can(permission)).map(([key,[kind,,test,site='site']])=>[key,self.row(`SELECT count(*) AS n FROM documents WHERE kind IN (${marks(kind.split(' '))}) AND ${test} AND ${site} IN (${marks(sites)})`,...kind.split(' '),...sites)!.n]));if(self.can('credit.view'))counts.cash=(cashCustomer(self,{sites:r.sites}).customers as Json[]).filter(row=>saved(row.difference)).length; // The customers whose payments and orders differ
+ return {counts,documents:list?self.rows(`SELECT payload FROM documents WHERE kind IN (${marks(WAITS[list][0].split(' '))}) AND ${WAITS[list][2]} AND ${WAITS[list][3]||'site'} IN (${marks(sites)}) ORDER BY date,id LIMIT ?`,...WAITS[list][0].split(' '),...sites,LISTED).map(row=>self.named(JSON.parse(row.payload))):[]};
 }
 /** The balance of every account by currency: before the dates, in them and after them, in the company's currency and in one to compare with. */
 function byCurrency(self:Request,r:Json):Json{
  self.need('entries.view');const sites=self.scope(r),from=dateOf(r.from,'Start date'),to=dateOf(r.to,'End date')||'9999-12-31';if(from>to)no('The end date is before the start date');
  const control=words(r.control,'Control',20).toUpperCase(),filter=words(r.filter,'Filter',20).toUpperCase(),exchange=words(r.exchange,'Exchange currency',3).toUpperCase(),divisor=BigInt(count(r.divisor||'0','Divisor',0,999999999))||BigInt(1);
  const own=self.company!.currency,rate=exchange?saved(exchange===own?text(UNIT):self.rateFor(exchange,to>today()?today():to)):ZERO,parts=filter.split('*'),fits=(code:string)=>{if(!filter)return true;let at=0;for(const [index,part] of parts.entries()){const found=index?code.indexOf(part,at):code.startsWith(part)?0:-1;if(found<0)return false;at=found+part.length}return parts.length===1||parts.at(-1)===''||code.endsWith(parts.at(-1)!)};
- type Sums={opening:bigint;debit:bigint;credit:bigint};const ledger=self.ledger(r.ledger),none=():Sums=>({opening:ZERO,debit:ZERO,credit:ZERO}),sums=new Map<string,Sums&{account:string;currency:string;ledger:Sums}>(),controls=new Set<string>();
+ type Sums={opening:bigint;debit:bigint;credit:bigint};const ledger=self.ledger(r.ledger),none=():Sums=>({opening:ZERO,debit:ZERO,credit:ZERO}),sums=new Map<string,Sums&{account:string;currency:string;ledger:Sums}>(),controls=new Set<string>(),mains=self.mains();
  for(const row of self.rows(`SELECT number,date,account,customer AS party,debit,credit,currency FROM entries WHERE date <= ? AND site IN (${marks(sites)}) ORDER BY account,currency,id`,to,...sites)){
-  if(row.party)controls.add(row.account);if(control&&row.account!==control||!fits(row.account))continue;
-  const key=`${row.account}\n${row.currency}`,line=sums.get(key)||{account:row.account,currency:row.currency,...none(),ledger:none()};sums.set(key,line);const plus=saved(row.debit),minus=saved(row.credit);
-  for(const [to,debit,credit] of [[line,plus,minus],[line.ledger,ledger.turn(plus,row.date,row.number),ledger.turn(minus,row.date,row.number)]] as [Sums,bigint,bigint][])if(row.date<from)to.opening+=debit-credit;else{to.debit+=debit;to.credit+=credit}
+  if(row.party)controls.add(row.account);const main=mains.get(row.account);
+  for(const account of main?[row.account,main]:[row.account]){if(control&&account!==control||!fits(account))continue;
+  const key=`${account}\n${row.currency}`,line=sums.get(key)||{account,currency:row.currency,...none(),ledger:none()};sums.set(key,line);const plus=saved(row.debit),minus=saved(row.credit);
+  for(const [to,debit,credit] of [[line,plus,minus],[line.ledger,ledger.turn(plus,row.date,row.number),ledger.turn(minus,row.date,row.number)]] as [Sums,bigint,bigint][])if(row.date<from)to.opening+=debit-credit;else{to.debit+=debit;to.credit+=credit}}
  }
  const figures=(line:Sums,turn:(value:bigint)=>bigint)=>({opening:text(turn(line.opening)),debit:text(turn(line.debit)),credit:text(turn(line.credit))}),named=(code:string)=>self.record('accounts',code)?.name||'';
  return {currency:own,ledger:ledger.code,exchange,limited:self.mine().length<self.all('sites').length,controls:[...controls].map(code=>({code,name:named(code)})),
-  balances:[...sums.values()].map(line=>({account:line.account,name:named(line.account),currency:line.currency,...figures(line,value=>divide(value,divisor)),ledger:figures(line.ledger,value=>divide(value,divisor)),...(exchange?{converted:figures(line,value=>divide(value*UNIT,rate*divisor))}:{})}))};
+  balances:[...sums.values()].sort((a,b)=>least(a.account,b.account)||least(a.currency,b.currency)).map(line=>({account:line.account,name:named(line.account),...(sums.has(`${mains.get(line.account)}\n${line.currency}`)?{under:mains.get(line.account)}:{}),currency:line.currency,...figures(line,value=>divide(value,divisor)),ledger:figures(line.ledger,value=>divide(value,divisor)),...(exchange?{converted:figures(line,value=>divide(value*UNIT,rate*divisor))}:{})}))};
 }
 /** The journal an entry is in, by the document that made it. What was entered by hand is in the general one. */
 const JOURNALS=['SAL','PUR','BNK','GEN'],journalOf=(kind:string)=>{const one=flow.kinds[kind as keyof typeof flow.kinds];return !one?'GEN':['pay','spend'].includes(one.role)?'BNK':one.side==='sale'?'SAL':one.side==='purchase'?'PUR':'GEN'};
@@ -284,14 +286,14 @@ function accountLines(self:Request,r:Json):Json{
  const account=words(r.account,'Account',20).toUpperCase(),control=words(r.control,'Control',20).toUpperCase(),party=words(r.party,'Customer or supplier',20).toUpperCase(),currency=words(r.currency,'Selection currency',3).toUpperCase(),source=words(r.source,'Source document',40).toUpperCase(),reference=words(r.reference,'Reference',60).toUpperCase();
  const journal=words(r.journal,'Journal',3),type=words(r.type,'Type',20);if(journal&&!JOURNALS.includes(journal))no('This journal does not exist');if(type&&type!=='entry'&&!Object.hasOwn(flow.kinds,type))no('This type does not exist');
  const own_=self.company!.currency,rate=currency&&currency!==own_?saved(self.rateFor(currency,to>today()?today():to)):UNIT,turn=(value:bigint)=>text(divide(value*UNIT,rate)),asked=count(r.page||'1','Page',1,999999999);
- const named=(code:string)=>({code,name:self.record('accounts',code)?.name||''});
- if(r.choices===true){const all=self.rows(`SELECT account,max(customer) AS party FROM entries WHERE site IN (${marks(sites)}) GROUP BY account ORDER BY account`,...sites);return {accounts:all.map(row=>named(row.account)),controls:all.filter(row=>row.party).map(row=>named(row.account))}} // To choose from, before anything is asked for
+ const named=(code:string)=>({code,name:self.record('accounts',code)?.name||''}),mains=self.mains(),family=new Set(self.family(account));
+ if(r.choices===true){const all=self.rows(`SELECT account,max(customer) AS party FROM entries WHERE site IN (${marks(sites)}) GROUP BY account ORDER BY account`,...sites);return {accounts:[...new Set(all.flatMap(row=>mains.has(row.account)?[row.account,mains.get(row.account)!]:[row.account]))].sort(least).map(named),controls:all.filter(row=>row.party).map(row=>named(row.account))}} // To choose from, before anything is asked for
  // What is shown is in the currency of the ledger, each entry at the rate of its day; the selection currency goes from the company's own amounts
  const ledger=self.ledger(r.ledger),rules=rulesOf(r.rules),byAmount=rules.length>0&&(r.rules as Json[]).some(rule=>rule.field==='amount'),at=(date:string)=>Number(date.slice(0,4))*12+Number(date.slice(5,7))-1;
  type Month={debit:bigint;credit:bigint;plus:bigint;minus:bigint};let opening=ZERO,debit=ZERO,credit=ZERO,ownOpening=ZERO,ownDebit=ZERO,ownCredit=ZERO,earliest='',latest='';const lines:Json[]=[],accounts=new Set<string>(),controls=new Set<string>(),months=new Map<number,Month>(),empty=():Month=>({debit:ZERO,credit:ZERO,plus:ZERO,minus:ZERO}),debits=new Set<number>();
  for(const row of self.rows(`SELECT entries.id,entries.number,line,entries.date,account,entries.customer AS party,debit,credit,currency,description,source,entries.site,documents.kind,json_extract(documents.payload,'$.reference') AS reference FROM entries LEFT JOIN documents ON documents.number = entries.source WHERE entries.site IN (${marks(sites)}) ORDER BY entries.date,entries.id`,...sites)){
-  accounts.add(row.account);if(row.party)controls.add(row.account);const kind=row.kind||'',ref=kind&&self.can(`${flow.kinds[kind as keyof typeof flow.kinds].key}.view`)?row.reference||'':'';
-  if(account&&row.account!==account||control&&(row.account!==control||!row.party)||party&&row.party!==party||source&&row.source!==source||reference&&!ref.toUpperCase().includes(reference)||journal&&journalOf(kind)!==journal||type&&(kind||'entry')!==type)continue;
+  accounts.add(row.account);if(mains.has(row.account))accounts.add(mains.get(row.account)!);if(row.party)controls.add(row.account);const kind=row.kind||'',ref=kind&&self.can(`${flow.kinds[kind as keyof typeof flow.kinds].key}.view`)?row.reference||'':'';
+  if(account&&!family.has(row.account)||control&&(row.account!==control||!row.party)||party&&row.party!==party||source&&row.source!==source||reference&&!ref.toUpperCase().includes(reference)||journal&&journalOf(kind)!==journal||type&&(kind||'entry')!==type)continue;
   const ownPlus=saved(row.debit),ownMinus=saved(row.credit),turned=(value:bigint)=>ledger.turn(value,row.date,row.number);if(rules.length){const held={...row,source:row.source||'',reference:ref,journal:journalOf(kind),type:kind||'entry',amount:byAmount?turned(ownPlus||ownMinus):ZERO};if(!rules.every(rule=>rule(held)))continue}
   earliest||=row.date;latest=row.date;if(row.date>to)continue;const plus=turned(ownPlus),minus=turned(ownMinus);if(row.date<from){opening+=plus-minus;ownOpening+=ownPlus-ownMinus;continue}
   const key=at(row.date),month=months.get(key)||empty();month.debit+=plus;month.credit+=minus;month.plus+=ownPlus;month.minus+=ownMinus;months.set(key,month);
@@ -321,7 +323,7 @@ function home(self:Request,r:Json):Json{
  if(self.can('credit.view'))for(const [name,by] of [['receivable','customer'],['payable','supplier']]){
   let total=ZERO,overdue=ZERO;for(const row of aged(self,{...r,by,date:''}).parties){total+=saved(row.total);overdue+=saved(row.d30)+saved(row.d60)+saved(row.d90)+saved(row.over)}found[name]={total:text(total),overdue:text(overdue)};
  }
- if(self.can('entries.view'))found.money={bank:text(balanceOf(self,self.company!.bankAccount,sites)),cash:self.company!.cashAccount?text(balanceOf(self,self.company!.cashAccount,sites)):''};
+ if(self.can('entries.view'))found.money={bank:text(balanceOf(self,self.company!.bankAccount,sites)),pos:self.company!.posAccount?text(balanceOf(self,self.company!.posAccount,sites)):'',cash:self.company!.cashAccount?text(balanceOf(self,self.company!.cashAccount,sites)):''};
  for(const [permission,kind,test] of WAITING)
   if(self.can(permission)){const n=self.row(`SELECT count(*) AS n FROM documents WHERE kind = ? AND ${test} AND site IN (${marks(sites)})`,kind,...sites)!.n;if(n)found.todo.push({does:permission,count:n})}
  if(self.can('currencies.view')||self.can('orders.create')||self.can('quotes.create'))found.rates=true;
@@ -346,6 +348,9 @@ function hub(self:Request,r:Json):Json{
  const all=chainOf(self,customer);if(all.length>1)found.chain=chainFigures(self,all,sites,now,aged_);
  for(const [kind,key] of [['quote','quotes'],['order','orders'],['delivery','deliveries'],['return','returns'],['invoice','invoices'],['credit','credits'],['payment','payments']])if(self.can(`${key}.view`))
   found.last[kind]=self.rows(`SELECT payload FROM documents WHERE kind = ? AND customer = ? AND site IN (${marks(sites)}) ORDER BY id DESC LIMIT 5`,kind,party,...sites).map(row=>{const {lines:_,...d}=self.named(JSON.parse(row.payload));return d});
+ // The sales invoices in the dates that are asked for, and what is still open on each
+ if(r.from!==undefined&&self.can('invoices.view')){const from=dateOf(r.from,'Start date'),to=dateOf(r.to,'End date')||'9999-12-31';if(from>to)no('The end date is before the start date');const open=new Map((found.open as Json[]||[]).map(row=>[row.number,row.open]));
+  found.bills=self.rows(`SELECT payload FROM documents WHERE kind = 'invoice' AND customer = ? AND date BETWEEN ? AND ? AND site IN (${marks(sites)}) ORDER BY date DESC, id DESC LIMIT ?`,party,from,to,...sites,LISTED).map(row=>{const {lines:_,...d}=self.named(JSON.parse(row.payload));return {...d,...(found.open&&d.posted?{open:open.get(d.number)||text(ZERO)}:{})}})}
  return found;
 }
 const yearBefore=(day:string)=>`${Number(day.slice(0,4))-1}${day.endsWith('-02-29')?'-02-28':day.slice(4)}`;
@@ -392,7 +397,7 @@ function dashboard(self:Request,r:Json):Json{
   if(self.can('entries.view')){
    let came=ZERO,went=ZERO;const inn=new Map<string,bigint>(),out=new Map<string,bigint>(),dates=new Set<string>();
    for(const row of self.rows(`SELECT payload FROM documents WHERE kind IN ('payment','ppayment','expense') AND json_extract(payload,'$.posted') = 1 AND date BETWEEN ? AND ? AND site IN (${marks(sites)}) ORDER BY id`,from,now,...sites)){const d=JSON.parse(row.payload),flow=flowOf(d);dates.add(d.date);if(flow>ZERO){came+=flow;plus(inn,d.date,flow)}else{went-=flow;plus(out,d.date,-flow)}}
-   found.flow={in:text(came),out:text(went),bank:text(balanceOf(self,self.company!.bankAccount,sites)),cash:self.company!.cashAccount?text(balanceOf(self,self.company!.cashAccount,sites)):'',days:[...dates].sort(least).map(date=>({date,in:text(inn.get(date)??ZERO),out:text(out.get(date)??ZERO)}))};
+   found.flow={in:text(came),out:text(went),bank:text(balanceOf(self,self.company!.bankAccount,sites)),pos:self.company!.posAccount?text(balanceOf(self,self.company!.posAccount,sites)):'',cash:self.company!.cashAccount?text(balanceOf(self,self.company!.cashAccount,sites)):'',days:[...dates].sort(least).map(date=>({date,in:text(inn.get(date)??ZERO),out:text(out.get(date)??ZERO)}))};
   }
   if(self.can('expenses.view')){const by=new Map<string,bigint>();for(const row of self.rows(`SELECT payload FROM documents WHERE kind = 'expense' AND date BETWEEN ? AND ? AND site IN (${marks(sites)}) ORDER BY id`,from,now,...sites)){const d=JSON.parse(row.payload);plus(by,d.account,-flowOf(d))}found.expenses=biggest(by,'accounts',8)}
   found.steps=steps([['payment','payments',LATER],['ppayment','ppayments',LATER],['expense','expenses',LATER],['register','registers',WAITING[6][2]]]);
@@ -409,8 +414,8 @@ function lists(self:Request,r:Json):Json{
  const [from,to]=period(r),sites=self.scope(r),code=(name:string,label:string,most=20)=>words(r[name],label,most).toUpperCase(),party=code('party','BP'),least_=code('partyFrom','BP'),most=code('partyTo','BP'),first=code('first','Number',30),last=code('last','Number',30),product=code('product','Product'),user=words(r.user,'User',60).toLowerCase(),rep=words(r.rep,'Sales rep',80).toLowerCase();
  if(r.without!==undefined&&(!Array.isArray(r.without)||r.without.length>20||r.without.some((one:unknown)=>typeof one!=='string')))no('Unknown state');const without=new Set<string>(r.without||[]),found:Json[]=[];let total=0;
  const moves=new Map<string,Json[]>();if(by==='order'||by==='porder')for(const row of self.rows('SELECT payload FROM documents WHERE kind = ?',by==='order'?'delivery':'receipt')){const move=JSON.parse(row.payload);moves.set(move.order,[...(moves.get(move.order)||[]),move])}
- const branch=by==='porder'?` OR json_extract(payload,'$.from') IN (${marks(sites)})`:'';
- for(const row of self.rows(`SELECT payload FROM documents WHERE kind IN (${marks(may)}) AND date BETWEEN ? AND ? AND (site IN (${marks(sites)})${branch}) ORDER BY ${r.sort==='Number'?'number':'date DESC, id DESC'}`,...may,from,to,...sites,...(branch?sites:[]))){
+ const till=by==='order'&&self.tillOnly()?` AND ${AT_TILL}`:'',branch=by==='porder'?` OR json_extract(payload,'$.from') IN (${marks(sites)})`:'';
+ for(const row of self.rows(`SELECT payload FROM documents WHERE kind IN (${marks(may)}) AND date BETWEEN ? AND ? AND (site IN (${marks(sites)})${branch})${till} ORDER BY ${r.sort==='Number'?'number':'date DESC, id DESC'}`,...may,from,to,...sites,...(branch?sites:[]))){
   const d=JSON.parse(row.payload);if(party&&d.party!==party||least_&&d.party<least_||most&&d.party>most||first&&d.number<first||last&&d.number>last||product&&!d.lines.some((line:Json)=>line.product===product)||user&&d.createdBy.toLowerCase()!==user)continue;
   const bp=d.party?self.record(table,d.party):undefined;if(rep&&(bp?.rep||'').toLowerCase()!==rep)continue;
   const more:Json={rep:bp?.rep||'',address:known&&bp?.address||'',phone:known&&bp?.phone||''};let states:string[]=[],lines:Json[]=d.lines;

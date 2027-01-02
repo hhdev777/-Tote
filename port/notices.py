@@ -284,10 +284,10 @@ def kind_of(event):
 def saying(self, event):
     samples, branch, number = event["type"] == "Samples", event["type"] == "Branch order", event["number"]
     query = event["kind"] == "query"
-    title = f"{event['type']}: {number}" if query else f"{party_of(self, event['party'])} orders from the head office: {number}" if branch else f"Samples on order {number}" if samples else f"{event['type']} on invoice {number}" if event["type"].startswith("Discount") else f"Invoice {number} {event['type'].lower()}"
+    title = f"{event['type']}: {number}" if query else f"{party_of(self, event['party'])} orders from the head office: {number}" if branch else f"Samples on order {number}" if samples else f"{event['type']} on {'order' if event['kind'] == 'order' else 'invoice'} {number}" if event["type"].startswith("Discount") else f"Invoice {number} {event['type'].lower()}"
     site, who = self.record("sites", event["site"]), self.row("SELECT name FROM users WHERE username = ?", event["user"])
     said = (site and site["name"] or event["site"], party_of(self, event["party"]), event["amount"] and f"{grouped(event['amount'])} {event['currency']}", who and who["name"] or event["user"])
-    return title, " · ".join(one for one in said if one), f"?screen={'QUERIES' if query else 'PURCHASE_ORDERS' if branch else 'ORDERS' if samples else 'INVOICES'}&number={quote(number, safe='')}"
+    return title, " · ".join(one for one in said if one), f"?screen={'QUERIES' if query else 'PURCHASE_ORDERS' if branch else 'ORDERS' if samples or event['kind'] == 'order' else 'INVOICES'}&number={quote(number, safe='')}"
 
 
 def gather(self):

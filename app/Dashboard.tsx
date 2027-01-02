@@ -4,7 +4,7 @@ import {useState,type ReactNode} from 'react';
 import {api,day,quantity,useLoad,useSession} from './api';
 import {change,COLORS,DayColumns,MonthColumns,percent,said,useTip} from './charts';
 import {DOCUMENTS} from './Documents';
-import {DebtTable,ExpiryTable,MinimumTable} from './Follow';
+import {CashCustomerTable,DebtTable,ExpiryTable,MinimumTable} from './Follow';
 import {crumbsOf,linksOf,useMenu} from './menu';
 import {Currency,useMoney} from './Money';
 import {Packed} from './Packed';
@@ -52,7 +52,8 @@ export default function Dashboard({code}:{code:string}){
   card('fast','Fast-moving',bars(d.fast,'PRODUCTS','Nothing was sold in this period.',row=>`${quantity(row.sold)} ${row.unit}`,row=>num(row.sold)));card('dormant','In stock, not sold',list(d.dormant.map((row:Row)=>({label:row.name,note:`${quantity(row.quantity)} ${row.unit}${row.last?`, last sold ${day(row.last)}`:', never sold'}`,run:open('PRODUCTS',{number:row.code})})),'Everything in stock sold in this period.'))}
  for(const [one,key,label,late,to,by] of [[d.receivable,'receivable','Customers owe','Customers who owe','AGED_CUSTOMERS','customer'],[d.payable,'payable','We owe suppliers','Bills to pay','AGED_SUPPLIERS','supplier']] as [Row,string,string,string,string,'customer'|'supplier'][])if(one){
   tile(key,label,money.show(one.total),num(one.overdue)>0?`${money.show(one.overdue)} overdue`:'Nothing overdue',open(to),num(one.overdue)>0);card(key+'Late',late,<DebtTable key={again} by={by}/>,true)}
- if(d.flow){tile('bank','In the bank',money.show(d.flow.bank),'From the posted journals',open('ACCOUNT_INQUIRY',{account:boot.company!.bankAccount}));if(d.flow.cash)tile('cash','Cash',money.show(d.flow.cash),'From the posted journals',open('ACCOUNT_INQUIRY',{account:boot.company!.cashAccount}));tile('in','Money in',money.show(d.flow.in),money.code,open('PAYMENTS'));tile('out','Money out',money.show(d.flow.out),money.code,open('SUPPLIER_PAYMENTS'),num(d.flow.out)>num(d.flow.in));card('inDays','Money in over time',columns(d.flow.days.map((row:Row)=>({date:row.date,net:row.in})),'money in'));card('outDays','Money out over time',columns(d.flow.days.map((row:Row)=>({date:row.date,net:row.out})),'money out'))}
+ if(d.receivable)card('cashCustomer','Cash customer',<CashCustomerTable key={again}/>,true);
+ if(d.flow){tile('bank','In the bank',money.show(d.flow.bank),'From the posted journals',open('ACCOUNT_INQUIRY',{account:boot.company!.bankAccount}));if(d.flow.pos)tile('pos','POS machines',money.show(d.flow.pos),'From the posted journals',open('ACCOUNT_INQUIRY',{account:boot.company!.posAccount}));if(d.flow.cash)tile('cash','Cash',money.show(d.flow.cash),'From the posted journals',open('ACCOUNT_INQUIRY',{account:boot.company!.cashAccount}));tile('in','Money in',money.show(d.flow.in),money.code,open('PAYMENTS'));tile('out','Money out',money.show(d.flow.out),money.code,open('SUPPLIER_PAYMENTS'),num(d.flow.out)>num(d.flow.in));card('inDays','Money in over time',columns(d.flow.days.map((row:Row)=>({date:row.date,net:row.in})),'money in'));card('outDays','Money out over time',columns(d.flow.days.map((row:Row)=>({date:row.date,net:row.out})),'money out'))}
  if(d.expenses)card('expenses','Expenses by account',bars(d.expenses,'','No expense in this period.'));
  const known=new Map(all.map(one=>[one.key,one])),order=(keys||all.map(one=>one.key)).filter(key=>known.has(key)),shown=order.map(key=>known.get(key)!),away=all.filter(one=>!order.includes(one.key)),isWide=(one:Widget)=>wides[one.key]??!!one.wide;
  // Keys this person may not see now stay where they are in what is kept
