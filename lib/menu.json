@@ -147,7 +147,8 @@
        "id": "f141",
        "label": "Purchasing dashboard",
        "code": "PURCHASE_DASHBOARD",
-       "needs": "pinvoices.view|porders.view|receipts.view|requests.view"
+       "needs": "pinvoices.view|porders.view|receipts.view|requests.view",
+       "staff": true
       }
      ]
     ]
@@ -366,7 +367,8 @@
        "id": "f140",
        "label": "Sales dashboard",
        "code": "SALES_DASHBOARD",
-       "needs": "invoices.view|orders.view|deliveries.view|quotes.view"
+       "needs": "invoices.view|orders.view|deliveries.view|quotes.view",
+       "staff": true
       }
      ]
     ]
@@ -603,7 +605,8 @@
        "id": "f143",
        "label": "Accounting dashboard",
        "code": "MONEY_DASHBOARD",
-       "needs": "credit.view|entries.view|payments.view|ppayments.view|expenses.view"
+       "needs": "credit.view|entries.view|payments.view|ppayments.view|expenses.view",
+       "staff": true
       }
      ]
     ]
@@ -628,6 +631,13 @@
       },
       {
        "kind": "link",
+       "id": "f160",
+       "label": "Today",
+       "code": "TODAY",
+       "needs": "admin"
+      },
+      {
+       "kind": "link",
        "id": "f111",
        "label": "CEO table",
        "code": "CEO",
@@ -638,7 +648,8 @@
        "id": "f146",
        "label": "My board",
        "code": "BOARD",
-       "needs": "ceo.view"
+       "needs": "ceo.view",
+       "off": true
       },
       {
        "kind": "link",
@@ -810,7 +821,8 @@
        "id": "f142",
        "label": "Stock dashboard",
        "code": "STOCK_DASHBOARD",
-       "needs": "stock.view"
+       "needs": "stock.view",
+       "staff": true
       }
      ]
     ]

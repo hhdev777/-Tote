@@ -2,7 +2,7 @@
 'use client';
 import {createContext,useContext} from 'react';
 import all from '../lib/menu.json';
-export type Item={kind:string;id:string;label:string;code?:string;star?:boolean;/** The permission it takes, 'admin', or 'everyone' who may open something. */needs?:string;children?:Item[]};
+export type Item={kind:string;id:string;label:string;code?:string;star?:boolean;/** The permission it takes, 'admin', or 'everyone' who may open something. */needs?:string;/** Not for an administrator, who has the same figures under Executive. */staff?:boolean;/** Not in the menu; its address still opens it. */off?:boolean;children?:Item[]};
 export type Module={id:string;label:string;groups:{id:string;label:string;columns:Item[][]}[]};
 /** The menu with only what this person may open. */
 export function menuFor(may:(item:Item)=>boolean):Module[]{

@@ -222,6 +222,15 @@ def mail_of(given):
     return {"on": on, "host": host, "port": count(given.get("port") or "587", "Mail port", 1, 65535), "security": security, "user": words(given.get("user"), "Mail user", 200), "from": sender, "copy": ", ".join(copy), "customers": customers, "people": people}
 
 
+def tone_of(value):
+    """The colour of the app, for everyone in the company."""
+    if value is None or value == "":
+        return LISTS["tones"][0][0]
+    if value not in [key for key, _ in LISTS["tones"]]:
+        raise Refused("Choose a colour from the list")
+    return value
+
+
 def company_of(given):
     country, currency = words(given.get("country"), "Country", 2, True), words(given.get("currency"), "Currency", 3, True)
     start = words(given.get("fiscalYearStart"), "Fiscal year start", 5, True)
@@ -252,7 +261,7 @@ def company_of(given):
 
     return {
         "name": words(given.get("name"), "Company name", 80, True), "legalName": words(given.get("legalName"), "Legal name", 120, True),
-        "logo": logo_of(given.get("logo")), "address": words(given.get("address"), "Address", 300), "phone": phone(given.get("phone")),
+        "logo": logo_of(given.get("logo")), "tone": tone_of(given.get("tone")), "address": words(given.get("address"), "Address", 300), "phone": phone(given.get("phone")),
         "email": mail(given.get("email")), "registrationNumber": words(given.get("registrationNumber"), "Registration number", 40),
         "taxNumber": words(given.get("taxNumber"), "Tax number", 40), "website": words(given.get("website"), "Website", 120), "installPhone": phone(given.get("installPhone"), "Phone for installation"),
         "deliveryPhone": phone(given.get("deliveryPhone"), "Phone for delivery"), "supportPhone": phone(given.get("supportPhone"), "Phone for complaints"), "invoiceTerms": words(given["invoiceTerms"], "Text at the foot of invoices", 1000) if "invoiceTerms" in given else INVOICE_TERMS, "country": country, "currency": currency, "fiscalYearStart": start, "site": site,
@@ -781,9 +790,10 @@ class Request:
         if not self.company:
             return {"state": "setup"}
         part = lambda *keys: {key: self.company[key] for key in keys}
+        tone = {"tone": self.company.get("tone") or LISTS["tones"][0][0]}
         if not self.user:
-            return {"state": "signin", "company": part("name", "logo")}
-        return {"state": "ready", "company": part("name", "logo", "currency", "site", "siteName", "legalName", "address", "phone", "email", "registrationNumber", "taxNumber", "website", "installPhone", "deliveryPhone", "supportPhone", "invoiceTerms", "customerAccount", "supplierAccount", "bankAccount", "cashAccount", "expiryDays", "fiscalYearStart") | {"headOffice": self.company.get("headOffice") or "", "headOfficeName": (self.record("sites", self.company.get("headOffice") or "") or {}).get("name", "")}, "user": self.user,
+            return {"state": "signin", "company": part("name", "logo") | tone}
+        return {"state": "ready", "company": part("name", "logo", "currency", "site", "siteName", "legalName", "address", "phone", "email", "registrationNumber", "taxNumber", "website", "installPhone", "deliveryPhone", "supportPhone", "invoiceTerms", "customerAccount", "supplierAccount", "bankAccount", "cashAccount", "expiryDays", "fiscalYearStart") | tone | {"headOffice": self.company.get("headOffice") or "", "headOfficeName": (self.record("sites", self.company.get("headOffice") or "") or {}).get("name", "")}, "user": self.user,
                 "sites": [{**{key: site[key] for key in ("code", "name", "region", "active")}, "address": site.get("address") or "", "phone": site.get("phone") or ""} for site in self.all("sites") if site["code"] in self.mine()],
                 "colors": self.colors(self.mine()),
                 **({"accounts": {row["code"]: row["name"] for row in self.all("accounts")}} if self.can("entries.view") or self.can("accounts.view") else {}),  # Said when the mouse is over an account number

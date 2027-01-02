@@ -2,12 +2,12 @@
 .ra{display:flex;flex:0 0 74px;flex-direction:column;align-items:stretch;gap:2px;width:74px;height:calc(100dvh - var(--tote-header-height));padding:8px 0;overflow:auto;scrollbar-width:thin;border-right:1px solid #dce2e5;background:#fff}
 .ra hr{flex:none;width:36px;margin:6px auto;border:0;border-top:1px solid #dce2e5}
 .ra-tile{display:grid;flex:none;justify-items:center;gap:2px;min-width:0;padding:4px 2px;color:#404040;font:400 11px/14px OpenSans,sans-serif;text-align:center}
-.ra-tile i{display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:#f1f3f6}
+.ra-tile i{display:grid;place-items:center;width:42px;height:38px;border-radius:12px}
 .ra-tile span{max-width:100%;overflow-wrap:anywhere}
-.ra-tile:hover i,.ra-tile[aria-expanded=true] i{background:#e6e9fd;color:#0010d0}
-.ra-tile[aria-current] i{background:#0010d0;color:#fff}
-.ra-tile[aria-current]{color:#0010d0;font-weight:700}
-.ra :is(button):focus-visible{outline:2px solid #0010d0;outline-offset:-2px}
+.ra-tile:hover i,.ra-tile[aria-expanded=true] i{background:#eef1f5}
+.ra-tile[aria-current] i{background:var(--sx-tint);box-shadow:inset 0 0 0 1.5px var(--sx-brand)}
+.ra-tile[aria-current]{color:var(--sx-brand);font-weight:700}
+.ra :is(button):focus-visible{outline:2px solid var(--sx-brand);outline-offset:-2px}
 .ra-edit{flex:none;min-height:28px;margin-top:4px;color:#595959;font:400 11px/14px OpenSans,sans-serif;text-decoration:underline}
 .ra-fly{position:fixed;z-index:70;min-width:220px;max-width:min(560px,calc(100vw - 100px));padding:12px;overflow:auto;border:1px solid #cfd9df;border-radius:12px;background:#fff;box-shadow:0 8px 32px #0003;color:#191919;font:400 14px/20px OpenSans,sans-serif}
 .ra-fly h2{margin:0 8px 8px;font:700 16px/24px OpenSans,sans-serif}
@@ -16,21 +16,22 @@
 .ra-groups{columns:2 200px;column-gap:16px}
 .ra-groups section{break-inside:avoid}
 .ra-fly [role=menuitem]{display:block;width:100%;min-height:32px;padding:6px 8px;border-radius:6px;color:#191919;font:inherit;text-align:left;overflow-wrap:anywhere}
-.ra-fly [role=menuitem]:is(:hover,:focus-visible,[aria-current]){background:#e6e9fd;color:#0010d0}
+.ra-fly [role=menuitem]:is(:hover,:focus-visible,[aria-current]){background:var(--sx-tint);color:var(--sx-brand)}
 .ra-own{width:300px}
 .ra-own>div{display:flex;align-items:center;gap:4px}
 .ra-own label{display:flex;flex:1;align-items:center;gap:8px;min-width:0;min-height:34px;padding:0 8px}
-.ra-own>div button{display:grid;place-items:center;width:28px;height:28px;border-radius:6px;color:#0010d0}
+.ra-own>div button{display:grid;place-items:center;width:28px;height:28px;border-radius:6px;color:var(--sx-brand)}
 .ra-own>div button:disabled{opacity:.3}
 .ra-own select{box-sizing:border-box;width:calc(100% - 16px);min-height:36px;margin:8px 8px 0;padding:0 8px;border:1px solid #668494;border-radius:4px;background:#fff;font:inherit}
 .ra-own footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-.ra-own footer .sx-pill{min-height:32px;padding:0 14px;border:1px solid #0010d0;border-radius:16px;color:#0010d0;font-weight:700}
-.ra-own footer .cw-main{background:#0010d0;color:#fff}
+.ra-own footer .sx-pill{min-height:32px;padding:0 14px;border:1px solid var(--sx-brand);border-radius:16px;color:var(--sx-brand);font-weight:700}
+.ra-own footer .cw-main{background:var(--sx-brand);color:#fff}
 /* On a phone it lies at the bottom with everything it has, and slides sideways; All apps stays in sight */
 @media(max-width:770px){:root{--ra-phone:64px}
 .ra{position:fixed;z-index:50;inset:auto 0 0;flex-direction:row;gap:0;width:auto;height:var(--ra-phone);padding:2px 4px;overflow:auto hidden;scrollbar-width:none;border:0;border-top:1px solid #dce2e5}
 .ra-tile{flex:1 0 70px;align-content:start;gap:1px;padding:3px 2px;line-height:12px}
-.ra-tile i{height:28px}
+.ra-tile i{height:30px}
+.ra-tile svg{width:26px;height:26px}
 .ra-tile span{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .ra-all{position:sticky;order:1;right:-4px;background:#fff;box-shadow:-8px 0 8px -6px #0003}
 .ra hr{display:none}

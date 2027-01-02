@@ -70,6 +70,7 @@ async function flow(app,keys){
 
  // Order, delivery and return
  await go(app,'company.save',{company:company({currency:'EUR'})},400);
+ await go(app,'company.save',{company:company({tone:'pink'})},400);assert.equal((await go(app,'boot')).company.tone,'teal');await go(app,'company.save',{company:company({tone:'navy'})});assert.equal((await go(app,'boot')).company.tone,'navy');await go(app,'company.save',{company:company()});assert.equal((await go(app,'boot')).company.tone,'teal');
  await create(Sales,'order',{first:'NONE',category:'Normal'},404);await deny(Warehouse,'create',{kind:'order',first:q.number});await create(Sales,'order',{first:q.number},400);await create(Sales,'order',{first:q.number,category:'Direct invoicing'},400);
  const o=await create(Sales,'order',{first:q.number,category:'Normal'});assert.equal(o.total,q.total);await create(Sales,'order',{first:q.number,category:'Normal'},400);await create(Sales,'quote',{number:q.number,...quote([line()])},400);await act(app,'delete','quote',q.number,400);
  const waiting=await go(Warehouse,'choices',{kind:'delivery'});assert.ok(!/price|total|amount|28\.7946/i.test(JSON.stringify(waiting)),'The warehouse sees no prices');

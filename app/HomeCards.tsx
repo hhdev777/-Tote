@@ -4,10 +4,7 @@ import {type ReactNode} from 'react';
 import {day,useLoad,useSession} from './api';
 import {change,COLORS,full,short} from './charts';
 import {Mark,OWN,useColours} from './colours';
-import {linksOf,useMenu} from './menu';
 import {useMoney} from './Money';
-import {often} from './Rail';
-import {useMarks} from './marks';
 import {addMonths,Bunches,Card,Delta,type Dim,type Look,Meter,monthStart,moved,nameOf,net,now,num,plural,stretches,stretchText,unfinished,useFigures} from './sales';
 
 type Row=Record<string,any>;
@@ -34,10 +31,5 @@ export function Customers({tell:_,onOpen:__,...rest}:Tools){
 export function Vat({tell:_,onOpen:__,...rest}:Tools){
  const {boot,go}=useSession(),money=useMoney(),{data,error}=useLoad<{balances:Row[]}>('balances'),{taxCollected,taxDeductible}=boot.company!,of=(account:string)=>num(data?.balances.find(row=>row.account===account)?.closing),out=-of(taxCollected),back=of(taxDeductible);
  return <Card title="Tax" note="From the posted journals" {...rest}>{data?<dl className="ho-pairs"><div><dt>Collected on sales</dt><dd>{money.show(String(out))}</dd></div><div><dt>Paid on purchases</dt><dd>{money.show(String(back))}</dd></div><div><dt>{out>=back?'To pay over':'To get back'}</dt><dd><b>{money.show(String(Math.abs(out-back)))}</b></dd></div></dl>:<Wait error={error}/>}<button type="button" className="sx-pill" onClick={()=>go('BALANCES')}>Account balance by currency</button></Card>
-}
-/** The marked functions and those opened the most. */
-export function Shortcuts({tell:_,onOpen:__,...rest}:Tools){
- const {go}=useSession(),links=linksOf(useMenu()),most=often(links),marks=useMarks().shown.filter(item=>!most.some(one=>one.code===item.code)).map(item=>({...item,label:item.own})),part=(title:string,items:typeof links)=>items.length>0&&<><h3 className="ho-sub">{title}</h3><div className="ho-short">{items.map(item=><button type="button" key={item.id} className="sx-pill" onClick={()=>go(item.code!)}>{item.label}</button>)}</div></>;
- return <Card title="Shortcuts" {...rest}>{part('Opened the most',most)}{part('Favorites',marks)}{!most.length&&!marks.length&&<p className="cw-note">What you open often shows here, and what you mark with a star.</p>}</Card>
 }
 export {day,moved};

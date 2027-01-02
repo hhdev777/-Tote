@@ -7,12 +7,12 @@
 .hm-list button span{min-width:0;overflow-wrap:anywhere}
 .hm-list button b{flex:none;min-width:24px;padding:2px 7px;border-radius:12px;background:#eceff1;color:#404040;font:700 12px/16px OpenSans,sans-serif;text-align:center}
 .hm-list button:hover{background:#f1f3f6}
-.hm-list button[aria-current]{background:#e6e9fd;color:#0010d0;font-weight:700}
-.hm-list button[aria-current] b{background:#0010d0;color:#fff}
-.hm button:focus-visible,.hm-grip:focus-visible{outline:2px solid #0010d0;outline-offset:-2px}
+.hm-list button[aria-current]{background:var(--sx-tint);color:var(--sx-brand);font-weight:700}
+.hm-list button[aria-current] b{background:var(--sx-brand);color:#fff}
+.hm button:focus-visible,.hm-grip:focus-visible{outline:2px solid var(--sx-brand);outline-offset:-2px}
 .hm-grip{position:relative;flex:0 0 12px;border-inline:1px solid #dce2e5;background:#f7f9fb;cursor:ew-resize;touch-action:none}
 .hm-grip button{position:absolute;inset:calc(50% - 32px) 0 auto;display:grid;place-items:center;width:100%;height:64px;color:#335b70;cursor:pointer}
-.hm-grip button:hover{background:#e6e9fd;color:#0010d0}
+.hm-grip button:hover{background:var(--sx-tint);color:var(--sx-brand)}
 .hm-shut{flex-basis:12px;width:12px}
 .hm-shut .hm-list{display:none}
 .hm-shut .hm-grip{cursor:default}
@@ -20,7 +20,7 @@
 .mg-in{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
 .mg-work{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0}
 .mg-area,.mg-side{min-width:0;padding:16px;border-radius:12px;background:#fff;box-shadow:0 1px 3px #0000002e}
-.mg-money{--on:#5b2c9f;--in:#f0eafa}.mg-sales{--on:#0010d0;--in:#e6e9fd}.mg-buying{--on:#00695c;--in:#dff3f0}.mg-stock{--on:#a14300;--in:#fdeee2}
+.mg-money{--on:#5b2c9f;--in:#f0eafa}.mg-sales{--on:var(--sx-brand);--in:var(--sx-tint)}.mg-buying{--on:#00695c;--in:#dff3f0}.mg-stock{--on:#a14300;--in:#fdeee2}
 .application .mg h2{margin:0 0 12px;color:#191919;font:700 16px/24px OpenSans,sans-serif!important;overflow-wrap:anywhere}
 .mg-area>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,112px),1fr));gap:8px}
 .mg-area button{display:grid;align-content:start;justify-items:center;gap:6px;min-width:0;padding:12px 4px;border-radius:12px;color:#191919;font:400 14px/18px OpenSans,sans-serif;text-align:center}
@@ -31,13 +31,13 @@
 .mg-area button:hover{background:#f4f6f8}
 .mg-area button:hover i{border-color:var(--on);box-shadow:0 2px 4px #14213d24,0 8px 18px #14213d24;transform:translateY(-2px)}
 @media(prefers-reduced-motion:reduce){.mg-area i{transition:none}.mg-area button:hover i{transform:none}}
-.mg button:focus-visible{outline:2px solid #0010d0;outline-offset:-2px}
+.mg button:focus-visible{outline:2px solid var(--sx-brand);outline-offset:-2px}
 .mg-side{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:12px 16px}
 .application .mg-side h2{grid-column:1/-1;margin:0}
 .mg-side section{min-width:0}
 .mg-side section+section{padding-top:12px;border-top:1px solid #eceff1}
-.mg-side button{display:block;width:100%;min-height:32px;padding:6px 8px;border-radius:6px;color:#0010d0;font:400 14px/20px OpenSans,sans-serif;text-align:left;overflow-wrap:anywhere}
-.mg-side button:hover{background:#e6e9fd}
+.mg-side button{display:block;width:100%;min-height:32px;padding:6px 8px;border-radius:6px;color:var(--sx-brand);font:400 14px/20px OpenSans,sans-serif;text-align:left;overflow-wrap:anywhere}
+.mg-side button:hover{background:var(--sx-tint)}
 @container (min-width:820px){.mg-in{grid-template-columns:minmax(0,1fr) 250px}.mg-side{grid-template-columns:minmax(0,1fr)}}
 /* Where there is no room beside the page, its pages are a row above it */
 @media(max-width:900px){

@@ -49,6 +49,8 @@ export function Text({value,onChange,type='text',placeholder,number,complete='of
 export function Memo({value,onChange,limit,...rest}:Common&{value:string;onChange:(value:string)=>void;limit?:number}){
  return <label className="sf-field sf-memo cw-memo" style={size(rest.width??504)}><Head {...rest}/><textarea value={value} maxLength={limit} onChange={event=>onChange(event.target.value)}/><Help help={rest.help}/></label>
 }
+/** The logo of Tote, in the colour the company chose. */
+export const Logo=({className=''}:{className?:string})=><span className={'tl '+className} role="img" aria-label="Tote"/>;
 export function Choice({value,onChange,options,empty='',bare,must,...rest}:Common&{value:string;onChange:(value:string)=>void;options:[string,string][];empty?:string;bare?:boolean;/** Without an empty choice. */must?:boolean}){
  const box=<span className="sf-box"><select aria-label={rest.label} value={value} title={options.find(option=>option[0]===value)?.[1]} required={rest.required} onChange={event=>onChange(event.target.value)}>{!must&&<option value="">{empty}</option>}{options.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select><i><Triangle style={{transform:'rotate(180deg)'}}/></i></span>;
  return bare?box:<label className="sf-field" style={size(rest.width)}><Head {...rest}/>{box}<Help help={rest.help}/></label>

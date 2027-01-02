@@ -8,6 +8,7 @@ import {Colour} from './colours';
 import {crumbsOf} from './menu';
 import {Choice,Fields,Memo,Message,Page,Section,Table,Text,Tick} from './parts';
 import {Spot} from './places';
+import Rates from './Rates';
 import ToteSidebar from './ToteSidebar';
 
 type Row=Record<string,any>;
@@ -48,6 +49,7 @@ export default function Records({table,code}:{table:string;code:string}){
   sidebar={<ToteSidebar initialWidth={284} sections={[{title:kind.title,columns:[table==='rules'?'Rule/level':'Code',table==='rules'?'Tax':'Name','Active'],widths:[120,150,60],rows:rows.map(row=>[row.code,row.name??row.tax,row.active?'Yes':'No']),captured:true,single:true,...(colored?{marks:new Map(rows.map(row=>[row.code as string,row.color as string]))}:{})}]} onSelect={row=>move({number:row[0]})}/>}
   rail={{...(create?{New:!isNew&&(()=>move({new:'1'}))}:{}),...(may||create?{Save:!isNew&&!!draft&&!busy&&send,...(create?{Create:isNew&&!busy&&send}:{}),Cancel:(!!draft||isNew&&rows.length>0)&&(()=>move(held?{number:held.code}:{}))}:{}),Refresh:()=>{setDraft(null);load()}}}>
   {data&&!shown&&<Message>{key?`${kind.one} ${key} does not exist.`:`There are no ${kind.title.toLowerCase()} yet.`}</Message>}
+  {table==='currencies'&&!isNew&&<div className="ho"><Rates/></div>}
   {shown&&<><Section title={kind.home} home><Fields>
     {table==='rules'?<><Text label="Tax rule" required limit={20} width={180} help="The code you put on a customer or supplier" value={shown.rule} onChange={isNew?rule=>set({rule:rule.toUpperCase()}):undefined}/><Text label="Tax level" required limit={20} width={180} help="The code you put on a product" value={shown.level} onChange={isNew?level=>set({level:level.toUpperCase()}):undefined}/>
      {may?<Choice label="Tax" required options={taxes.map(tax=>[tax.code,`${tax.code} ${tax.name}`])} value={shown.tax} onChange={tax=>set({tax})}/>:<Text label="Tax" value={shown.tax}/>}</>

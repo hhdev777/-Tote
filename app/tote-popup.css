@@ -32,6 +32,6 @@ dialog[class*="-row-popup"]::backdrop{background:var(--sp-shade)!important}
 .sx-crumbs .sp-crumb-menu :is(summary,a,button){box-sizing:border-box;display:flex;align-items:center;justify-content:flex-start;width:100%;min-height:33.5px;padding:4px 12px 4px 15px;color:var(--sx-ink);font:700 14px/21px var(--sx-title);text-align:left;text-decoration:none;overflow-wrap:anywhere;cursor:pointer}
 .sx-crumbs .sp-crumb-menu :is(a,button){padding-left:30px}
 .sx-crumbs .sp-crumb-menu button:disabled{color:#9ea2a2;cursor:default}
-.sx-crumbs .sp-crumb-menu :is(summary,a,button):is(:hover,:focus-visible):not(:disabled){background:#000c9c;color:#fff;outline:0}
+.sx-crumbs .sp-crumb-menu :is(summary,a,button):is(:hover,:focus-visible):not(:disabled){background:var(--sx-dark);color:#fff;outline:0}
 .sf .sx-crumbs .sp-crumb-menu svg{flex:none;width:11px;margin:0 6px 0 -2px;color:inherit}
 .sf .sx-crumbs .sp-crumb-menu details[open]>summary svg{transform:rotate(90deg)}

@@ -4,7 +4,7 @@ import {useMemo,useState,type ReactNode} from 'react';
 import {api,useLoad,useSession} from './api';
 import {BEFORE,change,COLORS,GREY,percent,short,useTip} from './charts';
 import {Mark,OWN} from './colours';
-import {crumbsOf} from './menu';
+import {crumbsOf,linksOf,useMenu} from './menu';
 import {Currency,useMoney} from './Money';
 import {Message,Page} from './parts';
 import Pick from './Pick';
@@ -46,8 +46,8 @@ export function PickBar({picks,setPicks,things,dims=['region','brand','category'
 }
 
 /** The parts of Executive, a tab for each. */
-export const VIEWS:[string,string][]=[['OVERVIEW','Overview'],['CEO','CEO table']];
-export function useViews(code:string){const {go}=useSession();return VIEWS.map(([to,label]):[string,boolean,()=>void]=>[label,to===code,()=>go(to)])}
+export const VIEWS:[string,string][]=[['OVERVIEW','Overview'],['TODAY','Today'],['MAP','Map'],['CEO','CEO table']];
+export function useViews(code:string){const {go}=useSession(),codes=new Set(linksOf(useMenu()).map(item=>item.code));return VIEWS.filter(([to])=>codes.has(to)).map(([to,label]):[string,boolean,()=>void]=>[label,to===code,()=>go(to)])}
 /** How the business is doing: this year or month so far against the same days a year before. */
 export default function Overview(){
  const {go,can,params}=useSession(),money=useMoney(),look=useLook(),[picks,setPicks]=useState<Filters>(()=>{try{return JSON.parse(params.get('picks')||'{}')}catch{return {}}}),things=useThings(['region','brand','category']),{x,picked,busy,error,load,when}=useExecutive(look.basis,picks,look.brands),[tip,tell]=useTip(),[open,setOpen]=useState<Look|null>(null),[stars,setStars]=useState(false);

@@ -11,3 +11,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 input,select{min-width:0;border:1px solid #ccd6db;border-radius:4px;background:white;height:27px;padding:2px 8px;color:#000000e6}
 input:read-only:not([type=checkbox]){background:#fff;border-color:#66849459;color:#666}
 button svg{flex-shrink:0}
+/* A list opens under its field (above it where there is no room), never over it. A phone keeps its own list. */
+@supports(appearance:base-select){@media(hover:hover) and (pointer:fine){
+ select,::picker(select){appearance:base-select!important}
+ select{display:inline-block;min-height:0;align-content:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer}
+ :is(.sf-box,.mo-box) select::picker-icon{display:none}
+ ::picker(select){box-sizing:border-box;max-width:min(480px,calc(100vw - 16px));min-height:calc-size(max-content,min(size,120px));max-height:calc-size(stretch,min(size,360px));margin:4px 0;position-try-order:normal;padding:4px 0;overflow:auto;border:1px solid #8b97b5;border-radius:8px;background:#fff;box-shadow:0 8px 24px #0003;color:#191919}
+ select option{min-height:30px;padding:4px 12px;gap:8px;color:#191919;font:400 14px/21px var(--sx-text);white-space:normal;overflow-wrap:anywhere}
+ select option:is(:hover,:focus-visible){background:var(--sx-tint);outline:0}
+ select option:checked{background:#ccd6db;font-weight:700}
+ select optgroup{padding:4px 0;color:#595959;font:700 13px/20px var(--sx-ui)}
+}}

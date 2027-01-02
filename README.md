@@ -76,7 +76,7 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Queries and follow-up (the same place, and this app's own): a question about an account, a document or a customer, to a person of that branch, with a
   day to answer by. It comes under their bell, they answer it there, and the list says who answered, who did not, since when, and how often they were
   reminded. Who may see journals asks and sees all queries of their branches; everyone else sees only their own (`lib/queries.ts`, `app/Queries.tsx`).
-- The pictures of the everyday work on the home page are drawn for Tote (`app/WorkIcons.tsx`), one for each function.
+- The pictures of the functions are drawn for Tote (`app/WorkIcons.tsx`): one for each function, the same on the home page, the pins and the bar.
 - Aged balances and open items show who owes what and since when. The income statement and the balance sheet come from the posted journals and the
   type of each account.
 - Balance by currency inquiry (`app/Balance.tsx`): every account by the currency of its entries, before the dates, in them and after them. Own
@@ -118,11 +118,11 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Period closing: month by month and in order. Nothing can be dated, posted or deleted in a closed period.
 - Conversion rates (Common data): a list of start dates and rates for each currency. A quote or order takes the latest rate that has
   started and keeps it, with everything that follows from it. A new rate never changes earlier documents or reports.
-- Home: sales of today and of the month, what customers owe and what is owed to suppliers, bank and cash, sales by day, what waits, the best
+- Today: sales of today and of the month, what customers owe and what is owed to suppliers, bank and cash, sales by day, what waits, the best
   products and customers, and the rates of today. Everyone sees only the figures they have access to.
-- Rates of today: typed in on the home page, or looked up with Get today's rate. That asks Frankfurter (https://frankfurter.dev, central bank
+- Rates of today: typed in under Conversion rates or in Today, or looked up with Get today's rate. That asks Frankfurter (https://frankfurter.dev, central bank
   rates) and fills them in; they count only once someone who may change rates has saved them. Only the names of the currencies are sent. The
-  currency switch (Home, Customer hub, CEO table, Margins) shows the figures at that
+  currency switch (Today, Customer hub, CEO table, Margins) shows the figures at that
   rate; it never changes a document.
 - Cards on Home and the dashboards are packed without empty places (`app/Packed.tsx`), so a card may stand a little earlier or later than its
   place in the order. While someone arranges them they stand in their exact order.
@@ -193,21 +193,21 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 
 ## Home, map and the executive screens
 
-- The bar at the left: Executive, Home, Map and each area the person may use. A press opens an area's functions, or pointing at it
+- The bar at the left: Home, Executive and each area the person may use. A press opens an area's functions, or pointing at it
   for a second. Arrange changes the order and hides what is not wanted, for that person only. On a phone it lies
   at the bottom with all of it, and slides sideways; All apps stays in sight. The favourites bar and the top bar are there as well, and
   the menu also opens one's own profile.
 - Every graph is drawn one way: columns side by side, lighter at the foot, the highest with its figure, the time before in grey or as a black mark,
   what is not over yet striped or dotted, and the names with their figures above. Fewer than four columns: the last 12 months are drawn.
 - The window behind a figure opens on the next thing not chosen yet: a brand picked in the filters, or the one brand of a product, is not opened again. Its tab is still there to press. Where everything was sold on one day, it goes straight to the invoices.
-- Executive is one place with two tabs: Overview and CEO table. One's own board of cards is under Reports, My board.
+- Executive is one place with its tabs: Overview, Today, Map and CEO table. Today is for the administrator, who owns the business. The dashboards of sales, purchasing, stock and accounting are for everyone else, by their access: an administrator has the same figures in Today. Who may see the map and not the overview has Map on the bar. One's own board of cards (My board) is off the menu (`off` in `lib/menu.json`); its address still opens it, and what was made there is kept.
 - Home opens on Manager: the everyday work as pictures (accounts, sales, purchasing), each with how much waits there, and the lists and
-  reports beside it. At its left are the pages of the home page: Manager, Today, and a list for everything that waits for its next step,
+  reports beside it. At its left are the pages of the home page: Manager, and a list for everything that waits for its next step,
   the oldest first, by the same rules as the dashboards (`waiting` in `lib/reports.ts`). It can be made wider or put away.
-- Pinned, at the top of Manager and Today: the essential functions of one's role (`lib/pins.json`), as far as the person may open them.
+- Pinned, at the top of Manager only: the functions of one's role that are not among the pictures under it (`lib/pins.json`), as far as the person may open them.
   Change pins adds, removes and moves them, for that person only; Back to standard returns to those of the role.
-- Today: the work of the company as a map, from the quote to the bank. A step without access is grey, with a lock. Under it are cards (sales of
-  30 months, by region, brand and category, best customers and products, what expires, what is under its minimum, customers who owe and bills as tables with numbers to watch, tax, rates, shortcuts).
+- Today, in Executive: Work in progress, the stages of sales, purchasing, stock and money with how much waits at each; a press opens it. Under it are cards (sales of
+  30 months, by region, brand and category, best customers and products, what expires, what is under its minimum, customers who owe and bills as tables with numbers to watch, tax, rates).
   Customise moves, removes and adds them, for that person only.
 - Customer map: each customer with a location, by city and then one by one, coloured by what it bought. Set the location in the customer's
   profile, or load a list of customer, latitude, longitude, area and sales rep (all of it is kept, or nothing).
@@ -215,6 +215,9 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   address of the computer, never customers or figures. For many users, their terms ask for a map service of one's own.
 - Executive board: cards one makes oneself (figures, columns, bars, line, ring, table, head to head, every comparison), over any period and
   against the day, week, month, quarter, season or year before.
+- The colour of the app: one of six (Teal to begin with), chosen by an administrator in the company profile, for everyone. The logo, the side menu, the bars, the
+  buttons and the heads of tables follow it (`app/theme.css`, `tones` in `lib/lists.json`). Printed papers keep their own colours, and a phone's own icon stays as it is.
+- A list opens under its field, never over it (`app/base.css`). A phone, and a browser that cannot do this, use their own list.
 - Colours: every region, category and brand has one of its own, kept with its record and the same on every screen, for everyone. A new one gets
   the next free colour; change it on its screen (Categories, Brands and sub brands, or Branches and warehouses for a region, which is the Region
   field of its branches). No two of a kind share one, and grey is only for "others" and "none". The list is `lib/colors.json`; `lib/colors.ts`
@@ -225,7 +228,7 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 
 ## Dashboards
 
-Sales, Purchasing, Stock and A/P-A/R accounting each open with a dashboard: the figures of the last 7 days, the month, the quarter or
+Sales, Purchasing, Stock and A/P-A/R accounting each have a dashboard, for everyone but the administrator: the figures of the last 7 days, the month, the quarter or
 the year against as many days before, what stands out, each step of the work with what waits, charts and short lists. Every part opens the
 function behind it. **Arrange** moves, widens, removes and adds parts, for that person only. Purchases and money count posted documents.
 A dashboard shows only what the person has access to.

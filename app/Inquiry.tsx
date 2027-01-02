@@ -38,7 +38,7 @@ export const NO_LOCAL='No local currency is set up. Add one under Conversion rat
 export const ledgerFields=(boot:Boot,type:string,local:string,change:(more:{type?:string;local?:string})=>void)=>({type:<Choice label="Ledger type" required must width={150} options={LEDGERS} value={type} onChange={type=>change({type})}/>,
  currency:type==='Analytical'&&currencies(boot).length>1?<Choice label="Ledger currency" must width={150} options={currencies(boot).map(code=>[code,code])} value={ledgerIn(boot,type,local)} onChange={local=>{keep(boot,local);change({local})}}/>:<Text label="Ledger currency" width={135} value={ledgerIn(boot,type,local)}/>});
 /** What the wide inquiries share: a window, the menu of a line, and criteria kept under a code. */
-type At<T>={line:T;top:number;left:number};
+type At<T>={line:T;top:number;left:number;/** The top and the right of the button that opened it. */over:number;beside:number};
 /** A window above the page, closed with Escape, the cross or a press beside it. */
 export function Window({title,buttons,wide,over,onClose,children}:{title:string;buttons?:ReactNode;/** Over the whole screen. */wide?:boolean;/** What opens above it, such as the menu of a line. */over?:ReactNode;onClose:()=>void;children:ReactNode}){
  const dialog=useRef<HTMLDialogElement>(null);useEffect(()=>{const before=document.activeElement as HTMLElement|null;dialog.current?.showModal();return()=>before?.focus()},[]);
@@ -48,13 +48,13 @@ export function Window({title,buttons,wide,over,onClose,children}:{title:string;
 export function useLineMenu<T>(){
  const [menu,setMenu]=useState<At<T>|null>(null);
  useEffect(()=>{if(!menu)return;const shut=()=>setMenu(null),key=(event:KeyboardEvent)=>{if(event.key==='Escape')shut()};addEventListener('pointerdown',shut);addEventListener('scroll',shut,true);addEventListener('keydown',key);return()=>{removeEventListener('pointerdown',shut);removeEventListener('scroll',shut,true);removeEventListener('keydown',key)}},[menu]);
- const act=(line:T,name:string)=><button type="button" aria-label={`Actions for ${name}`} aria-haspopup="menu" onPointerDown={event=>event.stopPropagation()} onClick={event=>{const box=event.currentTarget.getBoundingClientRect();setMenu(menu?.line===line?null:{line,top:box.bottom+2,left:Math.min(box.left,innerWidth-190)})}}><Menu size={14}/></button>;
+ const act=(line:T,name:string)=><button type="button" aria-label={`Actions for ${name}`} aria-haspopup="menu" onPointerDown={event=>event.stopPropagation()} onClick={event=>{const box=event.currentTarget.getBoundingClientRect();setMenu(menu?.line===line?null:{line,top:box.bottom+2,left:Math.min(box.left,innerWidth-190),over:box.top-2,beside:box.right+4})}}><Menu size={14}/></button>;
  return {menu,setMenu,act};
 }
-/** However many functions it has, all of them show: near the foot of the screen it moves up. */
+/** However many functions it has, all of them show, and never over the button that opened it: under it, else above it, else beside it. */
 export function LineMenu<T>({menu,items,close}:{menu:At<T>;items:[string,()=>void][];close:()=>void}){
- const box=useRef<HTMLDivElement>(null),[top,setTop]=useState(menu.top);useLayoutEffect(()=>{const now=box.current!;setTop(Math.max(8,Math.min(menu.top,innerHeight-now.offsetHeight-8)));now.querySelector('button')?.focus({preventScroll:true})},[menu,items.length]); // A page that scrolls closes the menu
- return <div ref={box} className="bb-menu" role="menu" style={{top,left:menu.left} as CSSProperties} onPointerDown={event=>event.stopPropagation()}>{items.map(([label,run])=><button type="button" role="menuitem" key={label} onClick={()=>{close();run()}}>{label}</button>)}</div>
+ const box=useRef<HTMLDivElement>(null),[place,setPlace]=useState<CSSProperties>({top:menu.top,left:menu.left});useLayoutEffect(()=>{const now=box.current!;const high=now.offsetHeight;setPlace(menu.top+high<=innerHeight-8?{top:menu.top,left:menu.left}:menu.over-high>=8?{top:menu.over-high,left:menu.left}:{top:Math.max(8,innerHeight-high-8),left:Math.min(menu.beside,innerWidth-now.offsetWidth-8)});now.querySelector('button')?.focus({preventScroll:true})},[menu,items.length]); // A page that scrolls closes the menu
+ return <div ref={box} className="bb-menu" role="menu" style={place} onPointerDown={event=>event.stopPropagation()}>{items.map(([label,run])=><button type="button" role="menuitem" key={label} onClick={()=>{close();run()}}>{label}</button>)}</div>
 }
 /** The criteria in a window. Memo keeps them under a code, for this person only, and Recall brings them back. */
 export function CriteriaWindow<C extends {[K in keyof C]:string}>({title,kept,of='',first,draft,onDraft,error,more,onOk,onClose,children}:{title:string;/** Other buttons, after OK. */more?:[string,()=>void][];/** Where the codes are kept. */kept:'memos'|'ledger'|'lists';/** Whose codes they are, where several inquiries share a place. */of?:string;first:C;draft:C;onDraft:(next:C)=>void;error:string;onOk:()=>void;onClose:()=>void;children:ReactNode}){

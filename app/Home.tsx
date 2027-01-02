@@ -1,61 +1,55 @@
 // © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {useState,type ReactNode} from 'react';
-import {amount,api,day,typed,useLoad,useSave,useSession} from './api';
+import {api,useLoad,useSession} from './api';
 import {change,DayColumns,said,useTip} from './charts';
 import Flow from './Flow';
-import {Best,Customers,Sales30,Shortcuts,type Tools,Vat} from './HomeCards';
+import {Best,Customers,Sales30,type Tools,Vat} from './HomeCards';
 import Legal from './Legal';
-import {useMenu} from './menu';
+import {crumbsOf,useMenu} from './menu';
 import {Currency,useMoney} from './Money';
 import {Part} from './Moves';
+import {useViews} from './Overview';
 import {Packed} from './Packed';
+import Rates from './Rates';
 import {Message,Page} from './parts';
 import {DebtTable,ExpiryTable,MinimumTable} from './Follow';
-import Pins from './Pins';
 import {Card,type Dim,Drill,type Look} from './sales';
 import {ArrowDown,ArrowUp,X} from './ToteIcons';
 import './home.css';
 
 type Row=Record<string,any>;
 const plural=(count:number,one:string,many:string)=>`${count} ${count===1?one:many}`;
-/** What waits, in words, and where it is done. */
-const TODO:Record<string,[string,string,string]>={'deliveries.create':['order to deliver','orders to deliver','ORDERS'],'deliveries.validate':['delivery to validate','deliveries to validate','DELIVERIES'],'invoices.create':['delivery to invoice','deliveries to invoice','DELIVERIES'],'invoices.post':['invoice to post','invoices to post','INVOICES'],'payments.post':['payment to post','payments to post','PAYMENTS'],'expenses.post':['expense to post','expenses to post','EXPENSES'],'registers.modify':['cash register open','cash registers open','CASH_REGISTERS']};
 type Cards={order?:string[];hidden?:string[]};
 type Part=[key:string,title:string,wide:boolean,draw:(at:Tools)=>ReactNode];
-/** The figures of the day, how the work goes and what waits: a page of the home page. Everyone sees only what they have access to. */
-export default function Home({sidebar}:{/** The pages to choose from. */sidebar:ReactNode}){
- const {boot,can,go,refresh}=useSession(),menu=useMenu(),{data,error,load}=useLoad<Row>('home'),money=useMoney(),[tip,tell]=useTip(),[heard,setHeard]=useState(''),[edit,setEdit]=useState<Record<string,string>|null>(null),[done,setDone]=useState(''),[cards,setCards]=useState<Cards>(boot.prefs?.cards||{}),[custom,setCustom]=useState(false),[held,setHeld]=useState(''),[look,setLook]=useState<Look|null>(null),[again,setAgain]=useState(0),{error:wrong,busy,save}=useSave();
+/** The figures of the day and the work that waits at each stage: a tab of Executive, for who owns the business. */
+export default function Home(){
+ const {boot,can,go,picked,refresh}=useSession(),menu=useMenu(),{data,error,load}=useLoad<Row>('home'),money=useMoney(),[tip,tell]=useTip(),[cards,setCards]=useState<Cards>(boot.prefs?.cards||{}),[custom,setCustom]=useState(false),[held,setHeld]=useState(''),[look,setLook]=useState<Look|null>(null),[again,setAgain]=useState(0),waits=useLoad<{counts:Record<string,number>}>('waiting',{list:'',at:picked.join()}),views=useViews('TODAY');
  const codes=new Set(menu.flatMap(area=>area.groups.flatMap(group=>group.columns.flat())).flatMap(item=>item.children||[item]).map(item=>item.code!)),open=(code:string,rest?:Record<string,string>)=>codes.has(code)?()=>go(code,rest):undefined;
  const tile=(label:string,value:string,note:ReactNode,run?:()=>void,bad?:boolean)=>{const inside=<><span>{label}</span><b title={`${money.show(value)} ${money.code}`}>{money.show(value)}</b><small className={bad?'cw-low':undefined}>{note||money.code}</small></>;return run?<button type="button" key={label} className="ho-tile" onClick={run}>{inside}</button>:<div key={label} className="ho-tile">{inside}</div>};
- const sales=data?.sales,now=data?.now,moved=sales?change(Number(sales.month),Number(sales.before)):null,tiles:ReactNode[]=[];
+ const sales=data?.sales,moved=sales?change(Number(sales.month),Number(sales.before)):null,tiles:ReactNode[]=[];
  if(sales)tiles.push(tile('Sales today',sales.today,plural(sales.count,'invoice','invoices'),open('DAILY')),tile('Sales this month',sales.month,moved===null?'Nothing in the same days last month':`${said(moved)} on the same days last month`,open('CEO')||open('INVOICE_LIST'),moved!==null&&moved<0));
  if(data?.receivable)tiles.push(tile('Customers owe',data.receivable.total,Number(data.receivable.overdue)>0?`${money.show(data.receivable.overdue)} overdue`:'Nothing overdue',open('AGED_CUSTOMERS'),Number(data.receivable.overdue)>0));
  if(data?.payable)tiles.push(tile('We owe suppliers',data.payable.total,Number(data.payable.overdue)>0?`${money.show(data.payable.overdue)} overdue`:'Nothing overdue',open('AGED_SUPPLIERS'),Number(data.payable.overdue)>0));
  if(data?.money){tiles.push(tile('In the bank',data.money.bank,'From the posted journals',open('ACCOUNT_INQUIRY',{account:boot.company!.bankAccount})));if(data.money.cash)tiles.push(tile('Cash',data.money.cash,'From the posted journals',open('CASHIERS')||open('ACCOUNT_INQUIRY',{account:boot.company!.cashAccount})))}
- const work:[string,string,boolean][]=data?[...(data.todo as Row[]).map((one):[string,string,boolean]=>[plural(one.count,TODO[one.does][0],TODO[one.does][1]),TODO[one.does][2],false]),...(now.branches?[[plural(now.branches,'branch order to send','branch orders to send'),'STOCK_TRANSFERS',false] as [string,string,boolean]]:[]),...(now.discounts?[[plural(now.discounts,'discount to approve','discounts to approve'),'DISCOUNTS',false] as [string,string,boolean]]:[]),...(now.expired?[[plural(now.expired,'batch has expired','batches have expired'),'EXPIRY',true] as [string,string,boolean]]:[]),...(now.expiring?[[`${plural(now.expiring,'batch expires','batches expire')} within ${data.days} days`,'EXPIRY',false] as [string,string,boolean]]:[]),...(now.short?[[plural(now.short,'item is below its minimum stock','items are below their minimum stock'),'MINIMUM',true] as [string,string,boolean]]:[])]:[];
  const days=data?Array.from({length:30},(_,at)=>{const date=new Date(data.date+'T12:00');date.setDate(date.getDate()-29+at);return date.toLocaleDateString('sv-SE')}):[],found=new Map<string,number>((sales?.days||[]).map((one:Row)=>[one.date,Number(one.net)/money.rate]));
- const may=can('currencies.modify'),rates=boot.rates||[],keep=()=>save(async()=>{for(const [currency,rate] of Object.entries(edit!))if(typed(rate)&&Number(typed(rate))!==Number(rates.find(one=>one.code===currency)?.rate||0))await api('rates.today',{currency,rate:typed(rate)});await refresh();setEdit(null);setHeard('');setDone('The rates of today are saved')});
- // Looks the rates up and fills them in. They count only once someone has checked and saved them
- const ask=()=>save(async()=>{setDone('');setHeard('');const got=await api('rates.look'),found=got.rates as {code:string;rate:string;date:string}[],dates=[...new Set(found.map(one=>day(one.date)))].join(', ');setEdit({...Object.fromEntries(rates.map(one=>[one.code,amount(one.rate,0)])),...edit,...Object.fromEntries(found.map(one=>[one.code,amount(one.rate,0)]))});setHeard([found.length?`Rates of ${dates} from ${got.from}. Compare them with your bank, then press Save for today.`:'',got.missing.length?`No rate was found for ${got.missing.join(', ')}. Type it in.`:''].filter(Boolean).join(' '))}),lookUp=<button type="button" className="sx-pill" disabled={busy} onClick={ask}>{busy?'Looking up…':"Get today's rate"}</button>;
  const figures=can('invoices.view')||can('ceo.view')||can('margins.view');
  // The parts of the page. Everyone puts them where they want them; only what someone may see is there
- const parts:Part[]=[['flow','How the work goes',true,at=><Card title="How the work goes" {...at}><Flow/></Card>],['todo','To do',false,at=><Card title="To do" {...at}>{work.length?<ul className="ho-list">{work.map(([label,code,bad])=>{const run=open(code);return <li key={label}>{run?<button type="button" className={bad?'cw-low':undefined} onClick={run}>{label}</button>:<span>{label}</span>}</li>})}</ul>:<p className="cw-note">Nothing waits for you.</p>}</Card>],['short','Shortcuts',false,at=><Shortcuts {...at}/>]];
+ const parts:Part[]=[['flow','Work in progress',true,at=><Card title="Work in progress" {...at}><Flow counts={waits.data?.counts||{}} todo={data?.todo||[]} now={data?.now} days={data?.days}/></Card>]];
  const follow=(key:string,title:string,table:ReactNode)=>parts.push([key,title,true,at=><Card title={title} tools={at.tools} wide>{table}</Card>]);
  if(can('stock.view')){follow('expiry','Expiry dates',<ExpiryTable/>);follow('low','Minimum stock',<MinimumTable/>)}if(can('credit.view')){follow('owed','Customers who owe',<DebtTable by="customer"/>);follow('bills','Bills to pay',<DebtTable by="supplier"/>)}
  if(figures)parts.push(['sales','Sales',true,at=><Sales30 {...at}/>]);
  if(figures)for(const [dim,title] of [['region','Sales by region'],['brand','Sales by brand'],['category','Sales by category'],['customer','Top customers'],['item','Top products']] as [Dim,string][])parts.push([dim,title,false,at=><Best dim={dim} title={title} {...at}/>]);
  if(can('customers.view'))parts.push(['customers','Customers',false,at=><Customers {...at}/>]);if(can('entries.view'))parts.push(['tax','Tax',false,at=><Vat {...at}/>]);
  if(sales)parts.push(['days','Sales of the last 30 days',true,at=><Card title="Sales of the last 30 days" note={`Before tax, less returns, in ${money.code}`} {...at}><DayColumns days={days} values={days.map(one=>found.get(one)||0)} tell={tell}/></Card>]);
- if(data?.rates)parts.push(['rates','Rates of today',false,at=><Card title="Rates of today" {...at} tools={at.tools||(may&&rates.length>0&&!edit?<button type="button" className="sx-pill" onClick={()=>{setDone('');setEdit(Object.fromEntries(rates.map(one=>[one.code,amount(one.rate,0)])))}}>Change</button>:undefined)}>{rates.length?<><div className="ho-rates">{rates.map(one=><div key={one.code}><span title={one.name}>{`1 ${one.code} =`}</span>{edit?<input inputMode="decimal" aria-label={`${boot.company!.currency} for 1 ${one.code}`} value={edit[one.code]} onChange={event=>setEdit({...edit,[one.code]:event.target.value})}/>:<b>{one.rate?amount(one.rate):'No rate'}</b>}<span>{boot.company!.currency}</span>{!edit&&one.from&&<small>{`Since ${day(one.from)}`}</small>}</div>)}</div>{may&&!edit&&<div className="cw-row">{lookUp}</div>}{edit&&<div className="cw-row"><button type="button" className="sx-pill cw-main" disabled={busy} onClick={keep}>Save for today</button>{lookUp}<button type="button" className="sx-pill" onClick={()=>{setEdit(null);setHeard('')}}>Cancel</button></div>}{edit&&heard&&<p className="cw-note ho-heard" role="status">{heard}</p>}</>:<p className="cw-note">No other currency is set up. {open('CURRENCIES')&&<button type="button" className="sx-pill" onClick={open('CURRENCIES')}>Conversion rates</button>}</p>}</Card>]);
+ if(data?.rates)parts.push(['rates','Rates of today',false,at=><Rates tools={at.tools} onSaved={load}/>]);
  const known=new Map(parts.map(part=>[part[0],part])),order=[...(cards.order||[]).filter(key=>known.has(key)),...parts.map(part=>part[0]).filter(key=>!cards.order?.includes(key))],shown=order.filter(key=>!cards.hidden?.includes(key)),away=order.filter(key=>cards.hidden?.includes(key));
  const keepCards=(next:Cards)=>{setCards(next);if(boot.prefs)boot.prefs.cards=next;api('prefs.save',{key:'cards',value:next}).catch(()=>{})},move=(key:string,onto:string)=>{if(key===onto||!onto)return;const next=order.filter(one=>one!==key),was=order.indexOf(key),at=next.indexOf(onto);next.splice(at+(was<=at?1:0),0,key);keepCards({...cards,order:next})};
  const tools=(key:string,title:string,at:number)=><div className="da-tools"><button type="button" aria-label={`Move ${title} earlier`} title="Earlier" disabled={!at} onClick={()=>move(key,shown[at-1])}><ArrowUp size={14}/></button><button type="button" aria-label={`Move ${title} later`} title="Later" disabled={at===shown.length-1} onClick={()=>move(key,shown[at+1])}><ArrowDown size={14}/></button><button type="button" aria-label={`Remove ${title}`} title="Remove" onClick={()=>keepCards({...cards,order,hidden:[...(cards.hidden||[]),key]})}><X size={14}/></button></div>;
- return <Page title="Today" sidebar={sidebar} error={error||wrong} notice={done||undefined} buttons={codes.size?[{label:custom?'Done':'Customise',main:custom,run:()=>setCustom(!custom)}]:[]} rail={{Refresh:()=>{setDone('');load();refresh();setAgain(again+1)}}}><div className="ho">
+ return <Page crumbs={crumbsOf('TODAY')} title="Executive" views={views} closes error={error||waits.error} buttons={codes.size?[{label:custom?'Done':'Customise',main:custom,run:()=>setCustom(!custom)}]:[]} rail={{Refresh:()=>{load();waits.load();refresh();setAgain(again+1)}}}><div className="ho">
   <div className="ho-top"><p>{`${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}. ${boot.user!.name}, ${boot.user!.role}.`}</p>{tiles.length>0&&<Currency/>}</div>
   {!codes.size&&<Message>You have no access yet. Ask an administrator.</Message>}
   {custom&&<div className="ho-card da-add"><header><h2>Customise your home page</h2><button type="button" className="sx-pill" onClick={()=>keepCards({})}>Back to standard</button></header><p className="cw-note">Drag a part to its place, or use its arrows. Only you see this arrangement.</p>{away.length>0&&<div className="cw-row">{away.map(key=><button type="button" className="sx-pill" key={key} onClick={()=>keepCards({...cards,hidden:cards.hidden!.filter(one=>one!==key)})}>{`Add ${known.get(key)![1]}`}</button>)}</div>}</div>}
-  <Pins/>
   {tiles.length>0&&<div className="ho-tiles">{tiles}</div>}
   {data&&codes.size>0&&<Packed className="ho-cards ho-home" off={custom} key={again}>{shown.map((key,at)=>{const [,title,wide,draw]=known.get(key)!;return <div key={key} className={wide?'ho-wide':undefined} draggable={custom} onDragStart={custom?()=>setHeld(key):undefined} onDragOver={custom?event=>event.preventDefault():undefined} onDrop={custom?event=>{event.preventDefault();if(held)move(held,key);setHeld('')}:undefined}><Part at={at}>{draw({tell,onOpen:setLook,...(custom?{tools:tools(key,title,at)}:{})})}</Part></div>})}</Packed>}
   <Legal/>{look&&<Drill look={look} tell={tell} onClose={()=>setLook(null)}/>}

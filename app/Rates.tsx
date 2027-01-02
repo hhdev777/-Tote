@@ -1,0 +1,16 @@
+// © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
+'use client';
+import {useState,type ReactNode} from 'react';
+import {amount,api,day,typed,useSave,useSession} from './api';
+import {Message} from './parts';
+import {Card} from './sales';
+import './home.css';
+
+/** What each other currency is worth today: looked up, compared, and saved by who may change the rates. */
+export default function Rates({tools,onSaved}:{tools?:ReactNode;onSaved?:()=>void}){
+ const {boot,can,go,refresh}=useSession(),[heard,setHeard]=useState(''),[edit,setEdit]=useState<Record<string,string>|null>(null),[done,setDone]=useState(''),{error,busy,save}=useSave(),may=can('currencies.modify'),rates=boot.rates||[];
+ const keep=()=>save(async()=>{for(const [currency,rate] of Object.entries(edit!))if(typed(rate)&&Number(typed(rate))!==Number(rates.find(one=>one.code===currency)?.rate||0))await api('rates.today',{currency,rate:typed(rate)});await refresh();setEdit(null);setHeard('');setDone('The rates of today are saved');onSaved?.()});
+ // Looks the rates up and fills them in. They count only once someone has checked and saved them
+ const ask=()=>save(async()=>{setDone('');setHeard('');const got=await api('rates.look'),found=got.rates as {code:string;rate:string;date:string}[],dates=[...new Set(found.map(one=>day(one.date)))].join(', ');setEdit({...Object.fromEntries(rates.map(one=>[one.code,amount(one.rate,0)])),...edit,...Object.fromEntries(found.map(one=>[one.code,amount(one.rate,0)]))});setHeard([found.length?`Rates of ${dates} from ${got.from}. Compare them with your bank, then press Save for today.`:'',got.missing.length?`No rate was found for ${got.missing.join(', ')}. Type it in.`:''].filter(Boolean).join(' '))}),lookUp=<button type="button" className="sx-pill" disabled={busy} onClick={ask}>{busy?'Looking up…':"Get today's rate"}</button>;
+ return <Card title="Rates of today" tools={tools||(may&&rates.length>0&&!edit?<button type="button" className="sx-pill" onClick={()=>{setDone('');setEdit(Object.fromEntries(rates.map(one=>[one.code,amount(one.rate,0)])))}}>Change</button>:undefined)}>{error&&<Message bad>{error}</Message>}{done&&<p className="cw-note" role="status">{done}</p>}{rates.length?<><div className="ho-rates">{rates.map(one=><div key={one.code}><span title={one.name}>{`1 ${one.code} =`}</span>{edit?<input inputMode="decimal" aria-label={`${boot.company!.currency} for 1 ${one.code}`} value={edit[one.code]} onChange={event=>setEdit({...edit,[one.code]:event.target.value})}/>:<b>{one.rate?amount(one.rate):'No rate'}</b>}<span>{boot.company!.currency}</span>{!edit&&one.from&&<small>{`Since ${day(one.from)}`}</small>}</div>)}</div>{may&&!edit&&<div className="cw-row">{lookUp}</div>}{edit&&<div className="cw-row"><button type="button" className="sx-pill cw-main" disabled={busy} onClick={keep}>Save for today</button>{lookUp}<button type="button" className="sx-pill" onClick={()=>{setEdit(null);setHeard('')}}>Cancel</button></div>}{edit&&heard&&<p className="cw-note ho-heard" role="status">{heard}</p>}</>:<p className="cw-note">No other currency is set up. {may&&<button type="button" className="sx-pill" onClick={()=>go('CURRENCIES')}>Conversion rates</button>}</p>}</Card>
+}

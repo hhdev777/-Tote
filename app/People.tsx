@@ -6,7 +6,7 @@ import {api,look,useLoad,useSave,useSession,type User} from './api';
 import {Passwords} from './CompanyForm';
 import Legal from './Legal';
 import {crumbsOf,linksOf,menuFor,useMenu} from './menu';
-import {Choice,Fields,Message,Page,Section,Table,Text,Tick} from './parts';
+import {Choice,Fields,Logo,Message,Page,Section,Table,Text,Tick} from './parts';
 import ToteSidebar from './ToteSidebar';
 
 export const ADMIN='Administrator';
@@ -15,7 +15,7 @@ const whole=menuFor(()=>true);
 const NEW:User={username:'',name:'',role:'',permissions:[],sites:[],active:true};
 
 /** The app's own name and logo. */
-const Brand=()=><img className="cw-tote" src="/assets/tote-logo.png" alt="Tote"/>;
+const Brand=()=><Logo className="cw-tote"/>;
 export function SignIn({ended}:{/** Why the link did not sign anyone in. */ended?:string}){
  const {boot,refresh}=useSession(),[username,setUsername]=useState(''),[password,setPassword]=useState(''),[remember,setRemember]=useState(false),{error,busy,save}=useSave();
  return <div className="sf cw cw-door"><form onSubmit={(event:FormEvent)=>{event.preventDefault();save(async()=>{await api('signin',{username,password,remember});await refresh()})}}>

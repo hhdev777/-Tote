@@ -118,6 +118,8 @@ function mailOf(given:Json):Json{
  if(on&&!from)no('Enter the email address the emails come from');if(on&&!copy.length&&!customers&&!people)no('Choose who gets the emails');if(copy.length>10)no('Enter at most 10 addresses');
  return {on,host,port:count(given.port||'587','Mail port',1,65535),security,user:words(given.user,'Mail user',200),from,copy:copy.join(', '),customers,people};
 }
+/** The colour of the app, for everyone in the company. */
+function toneOf(given:unknown):string{return given===undefined||given===''?lists.tones[0][0]:lists.tones.find(([key])=>key===given)?.[0]||no('Choose a colour from the list')}
 function companyOf(given:Json):Json{
  const country=words(given.country,'Country',2,true),currency=words(given.currency,'Currency',3,true),start=words(given.fiscalYearStart,'Fiscal year start',5,true);
  if(!COUNTRIES.has(country))no('Choose a country from the list');
@@ -129,7 +131,7 @@ function companyOf(given:Json):Json{
  for(const [key,name] of PREFIXES){const prefix=words(from[key]||(kinds[key]?.later?kinds[key].example:undefined),`${name} prefix`,5,true).toUpperCase();if(!/^[A-Z0-9]{1,5}$/.test(prefix))no(`${name} prefix can have 1 to 5 letters or digits`);prefixes[key]=prefix}
  if(new Set(Object.values(prefixes)).size!==PREFIXES.length)no('Every number prefix must be different');
  const account=(value:unknown,name:string)=>{const clean=words(value,name,20).toUpperCase();if(clean&&!ACCOUNT.test(clean))no(`${name} can have letters and digits only`);return clean};
- return {name:words(given.name,'Company name',80,true),legalName:words(given.legalName,'Legal name',120,true),logo:logoOf(given.logo),
+ return {name:words(given.name,'Company name',80,true),legalName:words(given.legalName,'Legal name',120,true),logo:logoOf(given.logo),tone:toneOf(given.tone),
   address:words(given.address,'Address',300),phone:phone(given.phone),email:mail(given.email),registrationNumber:words(given.registrationNumber,'Registration number',40),
   taxNumber:words(given.taxNumber,'Tax number',40),website:words(given.website,'Website',120),installPhone:phone(given.installPhone,'Phone for installation'),deliveryPhone:phone(given.deliveryPhone,'Phone for delivery'),supportPhone:phone(given.supportPhone,'Phone for complaints'),invoiceTerms:given.invoiceTerms===undefined?profile.invoiceTerms:words(given.invoiceTerms,'Text at the foot of invoices',1000),
   country,currency,fiscalYearStart:start,site,headOffice:words(given.headOffice,'Head office',5).toUpperCase(),siteName:words(given.siteName,'Site name',80,true),prefixes,expiryDays:count(given.expiryDays||'90','Days of warning before expiry',1,3650),
@@ -338,8 +340,8 @@ export class Request{
  }
  private boot():Json{
   if(!this.company)return {state:'setup'};
-  const {name,logo}=this.company;if(!this.user)return {state:'signin',company:{name,logo}};
-  const {currency,site,headOffice='',siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,supportPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart}=this.company,mine=this.mine();return {state:'ready',company:{name,logo,currency,site,headOffice,headOfficeName:this.record('sites',headOffice)?.name||'',siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,supportPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart},user:this.user,
+  const {name,logo}=this.company,tone=this.company.tone||lists.tones[0][0];if(!this.user)return {state:'signin',company:{name,logo,tone}};
+  const {currency,site,headOffice='',siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,supportPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart}=this.company,mine=this.mine();return {state:'ready',company:{name,logo,tone,currency,site,headOffice,headOfficeName:this.record('sites',headOffice)?.name||'',siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,supportPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart},user:this.user,
    colors:this.colors(mine),
    ...(this.can('entries.view')||this.can('accounts.view')?{accounts:Object.fromEntries(this.all('accounts').map(({code,name})=>[code,name]))}:{}), // Said when the mouse is over an account number
    sites:this.all('sites').filter(site=>mine.includes(site.code)).map(({code,name,region,active,address,phone})=>({code,name,region,active,address:address||'',phone:phone||''})),

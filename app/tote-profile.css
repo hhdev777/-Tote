@@ -2,8 +2,8 @@
 body{-webkit-font-smoothing: antialiased;text-rendering: optimizeLegibility;}
 .tote-bookmarks{height: 30px;display: flex;overflow-x: auto;scrollbar-width: none;background: #f1f3f6;white-space: nowrap;}
 .tote-bookmarks > :is(a,span,button){flex: 0 0 auto;padding: 0 14px;border: 0;border-radius: 0;background: none;color: #404040;font: 400 12px/30px OpenSans,sans-serif;text-decoration: none;}
-.tote-bookmarks > :is(a,button):hover{background: #e6e9fd;color: #0010d0;}
+.tote-bookmarks > :is(a,button):hover{background: var(--sx-tint);color: var(--sx-brand);}
 .tote-profile-row{height: 48px;display: flex;align-items: center;background: #fff;color: #191919;border-bottom: 1px solid #ccd6db;font: 400 13px/48px OpenSans,sans-serif;}
 .tote-profile-row > strong{flex: none;border-left: 1px solid #979797;padding: 0 12px 0 24px;font: 700 18px/24px OpenSans,sans-serif;letter-spacing: .8px;}
-.tote-profile-icon{flex: none;display: block;width: 56px;height: 48px;border: 0;border-radius: 0;padding: 0;background: none;color: #0010d0;text-align: center;font: 400 24px/48px OpenSans;font-feature-settings: "liga";white-space: nowrap;cursor: pointer;}
-.tote-profile-icon:hover{background: #e6e9fd;}
+.tote-profile-icon{flex: none;display: block;width: 56px;height: 48px;border: 0;border-radius: 0;padding: 0;background: none;color: var(--sx-brand);text-align: center;font: 400 24px/48px OpenSans;font-feature-settings: "liga";white-space: nowrap;cursor: pointer;}
+.tote-profile-icon:hover{background: var(--sx-tint);}
