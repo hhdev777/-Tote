@@ -48,7 +48,7 @@ CREDITS, KEPT = ("Free", "Controlled", "Blocked"), ("Asset", "Liability", "Equit
 OPENED = ["Bank transfer", "In the cash account"]
 METHODS = ("Cash", "Bank transfer", "Card", "POS1", "POS2", "POS3", "Cheque")  # How money is received or paid. Cash goes through the cash register of the person who takes it.
 LONG = 4000  # What a person's own choices on a screen may take
-PREFS = {**dict.fromkeys(("ceo", "sites", "home", "dash", "rail", "cards", "pins", "map", "exec", "learn", "ledgers"), LONG), "marks": 20000, "board": 20000, "memos": 20000, "ledger": 20000, "lists": 20000}  # What people set up for themselves, and how long it may be
+PREFS = {**dict.fromkeys(("ceo", "sites", "home", "dash", "rail", "cards", "pins", "map", "exec", "learn", "ledgers"), LONG), "tone": 20, "marks": 20000, "board": 20000, "memos": 20000, "ledger": 20000, "lists": 20000}  # What people set up for themselves, and how long it may be
 LISTED = 500
 COUNTED = 2000  # Lines on one stock count or price list
 
@@ -222,15 +222,6 @@ def mail_of(given):
     return {"on": on, "host": host, "port": count(given.get("port") or "587", "Mail port", 1, 65535), "security": security, "user": words(given.get("user"), "Mail user", 200), "from": sender, "copy": ", ".join(copy), "customers": customers, "people": people}
 
 
-def tone_of(value):
-    """The colour of the app, for everyone in the company."""
-    if value is None or value == "":
-        return LISTS["tones"][0][0]
-    if value not in [key for key, _ in LISTS["tones"]]:
-        raise Refused("Choose a colour from the list")
-    return value
-
-
 def company_of(given):
     country, currency = words(given.get("country"), "Country", 2, True), words(given.get("currency"), "Currency", 3, True)
     start = words(given.get("fiscalYearStart"), "Fiscal year start", 5, True)
@@ -261,7 +252,7 @@ def company_of(given):
 
     return {
         "name": words(given.get("name"), "Company name", 80, True), "legalName": words(given.get("legalName"), "Legal name", 120, True),
-        "logo": logo_of(given.get("logo")), "tone": tone_of(given.get("tone")), "address": words(given.get("address"), "Address", 300), "phone": phone(given.get("phone")),
+        "logo": logo_of(given.get("logo")), "address": words(given.get("address"), "Address", 300), "phone": phone(given.get("phone")),
         "email": mail(given.get("email")), "registrationNumber": words(given.get("registrationNumber"), "Registration number", 40),
         "taxNumber": words(given.get("taxNumber"), "Tax number", 40), "website": words(given.get("website"), "Website", 120), "installPhone": phone(given.get("installPhone"), "Phone for installation"),
         "deliveryPhone": phone(given.get("deliveryPhone"), "Phone for delivery"), "supportPhone": phone(given.get("supportPhone"), "Phone for complaints"), "invoiceTerms": words(given["invoiceTerms"], "Text at the foot of invoices", 1000) if "invoiceTerms" in given else INVOICE_TERMS, "country": country, "currency": currency, "fiscalYearStart": start, "site": site,
@@ -631,6 +622,8 @@ class Request:
             return self.make_link(r)
         if action == "links.stop":
             self.admin()
+            if whole(r.get("user")) and self.owner(r.get("user")) and not self.owner():
+                raise Refused("This is the account of the developer of Tote. Only the developer can change it", 403)
             self.stop_link(self.find(r.get("user"))["id"])
             return {}
         if action == "users.save":
@@ -768,7 +761,7 @@ class Request:
             raise Refused("Only an administrator can do this", 403)
 
     def owner(self, user=None):
-        """Whose Tote this is: the login the company was created with. Another administrator does not see the signs of copying or what the owner did, and changes nothing of that login."""
+        """Whose Tote this is: the login the company was created with. Nobody else sees the user log or the signs of copying, or changes anything of that login."""
         return bool(self.row("SELECT 1 AS n FROM users WHERE id = ? AND role = ? AND id = (SELECT MIN(id) FROM users)", self.user["id"] if user is None else user, ADMIN))
 
     def only_owner(self):
@@ -790,10 +783,9 @@ class Request:
         if not self.company:
             return {"state": "setup"}
         part = lambda *keys: {key: self.company[key] for key in keys}
-        tone = {"tone": self.company.get("tone") or LISTS["tones"][0][0]}
         if not self.user:
-            return {"state": "signin", "company": part("name", "logo") | tone}
-        return {"state": "ready", "company": part("name", "logo", "currency", "site", "siteName", "legalName", "address", "phone", "email", "registrationNumber", "taxNumber", "website", "installPhone", "deliveryPhone", "supportPhone", "invoiceTerms", "customerAccount", "supplierAccount", "bankAccount", "cashAccount", "expiryDays", "fiscalYearStart") | tone | {"headOffice": self.company.get("headOffice") or "", "headOfficeName": (self.record("sites", self.company.get("headOffice") or "") or {}).get("name", "")}, "user": self.user,
+            return {"state": "signin", "company": part("name", "logo")}
+        return {"state": "ready", "company": part("name", "logo", "currency", "site", "siteName", "legalName", "address", "phone", "email", "registrationNumber", "taxNumber", "website", "installPhone", "deliveryPhone", "supportPhone", "invoiceTerms", "customerAccount", "supplierAccount", "bankAccount", "cashAccount", "expiryDays", "fiscalYearStart") | {"headOffice": self.company.get("headOffice") or "", "headOfficeName": (self.record("sites", self.company.get("headOffice") or "") or {}).get("name", "")}, "user": self.user,
                 "sites": [{**{key: site[key] for key in ("code", "name", "region", "active")}, "address": site.get("address") or "", "phone": site.get("phone") or ""} for site in self.all("sites") if site["code"] in self.mine()],
                 "colors": self.colors(self.mine()),
                 **({"accounts": {row["code"]: row["name"] for row in self.all("accounts")}} if self.can("entries.view") or self.can("accounts.view") else {}),  # Said when the mouse is over an account number
@@ -855,7 +847,7 @@ class Request:
 
     def over_vpn(self, caller, username, what="Blocked a sign-in over a VPN"):
         """A sign-in or any other request over a VPN or datacenter is turned away, so nobody hides where they come from. The owner's own marked devices and this computer get through, and TOTE_VPN_OFF lifts it."""
-        if os.environ.get("TOTE_VPN_OFF") == "1" or caller["ip"] in ("127.0.0.1", "Unknown") or (caller.get("own") and self.row("SELECT 1 AS n FROM mine WHERE key = ?", digest(caller["own"]))) or not watch.datacenter(caller["ip"]):
+        if os.environ.get("TOTE_VPN_OFF") == "1" or caller["ip"] in ("127.0.0.1", "Unknown") or watch.marked(self, caller) or not watch.datacenter(caller["ip"]):
             return None
         watch.sign(self, caller, what, username)
         return 403, {"error": "Tote cannot be opened over a VPN or anonymiser. Turn it off and try again.", "vpn": True}, None
@@ -894,7 +886,7 @@ class Request:
             return {"user": self.find(self.write(given))}
         before = self.find(given["id"])
         if self.owner(before["id"]) and not self.owner():
-            raise Refused("This is the account of the owner. Only the owner can change it", 403)
+            raise Refused("This is the account of the developer of Tote. Only the developer can change it", 403)
         user = self.write(given, before["id"])
         after = self.find(user)
         if user == self.user["id"] and (not after["active"] or after["role"] != ADMIN):

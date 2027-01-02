@@ -70,7 +70,7 @@ async function flow(app,keys){
 
  // Order, delivery and return
  await go(app,'company.save',{company:company({currency:'EUR'})},400);
- await go(app,'company.save',{company:company({tone:'pink'})},400);assert.equal((await go(app,'boot')).company.tone,'teal');await go(app,'company.save',{company:company({tone:'navy'})});assert.equal((await go(app,'boot')).company.tone,'navy');await go(app,'company.save',{company:company()});assert.equal((await go(app,'boot')).company.tone,'teal');
+ await go(app,'prefs.save',{key:'tone',value:'navy'});assert.equal((await go(app,'boot')).prefs.tone,'navy');assert.equal((await go(app,'boot')).company.tone,undefined);await go(app,'prefs.save',{key:'tone',value:'x'.repeat(40)},400);await go(app,'prefs.save',{key:'tone',value:null}); // The colour is of the person, not of the company
  await create(Sales,'order',{first:'NONE',category:'Normal'},404);await deny(Warehouse,'create',{kind:'order',first:q.number});await create(Sales,'order',{first:q.number},400);await create(Sales,'order',{first:q.number,category:'Direct invoicing'},400);
  const o=await create(Sales,'order',{first:q.number,category:'Normal'});assert.equal(o.total,q.total);await create(Sales,'order',{first:q.number,category:'Normal'},400);await create(Sales,'quote',{number:q.number,...quote([line()])},400);await act(app,'delete','quote',q.number,400);
  const waiting=await go(Warehouse,'choices',{kind:'delivery'});assert.ok(!/price|total|amount|28\.7946/i.test(JSON.stringify(waiting)),'The warehouse sees no prices');
@@ -318,7 +318,7 @@ async function flow(app,keys){
  const still=app.other(app.cookie);await go(app,'signout',{});await go(still,'users.list',{},401);
 
  // Remember me: the cookie outlives the browser, and otherwise it does not
- for(const [remember,wanted] of [[true,/; Max-Age=2592000$/],[false,/SameSite=Strict$/],['yes',/SameSite=Strict$/]]){const {status,set}=await app.other().send('signin',{username:'admin',password:keys.admin,remember});assert.equal(status,200);assert.match(set,wanted);checks++}
+ for(const [remember,wanted] of [[true,/; Max-Age=2592000$/],[false,/SameSite=Strict$/],['yes',/SameSite=Strict$/]]){const {status,set}=await app.other().send('signin',{username:'admin',password:keys.admin,remember});assert.equal(status,200);assert.match(set.split(', ').find(one=>one.startsWith('tote_session=')),wanted);checks++}
 
  // Requests from elsewhere
  for(const headers of [{Origin:'http://example.com'},{'Content-Type':'text/plain'}]){assert.equal((await app.send('boot',{},headers)).status,403);checks++}

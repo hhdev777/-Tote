@@ -7,6 +7,8 @@ button,input,select,textarea{font:inherit}
 button{cursor:pointer;border:0;background:none;color:inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 button:disabled{opacity:.45;cursor:default}
 button:hover{background:#e6ebed}
+/* A name that opens something is a word in its line: nothing is painted behind it, the line itself lights up */
+:is(td,th,.cd-trail li) button:hover{background:none}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #ffbc19;outline-offset:2px}
 input,select{min-width:0;border:1px solid #ccd6db;border-radius:4px;background:white;height:27px;padding:2px 8px;color:#000000e6}
 input:read-only:not([type=checkbox]){background:#fff;border-color:#66849459;color:#666}

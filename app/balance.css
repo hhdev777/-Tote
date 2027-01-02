@@ -14,14 +14,14 @@
 .cw .bb-grid :is(th,td):nth-child(5){min-width:88px}
 .cw .bb-grid td:nth-child(-n+3){z-index:1;background:#fff}
 .cw .bb-grid tbody tr:nth-child(even) td:nth-child(-n+3){background:var(--sx-page)}
-.cw .bb-grid tbody tr:hover td:nth-child(-n+3){background:var(--sx-head)}
+.cw .bb-grid tbody tr:hover td:nth-child(-n+3){background:var(--sx-tint)}
 .cw .bb-grid th:nth-child(-n+3){z-index:2}
 @container sx-page (min-width:900px){
 .cw .bb-grid :is(th,td):nth-child(4){position:sticky;left:188px;box-sizing:border-box;width:220px;min-width:220px;max-width:220px}
 .cw .bb-grid :is(th,td):nth-child(5){position:sticky;left:408px;box-sizing:border-box;width:100px;min-width:100px;max-width:100px}
 .cw .bb-grid td:nth-child(-n+5){z-index:1;background:#fff}
 .cw .bb-grid tbody tr:nth-child(even) td:nth-child(-n+5){background:var(--sx-page)}
-.cw .bb-grid tbody tr:hover td:nth-child(-n+5){background:var(--sx-head)}
+.cw .bb-grid tbody tr:hover td:nth-child(-n+5){background:var(--sx-tint)}
 .cw .bb-grid th:nth-child(-n+5){z-index:2}}
 .bb-menu{position:fixed;z-index:70;box-sizing:border-box;width:180px;padding:6px;border:1px solid #cfd9df;border-radius:8px;background:#fff;box-shadow:0 8px 24px #0003}
 .application .bb-menu button{display:block;width:100%;min-height:34px;padding:7px 8px;border-radius:6px;color:#191919;font:400 14px/20px OpenSans,sans-serif;text-align:left}

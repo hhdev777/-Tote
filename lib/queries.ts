@@ -28,7 +28,7 @@ export const QUERIES:Record<string,(self:Request,r:Json)=>Json>={
  'queries.list'(self){
   const all=users(self),names=new Map(all.map(one=>[one.username,one.name])),sites=self.mine(),asks=self.can('entries.view'),found=self.rows('SELECT payload FROM queries ORDER BY id DESC').map(row=>JSON.parse(row.payload)).filter(q=>may(self,q));
   return {total:found.length,queries:found.slice(0,LISTED).map(q=>shown(self,q,names)),
-   people:asks?all.filter(one=>one.active&&one.id!==self.user!.id).map(one=>({username:one.username,name:one.name,role:one.role,sites:sites.filter(site=>works(one,site))})).filter(one=>one.sites.length):[]};
+   people:asks?all.filter(one=>one.active&&one.id!==self.user!.id).map(one=>({username:one.username,name:one.name,role:self.owner(one.id)?'Developer':one.role,sites:sites.filter(site=>works(one,site))})).filter(one=>one.sites.length):[]};
  },
  'queries.ask'(self,r){
   self.need('entries.view');const site=self.place(r),account=words(r.account,'Account',20).toUpperCase(),number=words(r.number,'Document',40).toUpperCase(),question=words(r.question,'Question',LONG,true),due=dateOf(r.due,'Answer by',true),to=users(self).find(one=>one.username===r.to);

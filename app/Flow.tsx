@@ -19,5 +19,5 @@ export default function Flow({counts,todo,now,days}:{/** How much waits in each 
  const seen=lanes.filter(([,stages])=>stages.length);
  if(!seen.length)return <p className="cw-note">No work waits for you.</p>;
  return <div className="fl">{seen.map(([name,stages])=>{const waits=stages.reduce((sum,one)=>sum+one.count,0);return <section key={name} className="fl-lane" aria-label={name}><h3>{name}<small>{waits?`${waits} waiting`:'Nothing waits'}</small></h3>
-  <div>{stages.map(one=><button type="button" key={one.name+one.does} className={'fl-step'+(one.count?one.bad?' fl-bad':' fl-on':'')} onClick={one.run}><WorkIcon code={one.code} size={24}/><span>{`${one.name} ${one.does}`}</span>{one.count?<b>{one.count}</b>:<Check size={16} role="img" aria-hidden={undefined} aria-label="None"/>}</button>)}</div></section>})}</div>
+  <div>{stages.map(one=><button type="button" key={one.name+one.does} className={'fl-step'+(one.count?one.bad?' fl-bad':' fl-on':'')} onClick={one.run}><WorkIcon code={one.code} size={26}/><span>{`${one.name} ${one.does}`}</span>{one.count?<b>{one.count}</b>:<Check size={16} role="img" aria-hidden={undefined} aria-label="None"/>}</button>)}</div></section>})}</div>
 }

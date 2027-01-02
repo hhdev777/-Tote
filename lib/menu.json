@@ -1007,7 +1007,7 @@
        "id": "f139",
        "label": "User log",
        "code": "USER_LOG",
-       "needs": "admin"
+       "needs": "owner"
       }
      ]
     ]

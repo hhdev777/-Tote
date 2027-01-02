@@ -69,7 +69,7 @@ def listed(self, r):
     everyone, sites = users(self), self.mine()
     names = {one["username"]: one["name"] for one in everyone}
     found = [q for q in (json.loads(row["payload"]) for row in self.rows("SELECT payload FROM queries ORDER BY id DESC")) if may(self, q)]
-    people = [{"username": one["username"], "name": one["name"], "role": one["role"], "sites": [site for site in sites if works(one, site)]} for one in everyone if one["active"] and one["id"] != self.user["id"]] if self.can("entries.view") else []
+    people = [{"username": one["username"], "name": one["name"], "role": "Developer" if self.owner(one["id"]) else one["role"], "sites": [site for site in sites if works(one, site)]} for one in everyone if one["active"] and one["id"] != self.user["id"]] if self.can("entries.view") else []
     return {"total": len(found), "queries": [shown(self, q, names) for q in found[:LISTED]], "people": [one for one in people if one["sites"]]}
 
 

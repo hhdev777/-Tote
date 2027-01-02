@@ -77,8 +77,10 @@ def datacenter(ip):
     import bisect
     at = bisect.bisect_right([r[0] for r in ranges], n) - 1
     return at >= 0 and n <= ranges[at][1]
+OWNER = "(SELECT username FROM users ORDER BY id LIMIT 1)"
 SAME, NEW, DAYS, FAST, LISTS, MOST = 90, 1800, 180, 300, 10, 5000
 TOOLS, SOURCE, DID, TOLD, SIGNS = re.compile(WATCH["tools"], re.I), re.compile(WATCH["source"], re.I), WATCH["did"], WATCH["told"], WATCH["signs"]
+ROBOT = re.compile(WATCH["robot"])
 NOBODY_THERE = {"ip": "127.0.0.1", "agent": ""}
 # What was done in a visit. Before the visit was kept with it: by the same person, from the same place, in that time
 OF = "(a.visit = v.id OR a.visit = 0 AND a.username = v.username AND a.ip = v.ip AND a.time BETWEEN v.started AND v.last)"
@@ -94,17 +96,27 @@ TABLES = (
 
 def upgrade(db):
     """Which visits are the owner's own, and which visit each thing was done in. Older databases get the columns the first time."""
-    def ready():
-        return db.execute("SELECT 1 FROM pragma_table_info('acts') WHERE name = 'visit'").fetchone()
+    def has(table, column):
+        return db.execute("SELECT 1 FROM pragma_table_info(?) WHERE name = ?", (table, column)).fetchone()
 
-    if ready():
+    if has("acts", "visit") and has("visits", "still"):
         return
     db.execute("BEGIN IMMEDIATE")
     try:
-        if not ready():
+        if not has("acts", "visit"):
             for one in ("visits ADD COLUMN own", "signs ADD COLUMN own", "acts ADD COLUMN own", "acts ADD COLUMN visit"):
                 db.execute(f"ALTER TABLE {one} INTEGER NOT NULL DEFAULT 0")
             db.execute("CREATE INDEX acts_visit ON acts (visit)")
+        if not has("visits", "still"):
+            for one in ("visits ADD COLUMN idle", "visits ADD COLUMN still", "mine ADD COLUMN auto"):
+                db.execute(f"ALTER TABLE {one} INTEGER NOT NULL DEFAULT 0")
+            # What was kept before is sorted too: the visits of Claude, and those of the owner's own login. A sign-in that was refused stays where it is
+            for visit, agent in [(row[0], row[1]) for row in db.execute("SELECT id, agent FROM visits").fetchall()]:
+                if ROBOT.search(agent):
+                    db.execute("UPDATE visits SET own = 2 WHERE id = ?", (visit,))
+                    db.execute("UPDATE acts SET own = 2 WHERE visit = ?", (visit,))
+            db.execute(f"UPDATE visits SET own = 1 WHERE own = 0 AND username = {OWNER}")
+            db.execute(f"UPDATE acts SET own = 1 WHERE own = 0 AND visit <> -1 AND username = {OWNER}")
         db.execute("COMMIT")
     except BaseException:
         db.execute("ROLLBACK")
@@ -115,9 +127,25 @@ def digest(key):
     return hashlib.sha256(key.encode()).hexdigest()
 
 
+def known(self, caller):
+    return bool(caller.get("own") and self.row("SELECT 1 FROM mine WHERE key = ?", digest(caller["own"])))
+
+
+def marked(self, caller):
+    """Whether the owner marked this device themselves. Only then is it let in over a VPN and left out of the signs of copying: a name that a browser gives itself, or someone with the owner's password, gets neither."""
+    return 1 if caller.get("own") and self.row("SELECT 1 FROM mine WHERE key = ? AND auto = 0", digest(caller["own"])) else 0
+
+
 def own(self, caller):
-    """Whether a request comes from a device the owner marked as their own."""
-    return 1 if caller.get("own") and self.row("SELECT 1 FROM mine WHERE key = ?", digest(caller["own"])) else 0
+    """Whose a request is: 2 Claude working for the owner, 1 the owner (their login, or a browser they signed in on with it), 0 everyone else."""
+    return 2 if ROBOT.search(caller["agent"]) else 1 if self.user and self.owner() or known(self, caller) else 0
+
+
+def remember(self, caller, auto):
+    """Gives a browser the mark by which it is known again."""
+    self.db.execute("DELETE FROM mine WHERE id NOT IN (SELECT id FROM mine ORDER BY auto, id DESC LIMIT 19)")
+    caller["own"] = self.own_key = secrets.token_hex(32)
+    self.db.execute("INSERT INTO mine (key,agent,name,made,auto) VALUES (?, ?, ?, ?, ?)", (digest(self.own_key), caller["agent"][:200], self.user["name"], self.now, auto))
 
 
 def place_of(ip):
@@ -169,7 +197,7 @@ def act(self, caller, did, thing="", detail="", who=None):
 
 def sign(self, caller, what, detail):
     """Keeps one line an hour for the same thing from the same place, with how often."""
-    name, ours = self.user["name"] if self.user else "", own(self, caller)
+    name, ours = self.user["name"] if self.user else "", marked(self, caller)
     same = self.row("SELECT id FROM signs WHERE what = ? AND ip = ? AND name = ? AND own = ? AND first > ?", what, caller["ip"], name, ours, self.now - 3600)
     if same:
         self.db.execute("UPDATE signs SET last = ?, detail = ?, count = count + 1 WHERE id = ?", (self.now, detail[:200], same["id"]))
@@ -181,11 +209,14 @@ def watched(self, r, body, session, caller):
     """After each request that went well: the time spent, and what was done."""
     self.session = session
     action, user, minute = str(r.get("action")), self.user, self.now // 60
+    if (action == "boot" or action.startswith("signin")) and self.owner() and not ROBOT.search(caller["agent"]) and not known(self, caller):
+        remember(self, caller, 1)
     last = self.row("SELECT * FROM visits WHERE session = ? AND ip = ? ORDER BY id DESC LIMIT 1", session, caller["ip"])
     if last and self.now - last["last"] < NEW:
         # The open page asks for news every 20 seconds. A longer silence is a closed or hidden page, and does not count
+        still = r.get("idle") is True
         gap, hits = self.now - last["last"], last["hits"] + 1 if last["minute"] == minute else 1
-        self.db.execute("UPDATE visits SET last = ?, seconds = seconds + ?, minute = ?, hits = ? WHERE id = ?", (self.now, 0 if r.get("idle") is True or gap > SAME else gap, minute, hits, last["id"]))
+        self.db.execute("UPDATE visits SET last = ?, seconds = seconds + ?, idle = idle + ?, still = ?, minute = ?, hits = ? WHERE id = ?", (self.now, 0 if still or gap > SAME else gap, gap if still and gap <= SAME else 0, int(still), minute, hits, last["id"]))
         if hits == FAST:
             sign(self, caller, "Reads faster than a person", f"{FAST} requests in a minute")
     else:
@@ -238,13 +269,14 @@ def mine(self, r, caller):
     if "stop" in r:
         self.db.execute("DELETE FROM mine WHERE id = ?", (number(r["stop"]),))
         return {"moved": 0}
-    if not own(self, caller):
-        self.db.execute("DELETE FROM mine WHERE id NOT IN (SELECT id FROM mine ORDER BY id DESC LIMIT 19)")
-        caller["own"] = self.own_key = secrets.token_hex(32)
-        self.db.execute("INSERT INTO mine (key,agent,name,made) VALUES (?, ?, ?, ?)", (digest(self.own_key), caller["agent"][:200], self.user["name"], self.now))
+    if known(self, caller):
+        self.db.execute("UPDATE mine SET auto = 0 WHERE key = ?", (digest(caller["own"]),))
+    else:
+        remember(self, caller, 0)
     before = self.rows("SELECT * FROM visits WHERE own = 0 AND ip = ? AND agent = ?", caller["ip"], caller["agent"][:200])
     for visit in before:
         whose(self, visit, 1)
+    self.db.execute("UPDATE signs SET own = 1 WHERE ip = ? AND agent = ?", (caller["ip"], caller["agent"][:200]))
     return {"moved": len(before)}
 
 
@@ -256,11 +288,8 @@ def set_visit(self, r):
     return {}
 
 
-OWNER = "(SELECT username FROM users ORDER BY id LIMIT 1)"
-
-
 def log(self, r, caller):
-    self.admin()
+    self.only_owner()
 
     def day(value, other):
         return value if isinstance(value, str) and re.fullmatch("[0-9]{4}-[0-9]{2}-[0-9]{2}", value) else other
@@ -271,14 +300,19 @@ def log(self, r, caller):
     def found(sql, *values):
         return [dict(row) for row in self.rows(sql, *values)]
 
-    owner = self.owner()  # What the owner did is for the owner
-    start, end, who, mine = day(r.get("from"), "0000-01-01"), day(r.get("to"), "9999-12-31"), text(r.get("user")), "(? = '' OR username = ?)" + ("" if r.get("mine") is True else " AND own = 0") + ("" if owner else f" AND own = 0 AND username <> {OWNER}")
+    whose = r.get("whose") if type(r.get("whose")) is int and r.get("whose") in (1, 2) else 0
+    start, end, who, mine = day(r.get("from"), "0000-01-01"), day(r.get("to"), "9999-12-31"), text(r.get("user")), "(? = '' OR username = ?)" + ("" if r.get("mine") is True else f" AND own = {whose}")
     visit, apart = number(r.get("visit")), "" if r.get("mine") is True else " AND own = 0"
-    return {"people": found(f"SELECT username, name, COUNT(*) AS visits, SUM(seconds) AS seconds, MAX(last) AS last, COUNT(DISTINCT ip) AS places FROM visits WHERE {within('started')} AND {mine} GROUP BY username ORDER BY seconds DESC, username", start, end, who, who),
-            "visits": found(f"SELECT id,username,name,ip,agent,started,last,seconds,own,(SELECT a.did FROM acts a WHERE {OF} AND a.did IN ('Signed in','Signed in with a link') ORDER BY a.id LIMIT 1) AS way,(SELECT count(*) FROM acts a WHERE {OF}) AS steps FROM visits v WHERE {within('started')} AND {mine} ORDER BY id DESC LIMIT 500", start, end, who, who),
-            "acts": found(f"SELECT a.id,a.time,a.username,a.name,a.ip,a.did,a.thing,a.detail FROM acts a, visits v WHERE v.id = ? AND {OF}{'' if owner else f' AND v.own = 0 AND v.username <> {OWNER}'} ORDER BY a.id LIMIT 1000", visit) if visit else found(f"SELECT id,time,username,name,ip,did,thing,detail FROM acts WHERE {within('time')} AND {mine} ORDER BY id DESC LIMIT 1000", start, end, who, who),
-            "signs": found(f"SELECT * FROM signs WHERE {within('last')}{apart} ORDER BY last DESC, id DESC LIMIT 200", start, end) if owner else [],
-            "devices": found("SELECT id,agent,name,made,key = ? AS this FROM mine ORDER BY id", digest(caller.get("own", ""))) if owner else []}
+    return {"people": found(f"SELECT username, name, COUNT(*) AS visits, SUM(seconds) AS seconds, SUM(idle) AS idle, COUNT(DISTINCT date(started,'unixepoch','localtime')) AS days, MAX(last) AS last, COUNT(DISTINCT ip) AS places FROM visits WHERE {within('started')} AND {mine} GROUP BY username ORDER BY seconds DESC, username", start, end, who, who),
+            "visits": found(f"SELECT id,username,name,ip,agent,started,last,seconds,idle,still,own,(SELECT a.did FROM acts a WHERE {OF} AND a.did IN ('Signed in','Signed in with a link') ORDER BY a.id LIMIT 1) AS way,(SELECT count(*) FROM acts a WHERE {OF}) AS steps FROM visits v WHERE {within('started')} AND {mine} ORDER BY id DESC LIMIT 500", start, end, who, who),
+            "acts": found(f"SELECT a.id,a.time,a.username,a.name,a.ip,a.did,a.thing,a.detail FROM acts a, visits v WHERE v.id = ? AND {OF} ORDER BY a.id LIMIT 1000", visit) if visit else found(f"SELECT id,time,username,name,ip,did,thing,detail FROM acts WHERE {within('time')} AND {mine} ORDER BY id DESC LIMIT 1000", start, end, who, who),
+            # How each one uses the app: day by day, the screens they open most, and when they were last in it, whatever the days asked for
+            "daily": found(f"SELECT username, date(started,'unixepoch','localtime') AS day, SUM(seconds) AS seconds, SUM(idle) AS idle FROM visits WHERE {within('started')} AND {mine} GROUP BY username, day ORDER BY day, username", start, end, who, who),
+            "screens": found(f"SELECT username, detail, COUNT(*) AS times FROM acts WHERE did = ? AND {within('time')} AND {mine} GROUP BY username, detail ORDER BY times DESC, detail, username", TOLD["screen"], start, end, who, who),
+            "seen": found(f"SELECT username, MAX(last) AS last, still FROM visits WHERE {mine} GROUP BY username ORDER BY username", who, who), "now": self.now,
+            "counts": found(f"SELECT own, COUNT(*) AS visits FROM visits WHERE {within('started')} AND (? = '' OR username = ?) GROUP BY own ORDER BY own", start, end, who, who),
+            "signs": found(f"SELECT * FROM signs WHERE {within('last')}{apart} ORDER BY last DESC, id DESC LIMIT 200", start, end),
+            "devices": found("SELECT id,agent,name,made,auto,key = ? AS this FROM mine ORDER BY id", digest(caller.get("own", "")))}
 
 
 def signs(self):

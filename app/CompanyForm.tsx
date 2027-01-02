@@ -4,7 +4,7 @@ import {useEffect,useState,type FormEvent} from 'react';
 import flow from '../lib/kinds.json';
 import lists from '../lib/lists.json';
 import profile from '../lib/profile.json';
-import {api,useLoad,useSave,useSession,wear,type Company} from './api';
+import {api,useLoad,useSave,useSession,type Company} from './api';
 import {crumbsOf} from './menu';
 import {Fields,Logo,Memo,Message,Page,Section,Choice,Table,Text,Tick} from './parts';
 
@@ -12,7 +12,7 @@ const PREFIXES:[string,string,string][]=[...Object.entries(flow.kinds).map(([key
 export const NEW:Company={name:'',legalName:'',logo:'',address:'',phone:'',email:'',registrationNumber:'',taxNumber:'',country:'',currency:'',fiscalYearStart:'',prefixes:Object.fromEntries(PREFIXES.map(([key,,example])=>[key,example])),...Object.fromEntries(ACCOUNTS.map(([key])=>[key,''])),...profile.company};
 type Branch={code:string;name:string;region:string};
 
-const TABS=['Colour','Contact','On invoices','Branches and money','Number prefixes','Accounts','Email'],MAIL={on:false,host:'',port:587,security:'STARTTLS',user:'',from:'',copy:'',customers:false,people:false};
+const TABS=['Contact','On invoices','Branches and money','Number prefixes','Accounts','Email'],MAIL={on:false,host:'',port:587,security:'STARTTLS',user:'',from:'',copy:'',customers:false,people:false};
 /** Shrinks the picture so it fits the profile. */
 async function picture(file:File):Promise<string>{
  const image=await createImageBitmap(file).catch(()=>{throw new Error('This file is not a picture that can be read')}),scale=Math.min(1,400/Math.max(image.width,image.height)),canvas=document.createElement('canvas');
@@ -21,10 +21,9 @@ async function picture(file:File):Promise<string>{
 }
 
 function CompanyFields({company,onChange,branches,onBranches}:{company:Company;onChange:(company:Company)=>void;/** Only while the company is made. */branches?:Branch[];onBranches?:(branches:Branch[])=>void}){
- const {boot}=useSession(),sites=boot.sites||[],tone=company.tone||'teal',put=(at:number,change:Partial<Branch>)=>onBranches!(branches!.map((one,i)=>i===at?{...one,...change}:one)),cell=(at:number,key:keyof Branch,label:string,limit:number)=><input className="cw-cell cw-words" aria-label={`${label} of branch ${at+1}`} required maxLength={limit} value={branches![at][key]} onChange={event=>put(at,{[key]:key==='code'?event.target.value.toUpperCase():event.target.value})}/>;
+ const {boot}=useSession(),sites=boot.sites||[],put=(at:number,change:Partial<Branch>)=>onBranches!(branches!.map((one,i)=>i===at?{...one,...change}:one)),cell=(at:number,key:keyof Branch,label:string,limit:number)=><input className="cw-cell cw-words" aria-label={`${label} of branch ${at+1}`} required maxLength={limit} value={branches![at][key]} onChange={event=>put(at,{[key]:key==='code'?event.target.value.toUpperCase():event.target.value})}/>;
  const post={...MAIL,...company.mail},mail=(more:object)=>onChange({...company,mail:{...post,...more}});
  const [problem,setProblem]=useState(''),set=(key:string)=>(value:unknown)=>onChange({...company,[key]:value}),at=(key:string)=>({value:company[key] as string,onChange:set(key)}),prefix=(key:string)=>(value:string)=>onChange({...company,prefixes:{...company.prefixes,[key]:value.toUpperCase()}});
- useEffect(()=>{wear(tone);return()=>wear(boot.company?.tone)},[tone,boot.company?.tone]);
  return <>
   <Section title="Company" home><Fields>
    <Text label="Company name" required limit={80} {...at('name')}/><Text label="Legal name" required limit={120} width={320} {...at('legalName')}/>
@@ -33,7 +32,6 @@ function CompanyFields({company,onChange,branches,onBranches}:{company:Company;o
     <label className="sx-pill">{company.logo?'Change logo':'Add logo'}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={async event=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;try{set('logo')(await picture(file));setProblem('')}catch(error){setProblem((error as Error).message)}}}/></label>
     {company.logo&&<button type="button" className="sx-pill" onClick={()=>set('logo')('')}>Remove logo</button>}</div>
   </Fields>{problem&&<Message bad>{problem}</Message>}</Section>
-  <Section title="Colour" note="For everyone in the company: the logo of Tote, the side menu, the bars, the buttons and the heads of tables. You see it at once; it counts when you save."><fieldset className="tn" aria-label="Colour">{(lists.tones as [string,string][]).map(([key,name])=><label key={key} data-tone={key}><input type="radio" name="tone" aria-label={name} checked={tone===key} onChange={()=>set('tone')(key)}/><i/><span>{name}</span></label>)}</fieldset></Section>
   <Section title="Contact"><Fields><Text label="Phone" type="tel" limit={40} {...at('phone')}/><Text label="Email" type="email" limit={120} {...at('email')}/><Choice label="Country" required options={lists.countries as [string,string][]} {...at('country')}/><Text label="Website" limit={120} {...at('website')}/><Memo label="Address" limit={300} {...at('address')}/></Fields></Section>
   <Section title="On invoices" note="Printed at the foot of invoices, credit memos and delivery notes. A phone that is empty is left out."><Fields><Text label="Phone for installation" type="tel" limit={40} {...at('installPhone')}/><Text label="Phone for delivery" type="tel" limit={40} {...at('deliveryPhone')}/><Text label="Phone for complaints" type="tel" limit={40} {...at('supportPhone')}/><Memo label="Text at the foot of invoices" limit={1000} {...at('invoiceTerms')}/></Fields></Section>
   <Section title="Branches and money" note={branches?'Each branch has its own warehouse, stock, document numbers and people. The first one is the main branch. You can add more later.':undefined}>

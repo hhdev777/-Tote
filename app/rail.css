@@ -1,5 +1,5 @@
 /* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
-.ra{display:flex;flex:0 0 74px;flex-direction:column;align-items:stretch;gap:2px;width:74px;height:calc(100dvh - var(--tote-header-height));padding:8px 0;overflow:auto;scrollbar-width:thin;border-right:1px solid #dce2e5;background:#fff}
+.ra{display:flex;flex:0 0 74px;flex-direction:column;align-items:stretch;gap:2px;width:74px;height:calc(100dvh - var(--tote-header-height));padding:8px 0;overflow:auto;scrollbar-width:none;border-right:1px solid #dce2e5;background:#fff}
 .ra hr{flex:none;width:36px;margin:6px auto;border:0;border-top:1px solid #dce2e5}
 .ra-tile{display:grid;flex:none;justify-items:center;gap:2px;min-width:0;padding:4px 2px;color:#404040;font:400 11px/14px OpenSans,sans-serif;text-align:center}
 .ra-tile i{display:grid;place-items:center;width:42px;height:38px;border-radius:12px}
@@ -17,12 +17,15 @@
 .ra-groups section{break-inside:avoid}
 .ra-fly [role=menuitem]{display:block;width:100%;min-height:32px;padding:6px 8px;border-radius:6px;color:#191919;font:inherit;text-align:left;overflow-wrap:anywhere}
 .ra-fly [role=menuitem]:is(:hover,:focus-visible,[aria-current]){background:var(--sx-tint);color:var(--sx-brand)}
-.ra-own{width:300px}
-.ra-own>div{display:flex;align-items:center;gap:4px}
-.ra-own label{display:flex;flex:1;align-items:center;gap:8px;min-width:0;min-height:34px;padding:0 8px}
-.ra-own>div button{display:grid;place-items:center;width:28px;height:28px;border-radius:6px;color:var(--sx-brand)}
-.ra-own>div button:disabled{opacity:.3}
-.ra-own select{box-sizing:border-box;width:calc(100% - 16px);min-height:36px;margin:8px 8px 0;padding:0 8px;border:1px solid #668494;border-radius:4px;background:#fff;font:inherit}
+.ra-own{width:380px}
+.ra-rows{display:grid;gap:4px;margin:0 0 4px}
+.ra-row{display:flex;align-items:center;gap:8px;min-width:0;min-height:44px;padding:2px 10px 2px 4px;border-radius:12px;background:#fff;box-shadow:0 0 0 1px #0000000f;cursor:grab;user-select:none}
+.ra-row>svg{flex:none}
+.ra-row>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.ra-none>:is(svg,span){opacity:.55}
+.ra-drop{display:grid;flex:none;place-items:center;width:28px;height:28px;border-radius:50%;color:#595959}
+.ra-drop:hover{background:#fbe9e9;color:#b3261e}
+.ra-own .dg-add{margin:0 8px}
 .ra-own footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .ra-own footer .sx-pill{min-height:32px;padding:0 14px;border:1px solid var(--sx-brand);border-radius:16px;color:var(--sx-brand);font-weight:700}
 .ra-own footer .cw-main{background:var(--sx-brand);color:#fff}

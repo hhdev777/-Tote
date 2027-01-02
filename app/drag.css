@@ -1,0 +1,23 @@
+/* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
+/* Arranging by dragging: what moves, its switch, and what can be added */
+[data-held]{z-index:5;position:relative;box-shadow:0 12px 32px #0003!important;cursor:grabbing;scale:1.02}
+.dg-grip{display:grid;flex:none;place-items:center;width:28px;height:32px;border:0;border-radius:8px;background:none;color:#737373;cursor:grab;touch-action:none}
+.dg-grip:hover{background:var(--sx-tint);color:var(--sx-brand)}
+[data-held] .dg-grip{cursor:grabbing}
+input.dg-switch{flex:none;position:relative;appearance:none;width:38px;height:22px;min-height:0;margin:0;padding:0;border:0;border-radius:11px;background:#8a949b;cursor:pointer;transition:background .15s}
+input.dg-switch::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:translate .15s}
+input.dg-switch:checked{background:var(--sx-brand)}
+input.dg-switch:checked::after{translate:16px 0}
+.dg-add{min-width:0}
+.dg-find{display:flex;align-items:center;gap:8px;min-width:0;height:40px;padding:0 12px;border-radius:12px;background:#f1f3f6;color:#595959}
+.dg-find:focus-within{outline:2px solid var(--sx-brand);outline-offset:-1px;background:#fff}
+.dg-find svg{flex:none}
+.dg-find input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0!important;background:none;color:#191919;font:400 14px/20px var(--sx-text)}
+.dg-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:2px;max-height:216px;margin-top:6px;overflow:auto}
+.dg-list button{display:flex;align-items:center;gap:10px;min-width:0;min-height:42px;padding:4px 10px;border:0;border-radius:10px;background:none;color:#191919;font:400 14px/18px var(--sx-text);text-align:left;cursor:pointer}
+.dg-list button:is(:hover,:focus-visible){background:var(--sx-tint)}
+.dg-list button>svg{flex:none}
+.dg-list button>svg:last-child{color:var(--sx-brand)}
+.dg-list span{flex:1;min-width:0;overflow-wrap:anywhere}
+.dg-list small{display:block;color:#595959;font-size:12px;line-height:16px}
+.dg-list p{margin:0;padding:12px;color:#595959}

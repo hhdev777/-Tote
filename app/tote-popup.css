@@ -2,7 +2,7 @@
 :root{--sp-shade:rgba(0,0,0,.3);--sp-shadow:0 10px 20px rgba(0,20,30,.2),0 20px 40px rgba(0,20,30,.1)}
 .tote-information-message{position:fixed;inset:10vh 0 auto;margin:0 auto;padding:0;width:540px;max-width:calc(100vw - 24px);max-height:80dvh;box-sizing:border-box;border:0;border-radius:16px;background:var(--sx-page);color:var(--sx-ink);box-shadow:var(--sp-shadow);overflow:auto}
 .tote-information-message::backdrop{background:var(--sp-shade)}
-.tote-information-message>header{position:relative;box-sizing:border-box;min-height:65px;padding:20px 64px;border-bottom:1px solid var(--sx-head)}
+.tote-information-message>header{position:relative;box-sizing:border-box;min-height:65px;padding:20px 64px;border-bottom:1px solid #ccd6db}
 .tote-information-message>header h2{margin:0;font:700 20px/24px var(--sx-title)!important;overflow-wrap:anywhere}
 .tote-information-message-icon{position:absolute;left:24px;top:20px;color:#0060a7}
 .tote-information-message-error .tote-information-message-icon{color:var(--sx-error)}

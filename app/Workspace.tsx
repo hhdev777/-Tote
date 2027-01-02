@@ -3,7 +3,7 @@
 import {useCallback,useEffect,useMemo,useState,type ReactNode} from 'react';
 import Alerts from './Alerts';
 import {forget} from './device';
-import {api,look as lookAt,looking,pickSites,SessionContext,stopLooking,wear,type Boot} from './api';
+import {roleOf,api,look as lookAt,looking,pickSites,SessionContext,stopLooking,wear,type Boot} from './api';
 import Bank from './Bank';
 import AccountInquiry from './Account';
 import BalanceInquiry from './Balance';
@@ -63,8 +63,8 @@ export default function Workspace(){
  const go=useCallback((code:string,rest:Record<string,string>={},down=code!==(query().get('screen')||'HOME')&&code!=='HOME'&&Object.keys(rest).length>0)=>{const held=Number(history.state?.down)||0,steps=down?1:held&&code===query().get('screen')?held+1:0; // Opened with something to show is opened from a line; the menus open a page alone
   const next=new URLSearchParams({...(code==='HOME'?{}:{screen:code}),...rest});history.pushState(steps?{down:steps}:null,'',next.size?'?'+next:'/');setParams(next);setNav(false);},[]);
  const user=boot?.user,admin=user?.role===ADMIN,can=useCallback((permission:string)=>admin||!!user?.permissions.includes(permission),[admin,user]);
- const all=useMemo(()=>menuFor(item=>!(item.staff&&admin)&&(item.needs==='everyone'&&!!user?.permissions.length||(item.needs==='admin'?admin:item.needs!.split('|').some(can)))),[admin,can]),menu=useMemo(()=>{const mine=new Set(linksOf(all).map(item=>item.id));return menuFor(item=>!item.off&&mine.has(item.id))},[all]),links=useMemo(()=>linksOf(menu),[menu]);
- useEffect(()=>wear(boot?.company?.tone),[boot]);
+ const all=useMemo(()=>menuFor(item=>!(item.staff&&admin)&&(item.needs==='everyone'&&!!user?.permissions.length||(item.needs==='owner'?boot?.owner===true:item.needs==='admin'?admin:item.needs!.split('|').some(can)))),[admin,can,boot?.owner]),menu=useMemo(()=>{const mine=new Set(linksOf(all).map(item=>item.id));return menuFor(item=>!item.off&&mine.has(item.id))},[all]),links=useMemo(()=>linksOf(menu),[menu]);
+ useEffect(()=>wear(boot?.prefs?.tone),[boot]);
  useEffect(()=>{if(boot?.company?.name)document.title=`${boot.company.name} - Tote`},[boot]);
  if(!boot)return <div className="application">{failed&&<Message bad>{failed} <button type="button" className="sx-pill" onClick={refresh}>Try again</button></Message>}</div>;
  const asked=params.get('screen')||'HOME',code=asked==='BRIEF'?'OVERVIEW':asked==='HOME'&&params.get('page')==='today'&&links.some(item=>item.code==='TODAY')?'TODAY':asked/* The weekly brief is in the overview; its old links still open */,link=linksOf(all).find(item=>item.code===code),kind=Object.keys(DOCUMENTS).find(key=>DOCUMENTS[key].code===code),table=TABLES[code];
@@ -79,7 +79,7 @@ export default function Workspace(){
    <Toolbar code={code} go={go}/>
    <header className="tote-profile-row cw-bar"><button type="button" className="cw-brand" title={boot.company!.name} onClick={()=>go('HOME')}><Logo/><b>{boot.company!.name}</b></button>
     {!admin&&boot.sites!.length>1&&<Pick className="cw-sites" label="Branch" all="All branches" options={boot.sites!.map(site=>({value:site.code,label:`${site.name} (${site.code})`}))} picked={picked} onPick={choose}/>}
-    <button type="button" className="cw-who" title={`${user!.name}, ${user!.username}, ${user!.role}: your profile`} onClick={()=>go('PROFILE')}><b>{user!.name}</b><small>{boot.looking&&'Viewing: '}{user!.username} · {user!.role}</small></button>
+    <button type="button" className="cw-who" title={`${user!.name}, ${user!.username}, ${roleOf(user!,boot.owner)}: your profile`} onClick={()=>go('PROFILE')}><b>{user!.name}</b><small>{boot.looking&&'Viewing: '}{user!.username} · {roleOf(user!,boot.owner)}</small></button>
     {/* One signs out in the profile. Without any function there is no menu, so on a phone no way to it */}
     {(boot.looking||!links.length)&&<button type="button" className={'cw-word'+(boot.looking?' cw-stop':'')} onClick={leave}>{boot.looking?'Stop viewing':'Sign out'}</button>}
     <StarMenu code={code} go={go}/><Alerts/>{boot.state==='ready'&&<Learn key={user!.id} code={code}/>}

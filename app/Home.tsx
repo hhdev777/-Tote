@@ -1,7 +1,7 @@
 // © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {useState,type ReactNode} from 'react';
-import {api,useLoad,useSession} from './api';
+import {roleOf,api,useLoad,useSession} from './api';
 import {change,DayColumns,said,useTip} from './charts';
 import Flow from './Flow';
 import {Best,Customers,Sales30,type Tools,Vat} from './HomeCards';
@@ -47,7 +47,7 @@ export default function Home(){
  const keepCards=(next:Cards)=>{setCards(next);if(boot.prefs)boot.prefs.cards=next;api('prefs.save',{key:'cards',value:next}).catch(()=>{})},move=(key:string,onto:string)=>{if(key===onto||!onto)return;const next=order.filter(one=>one!==key),was=order.indexOf(key),at=next.indexOf(onto);next.splice(at+(was<=at?1:0),0,key);keepCards({...cards,order:next})};
  const tools=(key:string,title:string,at:number)=><div className="da-tools"><button type="button" aria-label={`Move ${title} earlier`} title="Earlier" disabled={!at} onClick={()=>move(key,shown[at-1])}><ArrowUp size={14}/></button><button type="button" aria-label={`Move ${title} later`} title="Later" disabled={at===shown.length-1} onClick={()=>move(key,shown[at+1])}><ArrowDown size={14}/></button><button type="button" aria-label={`Remove ${title}`} title="Remove" onClick={()=>keepCards({...cards,order,hidden:[...(cards.hidden||[]),key]})}><X size={14}/></button></div>;
  return <Page crumbs={crumbsOf('TODAY')} title="Executive" views={views} closes error={error||waits.error} buttons={codes.size?[{label:custom?'Done':'Customise',main:custom,run:()=>setCustom(!custom)}]:[]} rail={{Refresh:()=>{load();waits.load();refresh();setAgain(again+1)}}}><div className="ho">
-  <div className="ho-top"><p>{`${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}. ${boot.user!.name}, ${boot.user!.role}.`}</p>{tiles.length>0&&<Currency/>}</div>
+  <div className="ho-top"><p>{`${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}. ${boot.user!.name}, ${roleOf(boot.user!,boot.owner)}.`}</p>{tiles.length>0&&<Currency/>}</div>
   {!codes.size&&<Message>You have no access yet. Ask an administrator.</Message>}
   {custom&&<div className="ho-card da-add"><header><h2>Customise your home page</h2><button type="button" className="sx-pill" onClick={()=>keepCards({})}>Back to standard</button></header><p className="cw-note">Drag a part to its place, or use its arrows. Only you see this arrangement.</p>{away.length>0&&<div className="cw-row">{away.map(key=><button type="button" className="sx-pill" key={key} onClick={()=>keepCards({...cards,hidden:cards.hidden!.filter(one=>one!==key)})}>{`Add ${known.get(key)![1]}`}</button>)}</div>}</div>}
   {tiles.length>0&&<div className="ho-tiles">{tiles}</div>}

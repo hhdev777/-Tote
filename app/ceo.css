@@ -62,7 +62,9 @@
 .ct-legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0}
 .ct-legend :is(button,span):not(span span){display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;min-height:24px;border-radius:4px;font:400 13px/18px OpenSans,sans-serif;text-align:left}
 .ct-legend button{padding:0 6px}
-.ct-legend button[aria-pressed=true]{background:var(--sx-tint)}
+.cw .ct-legend button:is(:hover,[aria-pressed=true]){background:none}
+.ct-legend button:hover>span{color:var(--sx-brand);text-decoration:underline}
+.ct-legend button[aria-pressed=true]{color:var(--sx-brand);font-weight:700}
 .ct-legend button>span{min-width:0;overflow-wrap:anywhere}
 .ct-key{flex:none;width:14px;height:3px;border-radius:2px}
 .ct-box,.ct-dot{flex:none;width:10px;height:10px;border-radius:3px}
@@ -80,7 +82,9 @@
 .ct-row s{display:block;height:8px;border-radius:8px}
 .ct-row s:only-child,.sa-meter s,.ho-bars s{background-image:linear-gradient(to right,#ffffff4d,#fff0)!important}
 .ct-row s:not(:last-child){border-radius:0}
-.ct-row[aria-pressed=true]{background:var(--sx-tint)}
+.cw .ct-row:is(:hover,[aria-pressed=true]){background:none}
+.ct-row:hover>span{color:var(--sx-brand);text-decoration:underline}
+.ct-row[aria-pressed=true]>span{color:var(--sx-brand);font-weight:700}
 /* One line for each: name, bar, sales and share under one another */
 @container (min-width:340px){.ct-bars .ct-row{grid-template-columns:10px minmax(0,min(36%,240px)) minmax(0,1fr) 56px 42px}.ct-bars .ct-row:not(:has(em)){grid-template-columns:10px minmax(0,min(36%,240px)) minmax(0,1fr) 56px}.ct-bars .ct-row>*{grid-row:1}.ct-bars .ct-row b{grid-column:4}.ct-bars .ct-row em{grid-column:5}.ct-bars .ct-row u{grid-column:3}}
 .ct-open{display:grid;place-items:center;flex:none;width:28px;border-radius:4px;color:var(--sx-brand);font-size:20px}
@@ -112,7 +116,9 @@
 .cw :is(.ceo-grid,.cd-grid){max-height:70vh}
 .cw :is(.ceo-grid,.cd-grid) :is(th,td):first-child{position:sticky;left:0;z-index:1;max-width:240px;background:#fff}
 .cw :is(.ceo-grid,.cd-grid) td:first-child button{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
-.cw :is(.ceo-grid,.cd-grid) th:first-child{z-index:3;background:var(--sx-deep)}
+.cw :is(.ceo-grid,.cd-grid) tbody tr:nth-child(even)>td:first-child{background:var(--sx-page)}
+.cw :is(.ceo-grid,.cd-grid) tbody tr:hover>td:first-child{background:var(--sx-tint)}
+.cw :is(.ceo-grid,.cd-grid) th:first-child{z-index:3;background:var(--sx-head)}
 .cw :is(.ceo-grid,.cd-grid) th.sx-number button{text-align:right;padding:0}
 .cw :is(.ceo-grid,.cd-grid) tfoot td{position:sticky;bottom:0;z-index:2;border-top:1px solid #99adb7;background:#eef0f2;font-weight:700}
 .cw :is(.ceo-grid,.cd-grid) tfoot td:first-child{z-index:3;background:#eef0f2}

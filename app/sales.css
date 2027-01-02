@@ -21,7 +21,8 @@
 .sa-table{min-width:0;overflow-x:auto;border:1px solid var(--sx-edge);border-radius:8px;background:#fff;container-type:inline-size}
 .cw .sa-table table{width:100%;border-collapse:collapse;font:400 13px/18px var(--sx-ui)}
 .cw .sa-table :is(td,th){min-width:0;padding:7px 6px;border-top:1px solid #d5dbe7;background:none;text-align:left;vertical-align:middle;white-space:nowrap;font:400 13px/18px var(--sx-ui)!important}
-.cw .sa-table thead th{border:0;background:var(--sx-deep);color:#fff}
+.cw .sa-table thead th{border:0;background:var(--sx-head);color:var(--sx-dark)}
+.cw .sa-table tbody tr:hover{background:var(--sx-tint)}
 .cw .sa-table thead button{color:inherit;font:inherit;text-align:inherit}
 .cw .sa-table thead button:hover{text-decoration:underline}
 .sa-table th[aria-sort]{text-decoration:underline}

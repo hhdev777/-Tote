@@ -59,5 +59,7 @@ export function saveCsv(name:string,rows:string[][]){
  const cell=(value:string)=>`"${/^[=+@\t\r-]/.test(value)&&!/^-?[\d.,]+$/.test(value)?"'":''}${value.replaceAll('"','""')}"`,url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(row=>row.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');
  note('download',name);link.href=url;link.download=name+'.csv';link.click();URL.revokeObjectURL(url);
 }
-/** Puts the colour the company chose on the page. */
-export const wear=(tone='teal')=>{document.documentElement.dataset.tone=tone;document.querySelector('meta[name=theme-color]')?.setAttribute('content',getComputedStyle(document.documentElement).getPropertyValue('--sx-bar').trim())};
+/** What someone is called by their work. The login the company was created with is the developer's: it does all an administrator does, and is closed to the others. */
+export const roleOf=(user:User,owner=user.owner)=>owner?'Developer':user.role;
+/** Puts the colour someone chose for themselves on the page. */
+export const wear=(chosen?:unknown)=>{document.documentElement.dataset.tone=typeof chosen==='string'?chosen:'teal';document.querySelector('meta[name=theme-color]')?.setAttribute('content',getComputedStyle(document.documentElement).getPropertyValue('--sx-bar').trim())};

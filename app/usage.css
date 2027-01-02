@@ -1,0 +1,31 @@
+/* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
+/* The user log: how much each person uses the app */
+.us-whose{margin:12px 0 0}
+.us-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:12px;margin-bottom:14px}
+.us-sum>div{min-width:0;padding:12px 16px;border-radius:14px;background:var(--sx-pale)}
+.us-sum b{display:block;color:#191919;font:700 22px/28px var(--sx-ui);overflow-wrap:anywhere}
+.us-sum span{color:#595959;font:400 13px/18px var(--sx-ui)}
+.us-all{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:14px}
+.us-one{display:flex;flex-direction:column;gap:10px;min-width:0;padding:16px;border-radius:16px;background:#fff;box-shadow:0 0 0 1px #00000012,0 2px 10px #0000000d;font:400 14px/20px var(--sx-ui)}
+.us-one header{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.us-one header>i{display:grid;flex:none;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--sx-tint);color:var(--sx-brand);font:700 14px/20px var(--sx-ui)}
+.us-one header>div{flex:1 1 90px;min-width:0}
+.us-one header b{display:block;overflow-wrap:anywhere}
+.us-one small{color:#595959;font-size:12px;line-height:16px;overflow-wrap:anywhere}
+.us-now{padding:2px 10px;border-radius:12px;background:#eef1f3;color:#404040;font:600 12px/18px var(--sx-ui)}
+.us-live{background:#dff3e4;color:#14602c}
+.us-idle{background:#fdf0d3;color:#7a4b00}
+.us-never{background:#fbe9e9;color:#9a1f19}
+.us-time{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.us-time b{font-size:20px;line-height:26px}
+.us-time span,.us-one p{margin:0;color:#595959}
+.us-bar{height:8px;overflow:clip;border-radius:4px;background:#f0d9a8}
+.us-bar s{display:block;height:100%;border-radius:4px;background:var(--sx-brand)}
+.us-days{display:flex;align-items:stretch;gap:4px;height:44px}
+.us-days span{display:flex;flex:1;align-items:flex-end;min-width:0;border-radius:4px;background:#f3f5f6}
+.us-days u{display:block;width:100%;border-radius:4px;background:var(--sx-brand)}
+.us-one ul{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.us-one li{display:flex;gap:6px;min-width:0;padding:3px 10px;border-radius:12px;background:#f3f5f6}
+.us-one li span{min-width:0;overflow-wrap:anywhere}
+.us-one .sx-pill{align-self:flex-start;margin-top:auto}
+@media print{.us-one{break-inside:avoid;box-shadow:0 0 0 1px #999}}

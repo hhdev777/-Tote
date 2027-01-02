@@ -1,24 +1,36 @@
 /* © 2026 Haitham Hoballah. All rights reserved. See LICENSE. */
-/* The colours the company can choose from. brand: buttons and links; bar: the top bar; dark: the toolbar over it; deep: the side menu and the heads of tables. */
-:root,[data-tone=teal]{--sx-brand:#00758a;--sx-dark:#00596a;--sx-bar:#007d8f;--sx-deep:#0b4350;--sx-tint:#dff1f4;--sx-pale:#f0f9fa;}
-[data-tone=emerald]{--sx-brand:#0b7a4b;--sx-dark:#085c38;--sx-bar:#0b7a4b;--sx-deep:#0d4a33;--sx-tint:#e1f4ea;--sx-pale:#f1faf5;}
-[data-tone=navy]{--sx-brand:#1d3fa8;--sx-dark:#162f80;--sx-bar:#1d3fa8;--sx-deep:#1d2f6f;--sx-tint:#e6ebf9;--sx-pale:#f3f5fc;}
-[data-tone=burgundy]{--sx-brand:#9b1c3f;--sx-dark:#76132e;--sx-bar:#9b1c3f;--sx-deep:#5c1228;--sx-tint:#f9e6ec;--sx-pale:#fcf3f6;}
-[data-tone=purple]{--sx-brand:#5b2bc4;--sx-dark:#441f95;--sx-bar:#5b2bc4;--sx-deep:#34196f;--sx-tint:#ece6fb;--sx-pale:#f6f3fd;}
-[data-tone=graphite]{--sx-brand:#a34a08;--sx-dark:#7c3805;--sx-bar:#3d434c;--sx-deep:#2b2f36;--sx-tint:#f8eadc;--sx-pale:#fcf5ee;}
+/* The colours everyone can choose from. brand: buttons and links; bar: the top bar; dark: words on the light parts; side: the side menu; head: the heads of tables. Only the top bar is a full colour: all the rest is light. */
+:root,[data-tone=teal]{--sx-brand:#00778e;--sx-dark:#00596a;--sx-bar:#008193;--sx-side:#edf5f7;--sx-head:#d4e8eb;--sx-tint:#e9f3f5;--sx-pale:#f4f9fa;}
+[data-tone=emerald]{--sx-brand:#0c7b4d;--sx-dark:#085c38;--sx-bar:#0c8552;--sx-side:#eef6f2;--sx-head:#d6e8e0;--sx-tint:#eaf4f0;--sx-pale:#f4f9f7;}
+[data-tone=navy]{--sx-brand:#3664df;--sx-dark:#162f80;--sx-bar:#486ddf;--sx-side:#eff2f9;--sx-head:#d9def0;--sx-tint:#eef2fc;--sx-pale:#f6f8fe;}
+[data-tone=burgundy]{--sx-brand:#cc2653;--sx-dark:#76132e;--sx-bar:#d92f5e;--sx-side:#f8eff2;--sx-head:#eed8de;--sx-tint:#fbedf0;--sx-pale:#fdf5f7;}
+[data-tone=purple]{--sx-brand:#7d4fdb;--sx-dark:#441f95;--sx-bar:#835bdb;--sx-side:#f4f0fb;--sx-head:#e3dbf5;--sx-tint:#f4f0fc;--sx-pale:#f9f7fd;}
+[data-tone=graphite]{--sx-brand:#b04f09;--sx-dark:#7c3805;--sx-bar:#6b7686;--sx-side:#f1f2f2;--sx-head:#dedfe1;--sx-tint:#f8f0ea;--sx-pale:#fbf7f4;}
+[data-tone=classic]{--sx-brand:#007c44;--sx-dark:#006738;--sx-bar:#008649;--sx-side:#edf6f2;--sx-head:#d4e9df;--sx-tint:#e9f4ef;--sx-pale:#f4f9f7;}
+[data-tone=azure]{--sx-brand:#0068d9;--sx-dark:#004c9f;--sx-bar:#0070e9;--sx-side:#edf4fc;--sx-head:#d4e5f7;--sx-tint:#e9f2fc;--sx-pale:#f4f8fd;}
+[data-tone=slate]{--sx-brand:#0b6bcb;--sx-dark:#2a3b4d;--sx-bar:#56789a;--sx-side:#f1f2f4;--sx-head:#dde0e4;--sx-tint:#eaf2fb;--sx-pale:#f4f8fd;}
+[data-tone=ocean]{--sx-brand:#106ebe;--sx-dark:#0a3f6b;--sx-bar:#1678c9;--sx-side:#eef5fa;--sx-head:#d6e6f4;--sx-tint:#ebf3f9;--sx-pale:#f4f8fc;}
+[data-tone=brick]{--sx-brand:#c43925;--sx-dark:#8a2616;--sx-bar:#d43e25;--sx-side:#faf1ef;--sx-head:#f2dcd9;--sx-tint:#faeeec;--sx-pale:#fcf6f5;}
+[data-tone=plum]{--sx-brand:#905d83;--sx-dark:#563a4f;--sx-bar:#97648a;--sx-side:#f5f2f4;--sx-head:#e7e0e5;--sx-tint:#f6f1f4;--sx-pale:#faf8f9;}
 /* The logo takes the colour. On a bar it is white */
 .tl{position:relative;display:block;flex:none;aspect-ratio:720/265}
 .tl::before,.tl::after{content:"";position:absolute;inset:0;background:var(--sx-brand);-webkit-mask:url(/assets/tote-logo.png) center/100% 100% no-repeat;mask:url(/assets/tote-logo.png) center/100% 100% no-repeat;print-color-adjust:exact}
 .tl::after{background:#b8ff00;-webkit-mask-image:url(/assets/tote-tick.png);mask-image:url(/assets/tote-tick.png)}
-.tn{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:8px;min-width:0;margin:0;padding:0;border:0}
-.tn label{position:relative;display:flex;align-items:center;gap:10px;min-width:0;min-height:44px;padding:4px 12px;border:1px solid #99adb7;border-radius:8px;background:#fff;cursor:pointer}
-.tn label:has(:checked){border-color:var(--sx-bar);box-shadow:inset 0 0 0 1px var(--sx-bar);font-weight:700}
-.tn label:focus-within{outline:2px solid var(--sx-focus);outline-offset:1px}
+.tn{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(132px,100%),1fr));gap:12px;min-width:0;margin:0;padding:0;border:0}
+.tn label{position:relative;display:grid;gap:8px;min-width:0;padding:8px 8px 10px;border-radius:14px;background:#fff;box-shadow:0 0 0 1px #d5dde1;text-align:center;cursor:pointer;transition:box-shadow .15s}
+.tn label:hover{box-shadow:0 0 0 1px var(--sx-bar),0 6px 18px #0000001f}
+.tn label:has(:checked){box-shadow:0 0 0 2px var(--sx-bar);font-weight:700}
+.tn label:focus-within:has(:focus-visible){outline:2px solid var(--sx-focus);outline-offset:3px}
 .tn input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-.tn i{flex:none;width:28px;height:28px;border-radius:6px;background:linear-gradient(90deg,var(--sx-bar) 50%,var(--sx-deep) 50%)}
+/* A small picture of the app in that colour: the top bar, the side menu and a button */
+.tn i{position:relative;display:block;height:72px;overflow:clip;border-radius:8px;background:var(--sx-pale)}
+.tn i>*{position:absolute;display:block}
+.tn i b{inset:0 0 auto;height:14px;background:var(--sx-bar)}
+.tn i u{inset:14px auto 0 0;width:18px;background:var(--sx-head)}
+.tn i s{right:10px;bottom:10px;width:34px;height:12px;border-radius:6px;background:var(--sx-brand)}
 .tn span{min-width:0;overflow-wrap:anywhere}
 /* No white shows between two heads of a table */
-:is(.sx-grid,.sa-table,.tote-sidebar-table-scroll) thead tr{background:var(--sx-deep)}
+:is(.sx-grid,.sa-table,.tote-sidebar-table-scroll) thead tr{background:var(--sx-head)}
 /* The bars: one plain colour, white on it */
 .application .cw-bar{border-bottom:0;background:var(--sx-bar);color:#fff}
 .cw-bar .tl::before{background:#fff}
@@ -29,17 +41,15 @@
 .application .cw-bar .mk-star:disabled{color:#ffffff8c}
 .application .cw-bar .cw-stop{color:#191919}
 .cw-bar :is(.mk-list,.ta-panel,.ta-toasts,dialog,[role=dialog]){color:#191919}
-.tote-bookmarks{background:var(--sx-dark)}
-.tote-bookmarks>:is(a,span,button){color:#fff}
-.tote-bookmarks>:is(a,button):hover{background:#ffffff26;color:#fff}
-.tote-bookmarks>[aria-current]{box-shadow:inset 0 -3px #fff;font-weight:700}
-.ra{gap:4px;padding:10px 0;border-right:0;background:var(--sx-deep)}
-.ra hr{border-top-color:#ffffff33}
-.ra-tile,.ra-edit{color:#ffffffd9}
+.tote-bookmarks{background:var(--sx-side)}
+.tote-bookmarks>[aria-current]{box-shadow:inset 0 -3px var(--sx-brand);font-weight:700}
+.ra{gap:4px;padding:10px 0;border-right:1px solid var(--sx-head);background:var(--sx-side)}
+.ra hr{border-top-color:var(--sx-head)}
+.ra-tile,.ra-edit{color:#333}
 .ra-tile{margin:0 6px;padding:5px 2px 6px;border-radius:12px;transition:background .15s}
-.ra-tile i,.ra-tile:hover i,.ra-tile[aria-expanded=true] i,.ra-tile[aria-current] i{height:32px;background:none;box-shadow:none}
-.ra-tile:is(:hover,[aria-expanded=true]){background:#ffffff1f;color:#fff}
-.ra-tile[aria-current]{background:var(--sx-bar);color:#fff}
+.ra-tile i,.ra-tile:hover i,.ra-tile[aria-expanded=true] i,.ra-tile[aria-current] i{height:38px;background:none;box-shadow:none}
+.ra-tile:is(:hover,[aria-expanded=true]){background:var(--sx-head);color:#191919}
+.ra-tile[aria-current]{background:none;color:var(--sx-brand)}
 .ra :is(button):focus-visible{outline-color:var(--sx-focus)}
 /* What an area opens: its functions with their pictures */
 .ra-fly{padding:12px;border:0;border-radius:16px;box-shadow:0 0 0 1px #0000000f,0 16px 48px #0000002e}
@@ -51,4 +61,9 @@
 .ra-fly [role=menuitem]>svg{flex:none}
 .ra-fly [role=menuitem]>span{min-width:0;overflow-wrap:anywhere}
 .ra-fly [role=menuitem][aria-current]{font-weight:700}
-@media(max-width:770px){.ra{gap:0;padding:2px 4px;border-top:0}.ra-tile{margin:0 2px;padding:3px 2px}.ra-tile i{height:30px}.ra-all{background:var(--sx-deep)}.ra-all:hover{background:var(--sx-deep)}}
+@media(max-width:770px){.ra{gap:0;padding:2px 4px;border-top:1px solid var(--sx-head);border-right:0}.ra-tile{margin:0 2px;padding:3px 2px}.ra-tile i{height:30px}.ra-all{background:var(--sx-side)}.ra-all:hover{background:var(--sx-head)}}
+/* The pictures of the functions: a white line in a black disc. The open page has the colour of the app */
+.wi circle{fill:var(--wi-disc,#191919)}
+.wi path{fill:none;stroke:var(--wi-line,#fff);stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.ra [aria-current] .wi,.ra-fly [aria-current] .wi{--wi-disc:var(--sx-brand)}
+@media(max-width:770px){.ra .wi{width:30px;height:30px}}

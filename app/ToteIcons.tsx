@@ -75,4 +75,5 @@ export const Chart=icon('chart');
 export const Columns=icon('columns');
 export const Months=icon('calendar');
 export const ArrowLeft=icon('arrow_left');
+export const GripVertical=icon('grip');
 export const ShapeIcon=({name,size=16}:{name:string;size?:number})=>{const Icon=icon(name as keyof typeof icons);return Icon({size})};

@@ -16,7 +16,7 @@ import {QUERIES,TABLES as ASKED} from './queries';
 import {FIGURES,whereabouts} from './figures';
 import {isColor,nextColor} from './colors';
 import {addDevice,byDevice,change,choose,gather,OWN,PAST,removeDevice,settings,TABLES as NOTICED,test,tick} from './notices';
-import {CLOUD,act,datacenter,flood,log,mine,NOBODY_THERE,placeOf,setVisit,sign,signs,signsSeen,TABLES as WATCHED,told,upgrade,watched,type Caller} from './watch';
+import {CLOUD,act,datacenter,flood,log,marked,mine,NOBODY_THERE,placeOf,setVisit,sign,signs,signsSeen,TABLES as WATCHED,told,upgrade,watched,type Caller} from './watch';
 import watching from './watch.json';
 
 type Json=Record<string,any>;
@@ -48,7 +48,7 @@ const SHORT=/^[A-Z0-9]{1,5}$/,GROUPS=profile.groups;
 /** How money is received or paid. Cash goes through the cash register of the person who takes it. */
 export const METHODS=['Cash','Bank transfer','Card','POS1','POS2','POS3','Cheque'];
 /** What a person's own choices on a screen may take. */
-const LONG=4000,PREFS:Record<string,number>={ceo:LONG,sites:LONG,home:LONG,dash:LONG,rail:LONG,cards:LONG,pins:LONG,map:LONG,exec:LONG,learn:LONG,ledgers:LONG,marks:20000,board:20000,memos:20000,ledger:20000,lists:20000}; // What people set up for themselves, and how long it may be
+const LONG=4000,PREFS:Record<string,number>={ceo:LONG,sites:LONG,home:LONG,dash:LONG,rail:LONG,cards:LONG,pins:LONG,tone:20,map:LONG,exec:LONG,learn:LONG,ledgers:LONG,marks:20000,board:20000,memos:20000,ledger:20000,lists:20000}; // What people set up for themselves, and how long it may be
 export const LISTED=500;
 /** Lines on one stock count or price list. */
 const COUNTED=2000;
@@ -118,8 +118,6 @@ function mailOf(given:Json):Json{
  if(on&&!from)no('Enter the email address the emails come from');if(on&&!copy.length&&!customers&&!people)no('Choose who gets the emails');if(copy.length>10)no('Enter at most 10 addresses');
  return {on,host,port:count(given.port||'587','Mail port',1,65535),security,user:words(given.user,'Mail user',200),from,copy:copy.join(', '),customers,people};
 }
-/** The colour of the app, for everyone in the company. */
-function toneOf(given:unknown):string{return given===undefined||given===''?lists.tones[0][0]:lists.tones.find(([key])=>key===given)?.[0]||no('Choose a colour from the list')}
 function companyOf(given:Json):Json{
  const country=words(given.country,'Country',2,true),currency=words(given.currency,'Currency',3,true),start=words(given.fiscalYearStart,'Fiscal year start',5,true);
  if(!COUNTRIES.has(country))no('Choose a country from the list');
@@ -131,7 +129,7 @@ function companyOf(given:Json):Json{
  for(const [key,name] of PREFIXES){const prefix=words(from[key]||(kinds[key]?.later?kinds[key].example:undefined),`${name} prefix`,5,true).toUpperCase();if(!/^[A-Z0-9]{1,5}$/.test(prefix))no(`${name} prefix can have 1 to 5 letters or digits`);prefixes[key]=prefix}
  if(new Set(Object.values(prefixes)).size!==PREFIXES.length)no('Every number prefix must be different');
  const account=(value:unknown,name:string)=>{const clean=words(value,name,20).toUpperCase();if(clean&&!ACCOUNT.test(clean))no(`${name} can have letters and digits only`);return clean};
- return {name:words(given.name,'Company name',80,true),legalName:words(given.legalName,'Legal name',120,true),logo:logoOf(given.logo),tone:toneOf(given.tone),
+ return {name:words(given.name,'Company name',80,true),legalName:words(given.legalName,'Legal name',120,true),logo:logoOf(given.logo),
   address:words(given.address,'Address',300),phone:phone(given.phone),email:mail(given.email),registrationNumber:words(given.registrationNumber,'Registration number',40),
   taxNumber:words(given.taxNumber,'Tax number',40),website:words(given.website,'Website',120),installPhone:phone(given.installPhone,'Phone for installation'),deliveryPhone:phone(given.deliveryPhone,'Phone for delivery'),supportPhone:phone(given.supportPhone,'Phone for complaints'),invoiceTerms:given.invoiceTerms===undefined?profile.invoiceTerms:words(given.invoiceTerms,'Text at the foot of invoices',1000),
   country,currency,fiscalYearStart:start,site,headOffice:words(given.headOffice,'Head office',5).toUpperCase(),siteName:words(given.siteName,'Site name',80,true),prefixes,expiryDays:count(given.expiryDays||'90','Days of warning before expiry',1,3650),
@@ -265,7 +263,7 @@ export class Request{
    case 'signs.seen':return signsSeen(this);
    case 'links.list':this.admin();return this.links();
    case 'links.make':this.admin();return this.makeLink(r);
-   case 'links.stop':this.admin();this.stopLink(this.find(r.user).id!);return {};
+   case 'links.stop':this.admin();if(this.owner(Number(r.user))&&!this.owner())no('This is the account of the developer of Tote. Only the developer can change it',403);this.stopLink(this.find(r.user).id!);return {};
    case 'users.save':this.admin();return this.saveUser(object(r.user,'User'),token);
    case 'documents.list':return this.list(r);
    case 'documents.get':{const kind=this.kind(r.kind);this.need(`${kind.key}.view`);const document=this.load(r.number,r.kind);const shown=this.named(document);if(shown.lines)shown.lines=shown.lines.map((line:Json)=>({...line,base:this.record('products',line.product)?.unit||line.unit,...(r.kind==='porder'?{group:this.groupOf(line.product)}:{})}));return {document:shown,...(r.kind==='register'?{moves:this.through(document)}:this.around(document))}}
@@ -327,7 +325,7 @@ export class Request{
  can(permission:string){return !!this.user&&(this.user.role===ADMIN||this.user.permissions.includes(permission))}
  need(permission:string){if(!PERMISSIONS.includes(permission))no('This is not possible here');if(!this.can(permission))no('You are not authorised to do this. Ask an administrator for access.',403)}
  admin(){if(this.user?.role!==ADMIN)no('Only an administrator can do this',403)}
- /** Whose Tote this is: the login the company was created with. Another administrator does not see the signs of copying or what the owner did, and changes nothing of that login. */
+ /** Whose Tote this is: the login the company was created with. Nobody else sees the user log or the signs of copying, or changes anything of that login. */
  owner(id=this.user?.id):boolean{return id!==undefined&&!!this.row('SELECT 1 AS n FROM users WHERE id = ? AND role = ? AND id = (SELECT MIN(id) FROM users)',id,ADMIN)}
  onlyOwner(){this.admin();if(!this.owner())no('Only the owner can do this',403)}
  private signedIn(token:string):User|null{
@@ -340,8 +338,8 @@ export class Request{
  }
  private boot():Json{
   if(!this.company)return {state:'setup'};
-  const {name,logo}=this.company,tone=this.company.tone||lists.tones[0][0];if(!this.user)return {state:'signin',company:{name,logo,tone}};
-  const {currency,site,headOffice='',siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,supportPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart}=this.company,mine=this.mine();return {state:'ready',company:{name,logo,tone,currency,site,headOffice,headOfficeName:this.record('sites',headOffice)?.name||'',siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,supportPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart},user:this.user,
+  const {name,logo}=this.company;if(!this.user)return {state:'signin',company:{name,logo}};
+  const {currency,site,headOffice='',siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,supportPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart}=this.company,mine=this.mine();return {state:'ready',company:{name,logo,currency,site,headOffice,headOfficeName:this.record('sites',headOffice)?.name||'',siteName,legalName,address,phone,email,registrationNumber,taxNumber,website,installPhone,deliveryPhone,supportPhone,invoiceTerms,customerAccount,supplierAccount,bankAccount,cashAccount,expiryDays,fiscalYearStart},user:this.user,
    colors:this.colors(mine),
    ...(this.can('entries.view')||this.can('accounts.view')?{accounts:Object.fromEntries(this.all('accounts').map(({code,name})=>[code,name]))}:{}), // Said when the mouse is over an account number
    sites:this.all('sites').filter(site=>mine.includes(site.code)).map(({code,name,region,active,address,phone})=>({code,name,region,active,address:address||'',phone:phone||''})),
@@ -377,7 +375,7 @@ export class Request{
  }
  /** A sign-in or any other request over a VPN or datacenter is turned away, so nobody hides where they come from. The owner's own marked devices and this computer get through, and TOTE_VPN_OFF lifts it. */
  private overVpn(caller:Caller,username:string,what='Blocked a sign-in over a VPN'):Reply|undefined{
-  if(process.env.TOTE_VPN_OFF==='1'||caller.ip==='127.0.0.1'||caller.ip==='Unknown'||(caller.own&&this.row('SELECT 1 AS n FROM mine WHERE key = ?',digest(caller.own)))||!datacenter(caller.ip))return undefined;
+  if(process.env.TOTE_VPN_OFF==='1'||caller.ip==='127.0.0.1'||caller.ip==='Unknown'||marked(this,caller)||!datacenter(caller.ip))return undefined;
   sign(this,caller,what,username);return {status:403,body:{error:'Tote cannot be opened over a VPN or anonymiser. Turn it off and try again.',vpn:true}};
  }
  private find(id:unknown):User{const found=Number.isInteger(id)?this.row('SELECT * FROM users WHERE id = ?',id):undefined;return found?person(found):no('This user does not exist',404)}
@@ -398,7 +396,7 @@ export class Request{
  }
  private saveUser(given:Json,token:string):Json{
   if(given.id===undefined||given.id===null)return {user:this.find(this.write(given))};
-  const before=this.find(given.id);if(this.owner(before.id!)&&!this.owner())no('This is the account of the owner. Only the owner can change it',403);
+  const before=this.find(given.id);if(this.owner(before.id!)&&!this.owner())no('This is the account of the developer of Tote. Only the developer can change it',403);
   const id=this.write(given,before.id),after=this.find(id);
   if(id===this.user!.id&&(!after.active||after.role!==ADMIN))no('You cannot remove your own administrator access');
   if(this.owner(id)&&after.username!==before.username)for(const table of ['visits','acts'])this.set(`UPDATE ${table} SET username = ? WHERE username = ?`,after.username,before.username); // Under the old login, others would see it

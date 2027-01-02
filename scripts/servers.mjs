@@ -25,7 +25,7 @@ export class Client{
  /** The same version and database, for someone else. */
  other(cookie=''){return new Client(this.port,this.path,cookie)}
  async send(action,rest={},headers={}){
-  const origin=`http://127.0.0.1:${this.port}`,response=await fetch(origin+'/api',{method:'POST',headers:{'Content-Type':'application/json',Origin:origin,Cookie:this.cookie,...headers},body:typeof rest==='string'?rest:JSON.stringify({...rest,action})}),set=response.headers.get('set-cookie');
+  const origin=`http://127.0.0.1:${this.port}`,response=await fetch(origin+'/api',{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0 Safari/537.36',Origin:origin,Cookie:this.cookie,...headers},body:typeof rest==='string'?rest:JSON.stringify({...rest,action})}),set=response.headers.get('set-cookie');
   // As a browser does: each cookie by its name
   for(const one of response.headers.getSetCookie()){const pair=one.split(';')[0],name=pair.split('=')[0]+'=';this.cookie=[...this.cookie.split('; ').filter(old=>old&&!old.startsWith(name)),pair].join('; ')}
   return {status:response.status,body:await response.json(),set};

@@ -76,7 +76,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 - Queries and follow-up (the same place, and this app's own): a question about an account, a document or a customer, to a person of that branch, with a
   day to answer by. It comes under their bell, they answer it there, and the list says who answered, who did not, since when, and how often they were
   reminded. Who may see journals asks and sees all queries of their branches; everyone else sees only their own (`lib/queries.ts`, `app/Queries.tsx`).
-- The pictures of the functions are drawn for Tote (`app/WorkIcons.tsx`): one for each function, the same on the home page, the pins and the bar.
+- The pictures of the functions are drawn for Tote (`app/WorkIcons.tsx`): one for each function, the same on the home page, the pins and the bar:
+  a white line in a black disc, and the open page in the colour of the app.
 - Aged balances and open items show who owes what and since when. The income statement and the balance sheet come from the posted journals and the
   type of each account.
 - Balance by currency inquiry (`app/Balance.tsx`): every account by the currency of its entries, before the dates, in them and after them. Own
@@ -194,7 +195,8 @@ the real company. To start the trial again, stop it, move that folder to the Tra
 ## Home, map and the executive screens
 
 - The bar at the left: Home, Executive and each area the person may use. A press opens an area's functions, or pointing at it
-  for a second. Arrange changes the order and hides what is not wanted, for that person only. On a phone it lies
+  for a second. Arrange changes the order by dragging and switches off what is not wanted, for that person only. The functions of a part
+  that is off can then be added one by one; what the bar already has is not offered again. On a phone it lies
   at the bottom with all of it, and slides sideways; All apps stays in sight. The favourites bar and the top bar are there as well, and
   the menu also opens one's own profile.
 - Every graph is drawn one way: columns side by side, lighter at the foot, the highest with its figure, the time before in grey or as a black mark,
@@ -215,8 +217,9 @@ the real company. To start the trial again, stop it, move that folder to the Tra
   address of the computer, never customers or figures. For many users, their terms ask for a map service of one's own.
 - Executive board: cards one makes oneself (figures, columns, bars, line, ring, table, head to head, every comparison), over any period and
   against the day, week, month, quarter, season or year before.
-- The colour of the app: one of six (Teal to begin with), chosen by an administrator in the company profile, for everyone. The logo, the side menu, the bars, the
-  buttons and the heads of tables follow it (`app/theme.css`, `tones` in `lib/lists.json`). Printed papers keep their own colours, and a phone's own icon stays as it is.
+- The colour of the app: one of twelve (Teal to begin with; Classic has the green of the original system). Only the top bar is a full colour. Everyone chooses their own under their profile, and it counts as soon as it is
+  pressed. The logo, the side menu, the bars, the buttons and the heads of tables follow it (`app/theme.css`, `tones` in `lib/lists.json`).
+  Printed papers keep their own colours, and a phone's own icon stays as it is.
 - A list opens under its field, never over it (`app/base.css`). A phone, and a browser that cannot do this, use their own list.
 - Colours: every region, category and brand has one of its own, kept with its record and the same on every screen, for everyone. A new one gets
   the next free colour; change it on its screen (Categories, Brands and sub brands, or Branches and warehouses for a region, which is the Region
@@ -293,24 +296,29 @@ their own; Tote answers only on 127.0.0.1:8300, where nginx passes the public ad
 
 ## User log and signs of copying
 
-Setup, **User log** (administrators): who, from which IP address and device, how long the app was open and in use, and what they did. Kept for
+Setup, **User log** (only the owner): who, from which IP address and device, how long the app was open and in use, and what they did. Kept for
 180 days. The bell of the owner warns of signs of copying: copying tools, looking for source files, another site calling the app, reading
 faster than a person, many downloads, long copied texts, the page source or developer tools. The owner is the login the company was created
 with; no other administrator sees these signs, in the bell, on a phone, by email or in the log. They are signs, not proof. Nobody can be
 stopped from photographing a screen, and what a browser shows can be copied; the code that works out the figures is never sent to a browser.
 
-It opens with the visits: who came in, how, when, for how long, and the steps of each visit in order. The owner marks each browser they use
-themselves, once (**This device is mine**); what is done from it, under any login, is then left out of the lists and the warnings. It is still
-kept, and "Show my own devices too" shows it. A device is known by a mark in its browser, not by its IP address, because a customer can share
-that address. Marking also moves the earlier visits of the same browser from the same address; "Not me" puts one back.
+It opens with who uses the app: for each person the time in use and idle, day by day, the screens they open most, and whether they are in
+it now, were there some time ago, or never came in. Then the visits, with the steps of each in order. In use counts while the app is open
+in front; after 5 minutes without a click or a key it counts as idle, and a closed or hidden page counts as neither.
 
-Another administrator has the log without the owner: not what the owner did, nor from which devices, and they cannot mark a device. They
-cannot change the login of the owner either, its password least of all. In everything else an administrator is an administrator.
+Visits are sorted by themselves into Users, Me and Claude. The owner is known by their login, and a browser they sign in on with it gets a
+mark, so what is done on it under any login is theirs too ("Not mine any more" takes the mark off a borrowed device). Claude is known by the
+name its browser gives (`robot` in `lib/watch.json`). "This was me" and "Not me" move one visit. The sorting only decides where a visit is
+listed: a device is let in over a VPN and left out of the signs of copying only when the owner marks it by hand (**This device is mine**).
+
+The owner is shown to everyone as **Developer**: the other administrators see that the login exists, and the privacy text says what it sees,
+but they cannot open the log, nor change or open that login, its password least of all, nor look at the app as it. In everything else an
+administrator is an administrator.
 
 ## Updates
 
-Each `npm run build` has its own number. Once the new build runs, every open page shows a banner within 20 seconds, once for each update,
-with a button that loads it.
+Each `npm run build` has its own number. Once the new build runs, every open page says within 20 seconds that the software has been updated, with a
+Refresh button. Closed, it comes back after ten minutes.
 
 ## Rights
 

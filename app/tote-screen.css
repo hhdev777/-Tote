@@ -86,7 +86,7 @@
 .tote-list-clear>:is(svg,i){color:var(--sx-ink)}
 .tote-list-icon{display:inline-flex}
 :is(.tote-sidebar-table-scroll) thead{position:sticky;z-index:1;top:0}
-:is(.tote-sidebar-table-scroll) th{box-sizing:border-box;height:30.5px;padding:4px 16px 4px 4px;overflow:hidden;border:0;background:var(--sx-deep);color:#fff;text-align:left;text-overflow:ellipsis;font:500 13px/22px var(--sx-ui);white-space:nowrap}
+:is(.tote-sidebar-table-scroll) th{box-sizing:border-box;height:30.5px;padding:4px 16px 4px 4px;overflow:hidden;border:0;background:var(--sx-head);color:var(--sx-dark);text-align:left;text-overflow:ellipsis;font:500 13px/22px var(--sx-ui);white-space:nowrap}
 :is(.tote-sidebar .tote-sidebar-table-scroll) th button{display:block;width:100%;padding:0;overflow:hidden;color:inherit;text-align:left;text-overflow:ellipsis;font:inherit;white-space:nowrap}
 :is(.tote-sidebar-table-scroll) td{box-sizing:border-box;height:26px;padding:0 8px;overflow:hidden;border-right:1px solid #fff;border-bottom:1px solid #eee;text-overflow:ellipsis;font:400 12px/25px var(--sx-text);white-space:nowrap}
 :is(.tote-sidebar-table-scroll) tbody tr:nth-child(even)>td{background:var(--sx-page)}

@@ -1,8 +1,9 @@
 // © 2026 Haitham Hoballah. All rights reserved. See LICENSE.
 'use client';
 import {Fragment,useState,type FormEvent} from 'react';
+import lists from '../lib/lists.json';
 import access from '../lib/permissions.json';
-import {api,look,useLoad,useSave,useSession,type User} from './api';
+import {api,look,roleOf,useLoad,useSave,useSession,wear,type User} from './api';
 import {Passwords} from './CompanyForm';
 import Legal from './Legal';
 import {crumbsOf,linksOf,menuFor,useMenu} from './menu';
@@ -32,11 +33,18 @@ const RIGHTS:Right[]=(()=>{
   ...links.filter(({link})=>link.needs==='admin').map(({area,link})=>({module:area,name:link.label,code:link.code,actions:[]}))].sort((a,b)=>whole.findIndex(area=>area.label===a.module)-whole.findIndex(area=>area.label===b.module));
 })();
 /** What a person sees of themselves: who they are, their branches, their password and what they may do. Role and access are given by an administrator. */
+/** The colour of the app, each for themselves. It counts as soon as it is pressed. */
+function Colour(){
+ const {boot}=useSession(),[tone,setTone]=useState(typeof boot.prefs?.tone==='string'?boot.prefs.tone:'teal'),[failed,setFailed]=useState('');
+ const choose=(key:string)=>{setTone(key);wear(key);if(boot.prefs)boot.prefs.tone=key;setFailed('');api('prefs.save',{key:'tone',value:key}).catch(problem=>setFailed((problem as Error).message))};
+ return <><fieldset className="tn" aria-label="Colour">{(lists.tones as [string,string][]).map(([key,name])=><label key={key} data-tone={key}><input type="radio" name="tone" aria-label={name} checked={tone===key} onChange={()=>choose(key)}/><i><b/><u/><s/></i><span>{name}</span></label>)}</fieldset>{failed&&<Message bad>{failed}</Message>}</>;
+}
 export function Profile(){
  const {go,boot,can,leave}=useSession(),[current,setCurrent]=useState(''),[password,setPassword]=useState(''),[again,setAgain]=useState(''),[done,setDone]=useState(''),[only,setOnly]=useState(false),{error,busy,save,setError}=useSave(),menu=useMenu();
  const user=boot.user!,admin=user.role===ADMIN,open=linksOf(menu),may=(row:Right)=>row.key?can(`${row.key}.view`):admin,rows=RIGHTS.filter(row=>!only||may(row)),yes=RIGHTS.filter(may).length;
- return <Page crumbs={['All']} title="Your profile" error={error} notice={done} closes tabs={['Branches',...(boot.looking?[]:['Password']),'Function profile']} buttons={[...(admin?[{label:'Users and access',run:()=>go('USERS',{number:user.username})}]:[]),{label:boot.looking?'Stop viewing':'Sign out',run:leave}]}>
-  <Section title="User" home note={admin?undefined:'An administrator gives the role, the branches and the access. Ask one if something is missing.'}><Fields><Text label="Name" value={user.name}/><Text label="Login" value={user.username}/><Text label="Role" value={user.role}/><Text label="Functions you may use" value={`${yes} of ${RIGHTS.length}`}/></Fields></Section>
+ return <Page crumbs={['All']} title="Your profile" error={error} notice={done} closes tabs={[...(boot.looking?[]:['Colour']),'Branches',...(boot.looking?[]:['Password']),'Function profile']} buttons={[...(admin?[{label:'Users and access',run:()=>go('USERS',{number:user.username})}]:[]),{label:boot.looking?'Stop viewing':'Sign out',run:leave}]}>
+  <Section title="User" home note={admin?undefined:'An administrator gives the role, the branches and the access. Ask one if something is missing.'}><Fields><Text label="Name" value={user.name}/><Text label="Login" value={user.username}/><Text label="Role" value={roleOf(user,boot.owner)}/><Text label="Functions you may use" value={`${yes} of ${RIGHTS.length}`}/></Fields></Section>
+  {!boot.looking&&<Section title="Colour" note="Only for you, on every device you sign in on. Press one and the app wears it."><Colour/></Section>}
   <Section title="Branches" note={admin?'An administrator works in every branch.':'You see and work in these branches only.'}><Table label="Your branches" rows={boot.sites||[]} empty="No branch yet." columns={[{label:'Code',show:site=>site.code},{label:'Name',show:site=>site.name},{label:'Region',show:site=>site.region},{label:'Active',show:site=>site.active?'Yes':'No'}]}/></Section>
   {!boot.looking&&<Section title="Password" note="After the change, your other devices are signed out."><form onSubmit={(event:FormEvent)=>{event.preventDefault();setDone('');if(password!==again)return setError('The two passwords are not the same');save(async()=>{await api('password.change',{current,password});setCurrent('');setPassword('');setAgain('');setDone('Your password is changed')})}}>
    <Fields><Text label="Current password" type="password" required complete="current-password" value={current} onChange={setCurrent}/><Passwords required password={password} again={again} onPassword={setPassword} onAgain={setAgain}/></Fields><div className="cw-row"><button className="sx-pill cw-main" disabled={busy}>Change password</button></div></form></Section>}
@@ -54,10 +62,10 @@ export function Users(){
  function tick(key:string,action:string,on:boolean){const drop=on?[]:action==='view'?ACTIONS.map(([name])=>`${key}.${name}`):[`${key}.${action}`];set({permissions:[...new Set([...user!.permissions.filter(p=>!drop.includes(p)),...(on?[`${key}.view`,`${key}.${action}`]:[])])]})}
  return <Page crumbs={crumbsOf('USERS')} title={isNew?'User: new':held?`User ${held.username}`:'Users and access'} error={failed||error} notice={done} closes arrows={[to(0),to(at-1),to(at+1),to(users.length-1)]} tabs={shut?[]:['Branches','Password','Function profile']} buttons={held&&!isNew&&!draft&&held.role!==ADMIN?[{label:'View as this user',run:()=>look(held.username)}]:[]}
   rail={{New:!isNew&&(()=>move({new:'1'})),Save:!isNew&&!!draft&&!busy&&send,Create:isNew&&!busy&&send,Cancel:(!!draft||isNew)&&(()=>move(held?{number:held.username}:{})),Refresh:()=>{setDraft(null);load()}}}
-  sidebar={<ToteSidebar initialWidth={284} sections={[{title:'Users',columns:['Login','Name','Role'],widths:[100,130,100],rows:users.map(row=>[row.username,row.name,row.role]),captured:true,single:true}]} onSelect={row=>move({number:row[0]})}/>}>
-  {data&&user&&shut&&<Section title="User" home note="This is the account of the owner. Only the owner can change it."><Fields><Text label="Name" value={user.name}/><Text label="Login" value={user.username}/><Text label="Role" value={user.role}/></Fields></Section>}
+  sidebar={<ToteSidebar initialWidth={284} sections={[{title:'Users',columns:['Login','Name','Role'],widths:[100,130,100],rows:users.map(row=>[row.username,row.name,roleOf(row)]),captured:true,single:true}]} onSelect={row=>move({number:row[0]})}/>}>
+  {data&&user&&shut&&<Section title="User" home note="This is the account of the developer of Tote. Only the developer can open or change it."><Fields><Text label="Name" value={user.name}/><Text label="Login" value={user.username}/><Text label="Role" value={roleOf(user)}/></Fields></Section>}
   {data&&user&&!shut&&<><Section title="User" home><Fields><Text label="Name" required limit={80} value={user.name} onChange={name=>set({name})}/><Text label="Login" required limit={32} help="Small letters and digits" value={user.username} onChange={username=>set({username:username.toLowerCase()})}/>
-    <Choice label="Role" required options={Object.keys(roles).map(role=>[role,role])} help="Fills in the usual access below" value={user.role} onChange={role=>set({role,permissions:roles[role]||[]})}/></Fields>
+    {held?.owner?<Text label="Role" value="Developer"/>:<Choice label="Role" required options={Object.keys(roles).map(role=>[role,role])} help="Fills in the usual access below" value={user.role} onChange={role=>set({role,permissions:roles[role]||[]})}/>}</Fields>
     <Tick label="Active" help="Someone who is not active cannot sign in" checked={user.active} onChange={active=>set({active})}/></Section>
    <Section title="Branches" note={user.role===ADMIN?'An administrator works in every branch.':'This person sees and works in these branches only.'}>{user.role!==ADMIN&&<div className="cw-ticks">{boot.sites!.map(site=><Tick key={site.code} label={`${site.name} (${site.code})`} checked={user.sites.includes(site.code)} onChange={on=>set({sites:on?[...user.sites,site.code]:user.sites.filter(code=>code!==site.code)})}/>)}</div>}</Section>
    <Section title="Password" note={isNew?undefined:'Leave it empty to keep the present one.'}><Fields><Passwords required={isNew} password={rest} again={again} onPassword={password=>set({password})} onAgain={setAgain}/></Fields></Section>
